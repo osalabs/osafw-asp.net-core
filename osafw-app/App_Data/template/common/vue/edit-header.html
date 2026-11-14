@@ -12,7 +12,7 @@
                               class="form-control-sm fw-quick-search-input"
                               style="width: 220px;"
                               :url="fwStore.base_url + '/(QuickSearch)?q='"
-                              placeholder="`Search by ID or name...`"
+                              aria-label="`Search by ID or name`" placeholder="`Search by ID or name...`"
                               @select="goQuickSearch"
                               @enter="goQuickSearch"></autocomplete>
                 <template v-if="current_id">

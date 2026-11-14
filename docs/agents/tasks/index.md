@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-14-usability-improvements.md` - Improved autosave navigation, accessible controls, keyboard sorting, destructive confirmations and responsive demo layouts.
 - `summary-2026-11-13-fpf-simplicity.md` - Adopted the latest FPF edition and refined ownership, cumulative simplicity review and optional advice costs in instruction pack 1.13.12.
 - `summary-2026-11-10-lookup-icode-readonly.md` - Protected existing Lookup Manager codes by default, retained creation input, and documented per-lookup editing opt-in.
 - `summary-2026-11-10-agent-verification-scope.md` - Closed the text-check gap for new task files with a read-only Git recipe verified in both supported shells; retained adequate source-reading guidance.

@@ -46,7 +46,11 @@
         updated() {
         },
         methods: {
-            onDelete(e) {
+            async onDelete(e) {
+                if (!this.fwStore.canDeleteSelection() || !this.fwStore.countCheckedRows) return;
+                const selection = this.fwStore.checkedRowsCommas;
+                if (!await window.confirm('`Delete the selected records?`', window.fwConst.DELETE_CONFIRM_OPTIONS)) return;
+                if (!this.fwStore.canDeleteSelection() || selection !== this.fwStore.checkedRowsCommas) return;
                 this.fwStore.deleteCheckedRows();
             },
             onCustom(url) {

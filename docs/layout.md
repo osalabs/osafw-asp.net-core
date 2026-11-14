@@ -82,6 +82,12 @@ Use [design_system.html](design_system.html#tokens) for token categories and [de
 - Prefer theme files for branded visual changes.
 - Add selector-specific CSS only when the token layer cannot express the needed behavior.
 
+## Narrow-screen behavior
+
+Standard list search/reset buttons use content-sized widths. Below the small Bootstrap breakpoint, Reset and Print show icons with accessible names; wider screens retain their text. On narrow screens, standard and Vue search groups take a full row so Export/Print actions cannot squeeze the search input. Sorting headers show a focus outline for keyboard navigation without adding button chrome.
+
+The demo dashboard keeps four metric cards across at extra-large widths and two across below that. Chart and event panels stack below the extra-large breakpoint so the sidebar does not leave them in narrow columns. Pane definitions and application-specific labels remain unchanged.
+
 ## Extension Points
 
 - **Custom header actions**

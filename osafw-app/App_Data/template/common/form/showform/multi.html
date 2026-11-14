@@ -1,5 +1,5 @@
 <div class="field-multi-value">
-  <input type="input" id="<~field>$search" name="<~field>$search" class="form-control form-control-sm on-multi-search mb-1" value="" placeholder="`type to filter...`" data-noautosave>
+  <input type="input" id="<~field>$search" name="<~field>$search" class="form-control form-control-sm on-multi-search mb-1" value="" aria-label="`Filter` <~label>" placeholder="`type to filter...`" data-noautosave>
   <~multi_datarow repeat inline>
     <div class="form-check" data-s="<~id upper> - <~iname upper>">
       <input type="checkbox" class="form-check-input" id="<~field>$<~id>" name="<~field>_multi[<~id>]" value="1" <~/common/attr/checked if="is_checked">>

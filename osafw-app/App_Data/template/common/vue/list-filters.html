@@ -11,12 +11,12 @@
             <div v-if="uioptions.s"
                  class="row form-row">
                 <label class="col-form-label col-md-2 col-xl-1" for="list-filters-s">`Search`</label>
-                <div class="col">
-                    <div class="input-group">
+                <div class="col-12 col-sm mb-2 mb-sm-0">
+                    <div class="input-group fw-list-search">
                         <input id="list-filters-s" type="text" maxlength="255" class="form-control"
                                :placeholder="uioptions.s.placeholder"
                                v-model="fwStore.f.s">
-                        <button class="btn btn-outline-secondary w100"
+                        <button class="btn btn-outline-secondary"
                                 title="`Search`"
                                 aria-label="`Search`"
                                 @click="fwStore.loadIndexDebounced">
@@ -25,8 +25,8 @@
                                 <~/common/icons/search>
                             </template>
                         </button>
-                        <a class="btn btn-outline-secondary w100 on-filter-reset"
-                           :href="'?dofilter=1'+(fwStore.related_id ? '&related_id='+fwStore.related_id : '')">`Reset`</a>
+                        <a class="btn btn-outline-secondary on-filter-reset" title="`Reset`" aria-label="`Reset`"
+                           :href="'?dofilter=1'+(fwStore.related_id ? '&related_id='+fwStore.related_id : '')"><span class="d-sm-none" aria-hidden="true"><~/common/icons/x-lg></span><span class="d-none d-sm-inline">`Reset`</span></a>
                     </div>
                 </div>
                 <slot name="search"></slot>
@@ -44,8 +44,8 @@
                             </div>
                         </div>
                         <div class="btn-group" role="group" v-if="uioptions.print">
-                            <button type="button" class="btn btn-outline-secondary" @click="print">
-                                <~/common/icons/printer>`Print`
+                            <button type="button" class="btn btn-outline-secondary on-print" title="`Print`" aria-label="`Print`" @click="print">
+                                <~/common/icons/printer><span class="d-none d-sm-inline">`Print`</span>
                             </button>
                         </div>
                     </div>

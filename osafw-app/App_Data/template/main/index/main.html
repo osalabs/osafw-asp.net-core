@@ -28,36 +28,36 @@
 <~/common/form/msg>
 
 <div class="row">
-    <div class="col">
+    <div class="col-6 col-xl-3">
         <~std_pane sub="panes[plate1]">
     </div>
-    <div class="col">
+    <div class="col-6 col-xl-3">
         <~std_pane sub="panes[plate2]">
     </div>
-    <div class="col">
+    <div class="col-6 col-xl-3">
         <~std_pane sub="panes[plate3]">
     </div>
-    <div class="col">
+    <div class="col-6 col-xl-3">
         <~std_pane sub="panes[plate4]">
     </div>
 </div>
 
 <div class="row">
-    <div class="col col-sm-8">
+    <div class="col-12 col-xl-8">
         <~std_pane sub="panes[barchart]">
     </div>
-    <div class="col col-sm-4">
+    <div class="col-12 col-xl-4">
         <~std_pane sub="panes[piechart]">
     </div>
 </div>
 
 <div class="row">
-    <div class="col col-sm-5">
+    <div class="col-12 col-xl-5">
         <~std_pane sub="panes[tabledata]">
         <~std_pane sub="panes[progress]">
         <~#std_pane sub="panes[htmldata]">
     </div>
-    <div class="col col-sm-7">
+    <div class="col-12 col-xl-7">
         <~std_pane sub="panes[linechart]">
         <~assistant_dashboard if="is_assistant_enabled" inline>
         <~std_pane sub="panes[assistant]">

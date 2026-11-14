@@ -107,7 +107,7 @@
   <label class="col-form-label col-md-3" for="dict_link_multi">DemoDicts Multi</label>
   <div class="col">
     <div class="field-multi-value">
-      <input type="input" class="form-control form-control-sm on-multi-search mb-1" value="" placeholder="`type to filter...`" data-noautosave>
+      <input id="dict_link_multi" type="text" class="form-control form-control-sm on-multi-search mb-1" value="" placeholder="`type to filter...`" data-noautosave>
       <~multi_datarow repeat inline>
         <div class="form-check" data-s="<~id upper> - <~iname upper>">
           <input type="checkbox" class="form-check-input" id="dict_link_multi$<~id>" name="dict_link_multi[<~id>]" value="1" <~/common/attr/checked if="is_checked">>
@@ -122,7 +122,7 @@
   <label class="col-form-label col-md-3" for="demo_dicts_link">DemoDicts via Link Table</label>
   <div class="col">
     <div class="field-multi-value">
-      <input type="input" class="form-control form-control-sm on-multi-search mb-1" value="" placeholder="`type to filter...`" data-noautosave>
+      <input id="demo_dicts_link" type="text" class="form-control form-control-sm on-multi-search mb-1" value="" placeholder="`type to filter...`" data-noautosave>
       <~multi_datarow_link repeat inline>
         <div class="form-check" data-s="<~id upper> - <~iname upper>">
           <input type="checkbox" class="form-check-input" id="demo_dicts_link$<~id>" name="demo_dicts_link[<~id>]" value="1" <~/common/attr/checked if="is_checked">>
@@ -179,15 +179,15 @@
   <div class="row form-row">
     <label class="col-form-label col-md-3" for="fdate_combo">Date combo</label>
     <div class="col-md-9 fdate-combo d-inline-flex">
-      <select id="fdate_combo" name="item[fdate_combo_day]" class="form-select">
+      <select id="fdate_combo" aria-label="Date combo: Day" name="item[fdate_combo_day]" class="form-select">
         <option value="">- day -</option>
         <~/common/sel/date_day.sel select="fdate_combo_day">
       </select>
-      <select name="item[fdate_combo_mon]" class="form-select">
+      <select aria-label="Date combo: Month" name="item[fdate_combo_mon]" class="form-select">
         <option value="">- month -</option>
         <~/common/sel/date_mon.sel select="fdate_combo_mon">
       </select>
-      <select name="item[fdate_combo_year]" class="form-select">
+      <select aria-label="Date combo: Year" name="item[fdate_combo_year]" class="form-select">
         <option value="">- year -</option>
         <~/common/sel/date_year.sel select="fdate_combo_year">
       </select>
@@ -208,7 +208,7 @@
     <label class="col-form-label col-md-3" for="fdatetime">Date and Time</label>
     <div class="col-md-5">
       <div class="input-group date datetime" data-default-time="now">
-        <input id="<~field>" name="item[fdatetime]" maxlength="25" value="<~i[fdatetime] date="short">" type="text" class="form-control" placeholder="M/D/YYYY HH:MM [AM|PM]">
+        <input id="fdatetime" name="item[fdatetime]" maxlength="25" value="<~i[fdatetime] date="short">" type="text" class="form-control" placeholder="M/D/YYYY HH:MM [AM|PM]">
         <button class="btn btn-outline-secondary border border-left-0" type="button" <~/common/attr/choose_datetime>><~/common/icons/calendar3></button>
       </div>
     </div>

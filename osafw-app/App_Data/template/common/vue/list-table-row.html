@@ -5,7 +5,7 @@
         @click="(event) => onClickRow(event,row)"
         @dblclick="(event) => onDblClickRow(event,row)">
 
-        <td class="list-row-cb d-print-none"><input class="multicb" type="checkbox" v-model="fwStore.hchecked_rows[id]"></td>
+        <td class="list-row-cb d-print-none"><input class="multicb" type="checkbox" :aria-label="'Select record ' + id" v-model="fwStore.hchecked_rows[id]"></td>
         <list-row-btn v-if="uioptions.isButtonsLeft && uioptions.rowButtons!==false"
                       :row="row"
                       :is-left="uioptions.isButtonsLeft"
@@ -143,8 +143,11 @@
                 if (this.fwStore.canAction('edit', row)) await this.fwStore.openEditPane(this.id);
             },
             async onRowDelete(row) {
-                console.log("TODO confirm modal onRowDelete", this.id);
-                if (this.fwStore.canAction('delete', row) && await this.fwStore.deleteRow(this.id)) await this.fwStore.loadIndexDebounced();
+                if (!this.fwStore.canAction('delete', row)) return;
+                const id = this.id;
+                if (!await window.confirm(window.fwConst.DELETE_CONFIRM, window.fwConst.DELETE_CONFIRM_OPTIONS)) return;
+                if (this.id !== id || !this.fwStore.canAction('delete', row)) return;
+                if (await this.fwStore.deleteRow(id)) await this.fwStore.loadIndexDebounced();
             },
             async onRowCustom(row, e) {
                 this.fwStore.onRowBtnCustomClick(row, e);

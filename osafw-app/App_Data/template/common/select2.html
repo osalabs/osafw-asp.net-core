@@ -34,7 +34,7 @@
         if ($select.is(':not([data-nosubmit])'))
           $select.closest('form[data-list-filter][data-autosubmit]').trigger('submit');
 
-        $select.closest('form[data-check-changes]').trigger('change');
+        $select.closest('form[data-check-changes]').trigger('change', [$select[0]]);
 
         if ($select.is(':not([data-noautosave])'))
           $select.closest('form[data-autosave]').trigger('autosave');

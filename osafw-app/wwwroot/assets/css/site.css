@@ -517,6 +517,27 @@ h1 .badge {
   box-shadow: none;
 }
 
+/* Keep sorting focus visible without changing header geometry or mouse styling. */
+table.list th[data-sort]:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: -2px;
+}
+
+@media (max-width: 575.98px) {
+  .fw-list-search {
+    flex-wrap: nowrap;
+  }
+
+  .fw-list-search .btn {
+    flex: 0 0 auto;
+  }
+
+  .fw-list-search .btn .me-1,
+  [data-list-filter] .on-print .me-1 {
+    margin-right: 0 !important;
+  }
+}
+
 /* ----- Dashboard card ----- */
 
 .dashboard-card {
@@ -941,6 +962,10 @@ main {
 }
 
 @media (max-width: 575.98px) {
+  .list-filter-compact .list-filter-compact-search .form-control {
+    min-width: 0;
+  }
+
   .list-filter-compact .list-filter-compact-add {
     flex-basis: 100%;
   }

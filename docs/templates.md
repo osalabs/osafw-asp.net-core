@@ -705,6 +705,14 @@ These help keep your templates DRY and consistent. Below are the most important 
 - **sortable.html**: Includes jQuery UI Sortable JS and initializes on `.fw-sortable` elements. Usage: `<~/common/sortable>`
 - **uploader.html**: Includes File Upload JS/CSS. Usage: `<~/common/uploader>`
 
+#### Autosave and leaving forms
+
+Classic forms opt into autosave with `data-autosave` and navigation protection with `data-check-changes`. Blur/change queues a save after 500 ms; typing schedules a form-local save after 30 seconds idle. `data-noautosave` suppresses a control's save triggers, not its inclusion in a later whole-form save. Manual-only edits do not trigger a save through an unrelated control's blur. Option-search widgets do not mark business data as changed; enhanced-select form-level change events still do.
+
+The shared Cancel handler waits for queued and running autosaves, then checks whether changes remain. Failed saves and manual-only edits still require confirmation. Opening that confirmation cancels the idle timer so it cannot save behind the dialog. Successful responses acknowledge only the edit revision submitted; later input remains unsaved. Native browser leave/reload warnings remain enabled for unsaved forms. Cancel does not undo a completed autosave.
+
+Classic sortable list headers support Tab, Enter and Space without changing their rotated/dense markup. Vue headers expose equivalent keyboard sorting and sort state. Shared field and selection controls retain their submitted names while supplying accessible labels.
+
 #### Creating JavaScript Component Includes
 
 Prefer a small `/common/*.html` include that calls `fw.initComponent()` with a scoped init. Include that template wherever the controls appear, including remote modal content.

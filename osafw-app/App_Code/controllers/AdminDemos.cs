@@ -27,6 +27,13 @@ public class AdminDemosController : FwAdminController
         form_new_defaults = new FwDict { { "frange", 50 } };
 
         search_fields = "icode iname display_name idesc";
+        view_list_map = new FwDict
+        {
+            ["icode"] = "Code",
+            ["iname"] = "Title",
+            ["display_name"] = "Display name",
+            ["idesc"] = "Description",
+        };
         list_sortdef = "iname asc";
         list_sortmap = Utils.qh("id|id icode|icode iname|iname display_name|display_name add_time|add_time demo_dicts_id|demo_dicts_id email|email fdatetime_utc|fdatetime_utc fdatetime_offset|fdatetime_offset fdatetime_local|fdatetime_local status|status");
 

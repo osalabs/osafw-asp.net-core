@@ -130,7 +130,7 @@
           if (!$select.length || !$select.data('selectpicker-is-changed')) return;
 
           $select.data('selectpicker-is-changed', false);
-          $select.closest('form[data-check-changes]').trigger('change');
+          $select.closest('form[data-check-changes]').trigger('change', [$select[0]]);
 
           if ($select.is(':not([data-noautosave])')) {
             $select.closest('form[data-autosave]').trigger('autosave');

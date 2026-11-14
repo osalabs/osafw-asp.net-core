@@ -5,7 +5,7 @@
 <table class="table table-sm table-hover list">
     <thead>
         <tr data-sortby="<~f[sortby]>" data-sortdir="<~f[sortdir]>">
-            <th><input type="checkbox" name="all" value="1" class="on-list-chkall"></th>
+            <th><input type="checkbox" name="all" value="1" class="on-list-chkall" aria-label="`Select all rows`"></th>
             <th data-sort="url">`URL`</th>
             <th data-sort="iname">`Title`</th>
             <th data-sort="pub_time">`Published on`</th>
@@ -15,7 +15,7 @@
     <tbody class="table-group-divider">
 <~list_rows repeat inline>
         <tr data-url="<~row_click_url>">
-            <td><input class="multicb" type="checkbox" name="cb[<~id>]" value="1"></td>
+            <td><input class="multicb" type="checkbox" aria-label="`Select record` <~id>" name="cb[<~id>]" value="1"></td>
             <td><a href="<~full_url>" target="_blank"><~full_url></a>
                 <~redir if="redirect_url" inline><span class="label label-info">redirect &rarr; <~redirect_url truncate="8"></span></~redir>
             </td>

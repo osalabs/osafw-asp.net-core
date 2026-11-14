@@ -1,7 +1,7 @@
 <script type="text/x-template" id="list-table-header-template">
     <thead>
         <tr>
-            <th class="d-print-none"><input type="checkbox" name="all" Xv-model="cb_check_all" v-model="checkedAll" @change="onCheckAll" /></th>
+            <th class="d-print-none"><input type="checkbox" name="all" aria-label="`Select all rows`" Xv-model="cb_check_all" v-model="checkedAll" @change="onCheckAll" /></th>
             <th v-if="uioptions.isButtonsLeft && uioptions.rowButtons !== false" class="d-print-none"></th>
 
             <template v-for="header in fwStore.list_headers" :key="header.field_name">
@@ -9,6 +9,10 @@
                     :style="{ minWidth: header.list_min_width || null }"
                     :data-fw-column="header.field_name"
                     :data-sort="header.is_sortable"
+                    :tabindex="header.is_sortable ? 0 : null"
+                    :aria-sort="header.is_sortable && fwStore.f.sortby==header.field_name ? (fwStore.f.sortdir=='desc' ? 'descending' : 'ascending') : null"
+                    @keydown.enter.self.prevent="onSortHeader($event, header)"
+                    @keydown.space.self.prevent="onSortHeader($event, header)"
                     @click="(event) => onSortHeader(event, header)">
                     <div>
                         <span>{{header.field_name_visible}}</span>
@@ -33,7 +37,7 @@
             <th v-for="header in fwStore.list_headers" :key="header.field_name">
                 <list-column-filter v-if="hasColumnFilter(header)" :header="header"></list-column-filter>
                 <input v-else type="text" class="form-control form-control-sm"
-                       v-model="header.search_value"
+                       v-model="header.search_value" :aria-label="'Filter ' + header.field_name_visible"
                        :disabled="isCalculatedField(header.field_name)"
                        @change="fwStore.loadIndexDebounced"
                        @keyup.enter.stop="fwStore.loadIndexDebounced">

@@ -19,7 +19,7 @@ window.fw={
   MSG_UNSAVED_CHANGES_CONFIRM: '<strong>There are unsaved changes.</strong><br>Do you really want to Cancel editing the Form?',
   MSG_AUTOSAVE_ERROR: 'Auto-save error. Server error occurred. Try again later.',
   MSG_UPLOAD_FAILED: 'Upload failed',
-  MSG_DELETE_CONFIRM: '<strong>ARE YOU SURE</strong> to delete this item?',
+  MSG_DELETE_CONFIRM: 'Delete this record?',
 
   _componentRegistry: {},
   _scriptPromises: {},
@@ -312,8 +312,8 @@ window.fw={
     //proceed OK answer
   });
   */
-  confirm: function (content, title_or_cb, callback){
-    let options={};
+  confirm: function (content, title_or_cb, callback, options = {}){
+    options = { ...options };
     if ($.isFunction(title_or_cb)){
       callback=title_or_cb;
     }else{
@@ -724,7 +724,7 @@ window.fw={
         fw.confirm('Are you sure to delete multiple selected records?', function(){
           el._is_confirmed=true;
           $(el).click();//trigger again after confirmed
-        });
+        }, undefined, fw.delete_confirm_options());
       }
     });
 
@@ -937,8 +937,10 @@ window.fw={
     var $forms=$('form[data-check-changes]');
     if (!$forms.length) return; //skip if no forms found
 
-    $(document.body).on('change', 'form[data-check-changes]', function(){
-      $(this).data('is-changed', true);
+    $(document.body).on('change', 'form[data-check-changes]', function(e, control){
+      if (fw.is_form_data_change(control || e.target)) {
+        $(this).data('is-changed', true);
+      }
     });
     $(document.body).on('submit', 'form[data-check-changes]', function(){
       //on form submit - disable check for
@@ -963,19 +965,30 @@ window.fw={
     });
   },
 
+  // Form-target changes are emitted by enhanced selects; search widgets are view-only.
+  is_form_data_change: function (target) {
+    var $control = $(target);
+    return $control.is('form') || ($control.is(':input[name]')
+      && !$control.is('.on-multi-search,.select2-search__field')
+      && !$control.closest('.bs-searchbox,.select2-search').length);
+  },
+
   //check if form changed
   // if yes - confirm before going to other url
   // if no - go to url
   cancel_form: function(f, url){
     var $f=$(f);
 
-    if ($f.data('is-ajaxsubmit')===true){
-      //if we are in the middle of autosave - wait a bit
+    if ($f.data('is-ajaxsubmit')===true || $f[0]?._to_autosave){
+      // Blur queues a save before its request starts. Wait for both phases.
       setTimeout(function(){
         fw.cancel_form(f, url);
       },500);
       return false;
     }
+
+    // No delayed idle save should run behind the leave confirmation.
+    clearTimeout($f[0]?._to_autosave_idle);
 
     if ( $f.data('is-changed')===true ){
       fw.confirm(fw.MSG_UNSAVED_CHANGES_CONFIRM, function (){
@@ -1007,33 +1020,39 @@ window.fw={
     });
 
     //when some input into the form happens - trigger autosave in 30s
-    var to_autosave;
     $(document.body).on('input', 'form[data-autosave]', function(e){
+      if (!fw.is_form_data_change(e.target)) return;
       var $control = $(e.target);
+      var $f = $(this);
+      $f[0]._autosave_revision = ($f[0]._autosave_revision || 0) + 1;
+      fw.set_form_saved_status($f, true);
       if ($control.is('[data-noautosave]')) {
         e.preventDefault();
         return;
       }
 
-      var $f = $(this);
-      //console.log('on form input', $f, e);
-      fw.set_form_saved_status($f, true); // mark changed
+      $f[0]._autosave_eligible_revision = ($f[0]._autosave_eligible_revision || 0) + 1;
 
-      //refresh timeout
-      clearTimeout(to_autosave);
-      to_autosave = setTimeout(function(){
+      // Restart only this form's idle timer.
+      clearTimeout($f[0]._to_autosave_idle);
+      $f[0]._to_autosave_idle = setTimeout(function(){
         //console.log('triggering autosave after 30s idle');
         trigger_autosave_if_changed($f);
       }, 30000);
     });
 
     //when change or blur happens - trigger autosave now(debounced)
-    $(document.body).on('change', 'form[data-autosave]', function(e){
-      if ($(e.target).is('[data-noautosave]')) {
+    $(document.body).on('change', 'form[data-autosave]', function(e, control){
+      var target = control || e.target;
+      if (!fw.is_form_data_change(target)) return;
+      var $f = $(this);
+      $f[0]._autosave_revision = ($f[0]._autosave_revision || 0) + 1;
+      fw.set_form_saved_status($f, true);
+      if ($(target).is('[data-noautosave]')) {
         e.preventDefault();
         return;
       }
-      var $f = $(this);
+      $f[0]._autosave_eligible_revision = ($f[0]._autosave_eligible_revision || 0) + 1;
       //console.log('on form change', $f, e);
       $f.trigger('autosave');
     });
@@ -1049,7 +1068,7 @@ window.fw={
       var $f = $(this);
       clearTimeout($f[0]._to_autosave);
       $f[0]._to_autosave = setTimeout(function(){
-        //console.log('triggering autosave after 50ms');
+        $f[0]._to_autosave = null;
         form_autosave($f);
       }, 500);
     });
@@ -1073,7 +1092,10 @@ window.fw={
           $f.trigger('autosave');
           return false;
       }
-      //console.log('on autosave', $f);
+      clearTimeout($f[0]._to_autosave_idle);
+      var save_revision = $f[0]._autosave_revision || 0;
+      var eligible_revision = $f[0]._autosave_eligible_revision || 0;
+      $f[0]._autosave_submitted_revision = eligible_revision;
       $f.data('is-ajaxsubmit',true);
       var hint_options={};
       if ($f.data('autosave-sticky')){
@@ -1089,7 +1111,10 @@ window.fw={
               //console.log('ajaxSubmit success', data);
               $('#fw-form-msg').hide();
               if (!data.error) {
-                  fw.set_form_saved_status($f, false); // saved
+                  $f[0]._autosave_saved_revision = eligible_revision;
+                  // A response acknowledges only the edits included in that request.
+                  var is_changed = save_revision !== ($f[0]._autosave_revision || 0);
+                  fw.set_form_saved_status($f, is_changed);
                   fw.process_form_errors($f, data.form_issues ?? []);
                   if (data.is_new && data.location) {
                       window.location = data.location; //reload screen for new items
@@ -1111,8 +1136,10 @@ window.fw={
     }
 
     function trigger_autosave_if_changed($f){
-      if ($f.data('is-changed')===true){
-          //form changed, need autosave
+      var acknowledged_revision = $f.data('is-ajaxsubmit') === true
+        ? $f[0]._autosave_submitted_revision : $f[0]._autosave_saved_revision;
+      if (($f[0]._autosave_eligible_revision || 0) !== (acknowledged_revision || 0)){
+          // Only autosave-eligible edits initiate a save; manual fields remain protected.
           $f.trigger('autosave');
       }
     }
@@ -1310,10 +1337,21 @@ window.fw={
     });
   },
 
+  // Preserve ordinary confirmation defaults; destructive actions opt in.
+  delete_confirm_options: function () {
+    return {
+      buttons: [
+        { text: 'Delete', class: 'btn-danger', value: true },
+        { text: 'Cancel', class: 'btn-secondary', value: false }
+      ],
+      focus: 1
+    };
+  },
+
   delete_btn: function (ael){
     fw.confirm(fw.MSG_DELETE_CONFIRM, function(){
       $('#FOneDelete').attr('action', ael.href).submit();
-    });
+    }, undefined, fw.delete_confirm_options());
     return false;
   },
 
@@ -1357,6 +1395,14 @@ window.fw={
     $th.attr('aria-sort', ariaSort);
     var $thcont = !$tbl.is('.table-dense') && $th.find('div').length>0 ? $th.find('div') : $th;
     $thcont.append('<span class="ms-1">'+sort_img+'</span>');
+
+    $sh.find('th[data-sort]').attr('tabindex', '0');
+    $sh.on('keydown', 'th[data-sort]', function(e) {
+      if (e.target === this && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        $(this).trigger('click');
+      }
+    });
 
     $sh.on('click', 'th[data-sort]', function() {
       var $td=$(this);

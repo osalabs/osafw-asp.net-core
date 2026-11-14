@@ -1,7 +1,15 @@
 // define some global constants
 window.fwConst = {
     ERR_CODES_MAP: <~validation_messages json noescape>,
-    LEAVE_FAILED_FORM: '`Some changes were not saved. Leave this form?`',
+    DELETE_CONFIRM: 'Delete this record?',
+    DELETE_CONFIRM_OPTIONS: {
+        buttons: [
+            { text: 'Delete', class: 'btn-danger', value: true },
+            { text: 'Cancel', class: 'btn-secondary', value: false }
+        ],
+        focus: 1
+    },
+    LEAVE_FAILED_FORM: 'Some changes were not saved. Leave this form?',
 };
 <~/common/vue/store_core.js>
 import { interactionActions, queueUserViewWrite } from '<~GLOBAL[ASSETS_URL]>/js/vue-interactions.js?v<~GLOBAL[SITE_VERSION]>';

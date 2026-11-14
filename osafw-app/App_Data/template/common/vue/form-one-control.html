@@ -368,7 +368,7 @@
 
     <template v-else-if="def.type=='multicb'">
         <div class="field-multi-value">
-            <input v-model="multi_search"
+            <input v-model="multi_search" :aria-label="'Filter ' + (def.label || def.field)"
                    type="text" class="form-control form-control-sm mb-1" placeholder="type to filter...">
             <div v-for="row in multi_rows" :key="row.id"
                  class="form-check">

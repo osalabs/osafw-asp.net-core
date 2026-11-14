@@ -12,6 +12,89 @@ namespace osafw.Tests;
 public class VueInteractionBrowserTests
 {
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task BulkAndDetailDeleteRequireConfirmation()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-btn-multi></list-btn-multi><view-header></view-header>");
+        await page.EvaluateAsync("""
+            () => {
+                testStore.list_rows=[{id:7,status:0}]; testStore.hchecked_rows={7:true};
+                testStore.current_id=7; testStore.edit_data={i:{id:7,status:0}};
+                testStore.uioptions.list.btnMulti={isDelete:true,buttons:[]};
+                window.deletes=0; window.prompts=[]; window.isConfirmed=false;
+                window.confirm=async (message, options) => { prompts.push({message,options}); return isConfirmed; };
+                testStore.deleteCheckedRows=async () => { deletes++; };
+                testStore.deleteRow=async () => { deletes++; return false; };
+            }
+            """);
+        var bulk = page.Locator("#list-btn-multi button.btn-danger");
+        var detail = page.Locator(".page-header-actions-extra a").Filter(new() { HasTextRegex = new Regex("^(?:Permanent )?Delete$") });
+        await bulk.ClickAsync();
+        await detail.ClickAsync();
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("deletes"));
+        Assert.AreEqual(2, await page.EvaluateAsync<int>("prompts.length"));
+        await page.EvaluateAsync("isConfirmed=true");
+        await bulk.ClickAsync();
+        await detail.ClickAsync();
+        Assert.AreEqual(2, await page.EvaluateAsync<int>("deletes"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("prompts.every(p => p.options.buttons[0].class === 'btn-danger' && p.options.focus === 1)"));
+        await page.EvaluateAsync("() => { testStore.edit_data.i.status=127; testStore.access_level=100; isConfirmed=false; }");
+        await detail.ClickAsync();
+        StringAssert.Contains(await page.EvaluateAsync<string>("prompts.at(-1).message"), "Permanently");
+        Assert.IsFalse(await page.EvaluateAsync<bool>("prompts.some(p => p.message.includes(String.fromCharCode(96)))"));
+        Assert.AreEqual(2, await page.EvaluateAsync<int>("deletes"));
+        await page.EvaluateAsync("() => { window.confirm=async () => { testStore.current_id=8; return true; }; }");
+        await detail.ClickAsync();
+        Assert.AreEqual(2, await page.EvaluateAsync<int>("deletes"));
+        await page.EvaluateAsync("() => { window.confirm=async () => { testStore.hchecked_rows={}; return true; }; }");
+        await bulk.ClickAsync();
+        Assert.AreEqual(2, await page.EvaluateAsync<int>("deletes"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task FiltersFitMobileAndKeepDesktopResetText()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<main class='px-4'><list-filters></list-filters></main>");
+        await page.EvaluateAsync("() => testStore.uioptions.list.filters={s:{placeholder:'Search'},print:true,export:true}");
+        foreach (var width in new[] { 320, 390, 1280 })
+        {
+            await page.SetViewportSizeAsync(width, 844);
+            Assert.IsTrue(await page.Locator(".fw-list-search").EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth + 1"));
+            Assert.IsTrue(await page.Locator("#list-filters-s").EvaluateAsync<bool>("e => e.getBoundingClientRect().width >= 100"));
+            Assert.AreEqual(width >= 576, await page.Locator(".on-filter-reset .d-none.d-sm-inline").IsVisibleAsync());
+            Assert.AreEqual(width >= 576, await page.Locator(".on-print .d-none.d-sm-inline").IsVisibleAsync());
+        }
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task SortHeadersSupportKeyboardWithoutCapturingResizeControls()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<table class='list'><list-table-header></list-table-header></table>");
+        await page.EvaluateAsync("""
+            () => {
+                testStore.list_headers=[{field_name:'title',field_name_visible:'Title',is_sortable:true}];
+                testStore.f.sortby='title'; testStore.f.sortdir='asc';
+                window.sorts=[];
+                testStore.setFilters=values => { sorts.push(values); Object.assign(testStore.f, values); };
+            }
+            """);
+        var header = page.Locator("th[data-fw-column='title']");
+        await header.PressAsync("Enter");
+        await page.WaitForFunctionAsync("sorts.length === 1");
+        Assert.AreEqual("descending", await header.GetAttributeAsync("aria-sort"));
+        await header.PressAsync("Space");
+        await page.WaitForFunctionAsync("sorts.length === 2");
+        Assert.AreEqual("ascending", await header.GetAttributeAsync("aria-sort"));
+        await header.GetByRole(AriaRole.Button).PressAsync("Space");
+        Assert.AreEqual(2, await page.EvaluateAsync<int>("sorts.length"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task RowButtonAlignmentUsesBooleanGlobalsAndPreservesOverrides()
     {
         var browser = await Browser();
@@ -145,13 +228,14 @@ public class VueInteractionBrowserTests
             """ + storeScript + """
             const pinia = createPinia(); window.testStore = useFwStore(pinia);
             window.testStore.handleError = () => {};
+            window.confirm = async () => true;
             window.testStore.api = { get: async () => ({}), post: async () => ({ id: 7 }), delete: async () => ({ id: 7 }) };
             window.fwApp = createApp({ template: '#test-root-template', setup: () => ({ fwStore: window.testStore }) }); fwApp.use(pinia);
             fwApp.config.globalProperties.AppUtils = AppUtils;
             fwApp.config.warnHandler = message => testErrors.push('Vue warning: ' + message);
             fwApp.config.errorHandler = error => testErrors.push('Vue error: ' + (error?.message ?? String(error)));
             fwApp.component('autocomplete', { props: ['modelValue'], emits: ['update:modelValue'], template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)">` });
-            for (const name of ['list-column-filter', 'list-cell-ro', 'list-cell-input', 'list-cell-date-combo', 'list-cell-select', 'list-cell-checkbox', 'att-select', 'list-pagination', 'list-btn-multi', 'list-customize-columns'])
+            for (const name of ['list-column-filter', 'list-cell-ro', 'list-cell-input', 'list-cell-date-combo', 'list-cell-select', 'list-cell-checkbox', 'att-select', 'list-pagination', 'list-btn-userlists', 'list-customize-columns'])
                 fwApp.component(name, { template: '<span></span>' });
             </script>
             """;
@@ -162,8 +246,13 @@ public class VueInteractionBrowserTests
             foreach (var name in new[] { "list-cell-ro.html", "list-cell-input.html", "list-cell-checkbox.html" })
                 components += Regex.Replace(Template(name), @"<~[^>]+>", "");
         }
-        foreach (var name in new[] { "list-table-header.html", "list-row-btn.html", "list-table-row.html", "list-table.html", "list-edit-pane.html", "form-control-help-block.html", "form-one-control.html", "form-one-group.html", "form-one-form-row.html", "form-one-row.html", "form-one-col.html", "form-one-fieldset.html", "form-one-def.html", "edit-header.html", "edit-form.html", "list-header.html" })
-            components += Regex.Replace(Template(name).Replace("<~GLOBAL[ASSETS_URL]>", "").Replace("<~GLOBAL[SITE_VERSION]>", "test"), @"<~[^>]+>", "");
+        foreach (var name in new[] { "list-table-header.html", "list-row-btn.html", "list-table-row.html", "list-table.html", "list-edit-pane.html", "form-control-help-block.html", "form-one-control.html", "form-one-group.html", "form-one-form-row.html", "form-one-row.html", "form-one-col.html", "form-one-fieldset.html", "form-one-def.html", "edit-header.html", "edit-form.html", "list-header.html", "view-header.html", "list-btn-multi.html" })
+        {
+            var component = Regex.Replace(Template(name).Replace("<~GLOBAL[ASSETS_URL]>", "").Replace("<~GLOBAL[SITE_VERSION]>", "test"), @"<~[^>]+>", "");
+            // HTML components translate inline script strings; .js store templates do not.
+            if (name is "view-header.html" or "list-btn-multi.html") component = parser.parse_string(component, []);
+            components += component;
+        }
         components += Regex.Replace(TemplatePath("admin/demosvue/index/vue/subtable_demos_items.html"), @"<~[^>]+>", "");
         foreach (var name in new[] { "list-filters.html", "list-filters-table-btn.html" })
             components += Regex.Replace(Template(name), @"<~[^>]+>", "").Replace("`Hide filters`", "Hide filters").Replace("`Show filters`", "Show filters");
@@ -1626,7 +1715,7 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
-    public async Task FailedRowDeleteDoesNotReloadAndSuccessfulDeleteStillDoes()
+    public async Task RowDeleteRequiresConfirmationAndReloadsOnlyAfterSuccess()
     {
         var browser = await Browser();
         var page = await Page(browser, "<table><tbody><list-table-row v-if='fwStore.list_rows.length' :row='fwStore.list_rows[0]'></list-table-row></tbody></table>");
@@ -1640,15 +1729,29 @@ public class VueInteractionBrowserTests
                 testStore.api.delete=async () => { deletes++; return {success:false}; };
             }
             """);
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets");
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/js/bootstrap.bundle.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(RepoRoot, "osafw-app/wwwroot/assets/js/bootstrap-alert-confirm-prompt.js") });
+        StringAssert.Contains(TemplatePath("layout/vue/sys_footer.html"), "bootstrap-alert-confirm-prompt.js");
         var delete = page.Locator(".list-row-controls a.text-danger");
+        await delete.ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog);
+        Assert.IsTrue(await dialog.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).EvaluateAsync<bool>("e => e.classList.contains('btn-danger')"));
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
+        await dialog.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => deletes"));
         Assert.IsTrue((await delete.GetAttributeAsync("aria-label"))?.Contains("Delete", StringComparison.Ordinal) == true);
-        await delete.DispatchEventAsync("click");
+        await delete.ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
+        await dialog.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
         await page.WaitForFunctionAsync("() => deletes===1");
         await page.WaitForTimeoutAsync(50);
         Assert.AreEqual(0, await page.EvaluateAsync<int>("() => reloads"));
 
         await page.EvaluateAsync("() => { testStore.api.delete=async () => { deletes++; return {id:7}; }; }");
-        await delete.DispatchEventAsync("click");
+        await delete.ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
+        await dialog.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
         await page.WaitForFunctionAsync("() => reloads===1");
         Assert.AreEqual(2, await page.EvaluateAsync<int>("() => deletes"));
         await AssertNoClientErrors(page);

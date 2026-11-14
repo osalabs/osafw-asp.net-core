@@ -23,6 +23,11 @@ public class AdminDemoDictsController : FwAdminController
         save_fields = "iname idesc status";
 
         search_fields = "iname idesc";
+        view_list_map = new FwDict
+        {
+            ["iname"] = "Title",
+            ["idesc"] = "Description",
+        };
         list_sortdef = "iname asc";   // default sorting: name, asc|desc direction
         list_sortmap = Utils.qh("id|id iname|iname add_time|add_time status|status");
     }

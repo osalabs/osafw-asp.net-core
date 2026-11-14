@@ -12,7 +12,7 @@
                               class="form-control-sm fw-quick-search-input"
                               style="width: 220px;"
                               :url="fwStore.base_url + '/(QuickSearch)?q='"
-                              placeholder="`Search by ID or name...`"
+                              aria-label="`Search by ID or name`" placeholder="`Search by ID or name...`"
                               @select="goQuickSearch"
                               @enter="goQuickSearch"></autocomplete>
                 <a @click.prevent="onNext(true)" href="#" class="btn btn-link"><~/common/icons/arrow-left-circle>`Prev`</a>
@@ -135,7 +135,13 @@
                 this.fwStore.openListScreen();
             },
             async onDelete(e) {
-                if (await this.fwStore.deleteRow(this.current_id)) this.fwStore.openListScreen();
+                if (!this.fwStore.canAction('delete', this.item)) return;
+                const id = this.current_id;
+                const status = this.item.status;
+                const message = this.item.status == 127 ? '`Permanently delete this record?`' : window.fwConst.DELETE_CONFIRM;
+                if (!await window.confirm(message, window.fwConst.DELETE_CONFIRM_OPTIONS)) return;
+                if (this.current_id !== id || this.item.status !== status || !this.fwStore.canAction('delete', this.item)) return;
+                if (await this.fwStore.deleteRow(id)) this.fwStore.openListScreen();
             },
             async onRestore(e) {
                 await this.fwStore.restoreRow(this.current_id);
