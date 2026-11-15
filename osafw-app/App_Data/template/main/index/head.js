@@ -1,8 +1,8 @@
 let is_dark_mode = document.documentElement.getAttribute('data-bs-theme') == 'dark';
 const styles = getComputedStyle(document.documentElement);
-let themeColor = '#007bff';
-let bodyColor = '#999999';
-let paneBg = '#333333';
+let themeColor = styles.getPropertyValue('--bs-link-color').trim() || '#007bff';
+let bodyColor = styles.getPropertyValue('--bs-body-color').trim() || '#212529';
+let paneBg = styles.getPropertyValue('--fw-pane-bg').trim() || '#ffffff';
 let borderColor = styles.getPropertyValue('--bs-border-color').trim() || '#dddddd';
 let fontFamily = styles.getPropertyValue('--bs-body-font-family').trim();
 
@@ -34,8 +34,8 @@ window.dashboardChartConfig = {
     pieCornerRadius: 8,
     pieBorderColor: is_dark_mode ? '#222' : '#fff',
     pieBorderWidth: 2,
-    pieShowLegend: false,
-    pieShowLabels: true
+    pieShowLegend: true,
+    pieShowLabels: false
 };
 
 window.applyDashboardChartOverrides = function (overrides) {

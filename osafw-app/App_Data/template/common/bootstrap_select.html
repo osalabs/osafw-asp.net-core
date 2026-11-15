@@ -9,16 +9,22 @@
     border: var(--bs-border-width) var(--bs-border-style) var(--bs-border-color);
   }
 
+  .bootstrap-select>.dropdown-toggle:where(:not(.disabled)) {
+    border-color: var(--fw-control-border-color);
+  }
+
   .bootstrap-select>.dropdown-toggle.bs-placeholder,
   .bootstrap-select>.dropdown-toggle.bs-placeholder:focus,
   .bootstrap-select>.dropdown-toggle.bs-placeholder:hover {
     color: var(--bs-secondary-color) !important;
   }
 
-  .bootstrap-select>.dropdown-toggle:focus {
-    border-color: #86b7fe;
-    outline: none !important;
-    box-shadow: 0 0 0 0.25rem rgba(var(--bs-primary-rgb), .25);
+  /* Override the vendor's important focus outline, including native mobile selects. */
+  [data-bs-theme] .bootstrap-select>.dropdown-toggle:where(:not(.disabled)):focus,
+  [data-bs-theme] .bootstrap-select>select.mobile-device:focus+.dropdown-toggle {
+    outline: 2px solid var(--fw-control-focus-color) !important;
+    outline-offset: 2px;
+    box-shadow: none;
   }
 
   .bootstrap-select .dropdown-menu {
@@ -47,7 +53,7 @@
   .bootstrap-select .bs-searchbox .form-control {
     color: var(--bs-body-color);
     background-color: var(--bs-body-bg);
-    border: var(--bs-border-width) var(--bs-border-style) var(--bs-border-color);
+    border: var(--bs-border-width) var(--bs-border-style) var(--fw-control-border-color);
   }
 
   .bootstrap-select .bs-searchbox .form-control::placeholder {

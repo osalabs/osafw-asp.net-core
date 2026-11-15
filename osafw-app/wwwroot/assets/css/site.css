@@ -47,6 +47,7 @@
 
   /* tables */
   --fw-table-row-font-size: 0.9rem;
+  --fw-table-sort-bg: var(--bs-primary-bg-subtle);
   --fw-table-header-bg: var(--bs-secondary-bg);
   --fw-table-striped-bg: rgba(var(--bs-emphasis-color-rgb), 0.05);
   --fw-table-hover-bg: rgba(var(--bs-emphasis-color-rgb), 0.075);
@@ -81,6 +82,7 @@
   --fw-page-header-mb: var(--fw-spacer05);
   --fw-page-header-border: none;
   --fw-page-header-title-color: inherit;
+  --fw-page-title-size: clamp(1.5rem, 1.25rem + 0.75vw, 1.875rem);
 
   /* page padding inside <main> */
   --fw-page-padding-y: 0;
@@ -90,7 +92,7 @@
   --fw-field-multi-max-height: calc(var(--bs-body-font-size) * 13);
 
   /* view-only fields */
-  --fw-view-value-bg: var(--bs-tertiary-bg);
+  --fw-view-value-bg: transparent;
   --fw-view-value-border: transparent;
 
   /* file drop */
@@ -157,6 +159,15 @@
   --fw-control-padding-y: 0.375rem;
   --fw-control-padding-x: 0.75rem;
   --fw-control-radius: var(--bs-border-radius);
+  /* Controls need stronger edges than decorative panel/table borders. */
+  --fw-control-border-color: #808890;
+  --fw-control-focus-color: #0a58ca;
+
+  /* Inherited defaults let application roots and form sections customize Vue selects. */
+  --ms-border-color: var(--fw-control-border-color);
+  --ms-ring-color: var(--fw-control-focus-color);
+  --ms-ring-width: 2px;
+  --ms-bg: var(--bs-body-bg);
 
   --fw-select-padding-y: 0.375rem;
   --fw-select-padding-left: 0.75rem;
@@ -197,11 +208,14 @@
   /* page background in dark mode (framework default) */
   --fw-body-bg: #1c1c1c;
   --fw-hiliter: #555522;
+  --fw-control-border-color: #9aa4b2;
+  --fw-control-focus-color: #9ec5fe;
+  --ms-ring-color: var(--fw-control-focus-color);
   --fw-fieldset-legend-bg: var(--fw-body-bg);
 
   /* view-only fields */
-  --fw-view-value-bg: var(--bs-tertiary-bg);
-  --fw-view-value-border: var(--bs-dark-border-subtle);
+  --fw-view-value-bg: transparent;
+  --fw-view-value-border: transparent;
 
   /* neutral button variant in dark mode */
   --fw-btn-default-bg: var(--bs-light-bg-subtle);
@@ -211,7 +225,7 @@
   --ms-bg: var(--bs-body-bg);
   --ms-dropdown-bg: var(--bs-body-bg);
   --ms-border-width: var(--bs-border-width);
-  --ms-border-color: var(--bs-border-color);
+  --ms-border-color: var(--fw-control-border-color);
   --ms-placeholder-color: var(--bs-secondary-color);
   --ms-dropdown-border-width: var(--bs-border-width);
   --ms-dropdown-border-color: var(--bs-border-color);
@@ -295,6 +309,29 @@ label {
   padding-right: var(--fw-select-padding-right);
   font-size: var(--fw-control-font-size);
   border-radius: var(--fw-select-radius);
+}
+
+/* Keep validation and checked-state selectors more specific than resting edges. */
+.form-control:where(:not(:disabled):not([readonly])),
+.form-select:where(:not(:disabled)),
+.form-check-input:where(:not(:disabled):not(:checked):not(:indeterminate)) {
+  border-color: var(--fw-control-border-color);
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:where(:not(:checked):not(:indeterminate)):focus,
+.md-editor > textarea:focus {
+  border-color: var(--fw-control-focus-color);
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus,
+.md-editor > textarea:focus {
+  outline: 2px solid var(--fw-control-focus-color);
+  outline-offset: 2px;
+  box-shadow: none;
 }
 
 /* Standard-sized buttons (includes .btn-link; size modifiers override below) */
@@ -389,7 +426,22 @@ label {
   background-color: var(--bs-secondary-bg);
 }
 
+/* Enhanced selectors and editors are input surfaces too. */
+[data-bs-theme] .select2-container--default:not(.select2-container--disabled) .select2-selection {
+  border-color: var(--fw-control-border-color);
+}
+
+[data-bs-theme] .select2-container--focus .select2-selection {
+  outline: 2px solid var(--fw-control-focus-color);
+  outline-offset: 2px;
+}
+
 /* ----- Buttons ----- */
+
+.btn:focus-visible {
+  outline: 2px solid var(--fw-control-focus-color);
+  outline-offset: 2px;
+}
 
 .btn-default {
   background-color: var(--fw-btn-default-bg);
@@ -519,7 +571,7 @@ h1 .badge {
 
 /* Keep sorting focus visible without changing header geometry or mouse styling. */
 table.list th[data-sort]:focus-visible {
-  outline: 2px solid var(--bs-primary);
+  outline: 2px solid var(--fw-control-focus-color);
   outline-offset: -2px;
 }
 
@@ -555,13 +607,13 @@ table.list th[data-sort]:focus-visible {
 
 .dashboard-card .svg-container {
   position: absolute;
-  top: -24%;
-  right: -40%;
-  width: 240px;
-  height: 120%;
+  top: 50%;
+  right: 0.75rem;
+  transform: translateY(-50%);
   z-index: 0;
-  opacity: 0.3;
-  font-size: 137px;
+  opacity: 0.16;
+  font-size: 4rem;
+  line-height: 1;
 }
 
 .dashboard-card .card-content {
@@ -770,6 +822,12 @@ main {
   gap: var(--fw-spacer05);
 }
 
+.page-title,
+.fw-dashboard h1 {
+  font-size: var(--fw-page-title-size);
+  line-height: 1.25;
+}
+
 .page-header-row-title .page-title {
   margin: 0;
   color: var(--fw-page-header-title-color);
@@ -874,7 +932,7 @@ main {
 }
 
 .fw-filter-toggle:focus-visible {
-  outline: 2px solid var(--bs-primary);
+  outline: 2px solid var(--fw-control-focus-color);
   outline-offset: 2px;
 }
 
@@ -1023,8 +1081,7 @@ table.list .fw-column-resize:focus-visible {
 }
 
 table.list > thead > tr > th[data-sort].active-sort {
-  background-color: var(--fw-hiliter) !important;
-  white-space: nowrap;
+  background-color: var(--fw-table-sort-bg) !important;
 }
 
 table.list .search {
@@ -1435,7 +1492,9 @@ form .has-danger label {
 }
 
 form .has-danger input,
-form .has-danger select {
+form .has-danger select,
+form .has-danger textarea,
+form .has-danger :is(input, select, textarea):focus {
   border-color: var(--bs-form-invalid-border-color);
 }
 
@@ -1451,7 +1510,6 @@ form .has-danger .invalid-feedback {
 #FView .fw-view-value {
   background-color: var(--fw-view-value-bg);
   border: var(--bs-border-width) var(--bs-border-style) var(--fw-view-value-border);
-  border-bottom-color: var(--bs-border-color);
   border-radius: var(--fw-control-radius);
   color: var(--fw-text);
   padding: var(--fw-control-padding-y) var(--fw-control-padding-x);
@@ -1473,7 +1531,6 @@ form .has-danger .invalid-feedback {
 #FView .field-multi-value {
   background-color: var(--fw-view-value-bg);
   border: var(--bs-border-width) var(--bs-border-style) var(--fw-view-value-border);
-  border-bottom-color: var(--bs-border-color);
   border-radius: var(--fw-control-radius);
   color: var(--fw-text);
   padding: var(--fw-control-padding-y) var(--fw-control-padding-x);

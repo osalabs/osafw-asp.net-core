@@ -1,6 +1,6 @@
 //blue theme
-themeColor = styles.getPropertyValue('--theme-color').trim() || '#2c7be5';
-bodyColor = styles.getPropertyValue('--theme-body-color').trim() || '#748194';
+themeColor = styles.getPropertyValue('--theme-color').trim() || styles.getPropertyValue('--bs-link-color').trim() || '#2c7be5';
+bodyColor = styles.getPropertyValue('--theme-body-color').trim() || styles.getPropertyValue('--bs-body-color').trim() || '#748194';
 paneBg = styles.getPropertyValue('--fw-body-bg').trim() || '#0b1727';
 borderColor = styles.getPropertyValue('--bs-border-color').trim() || '#dddddd';
 fontFamily = styles.getPropertyValue('--bs-body-font-family').trim();
@@ -31,6 +31,6 @@ window.dashboardChartOverrides = {
     pieBorderColor: is_dark_mode ? '#222' : '#fff',
     pieBorderWidth: 4,
     pieCornerRadius: 12,
-    pieShowLegend: false,
-    pieShowLabels: true
+    pieShowLegend: true,
+    pieShowLabels: false
 };

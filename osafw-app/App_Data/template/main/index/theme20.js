@@ -1,6 +1,6 @@
 //blue theme
-themeColor = styles.getPropertyValue('--theme-color').trim() || '#8793FF';
-bodyColor = styles.getPropertyValue('--theme-body-color').trim() || '#6c757d';
+themeColor = styles.getPropertyValue('--theme-color').trim() || styles.getPropertyValue('--bs-link-color').trim() || '#8793FF';
+bodyColor = styles.getPropertyValue('--theme-body-color').trim() || styles.getPropertyValue('--bs-body-color').trim() || '#6c757d';
 paneBg = styles.getPropertyValue('--fw-body-bg').trim() || '#f5f6f8';
 
 themePalette = [

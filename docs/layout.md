@@ -52,6 +52,7 @@ The framework organizes pages with a small set of reusable primitives so dashboa
   - Lead with filters, search, and bulk/list actions.
   - Keep tables inside the primary content region so sticky headers and horizontal scrolling helpers work.
 - **View screens**
+  - Keep aligned values visually distinct from editable controls. Shared values use transparent surfaces by default; `--fw-view-value-bg` and `--fw-view-value-border` allow deliberate application overrides.
   - Put identity fields, status, and ownership near the top.
   - Use panels for related records, attachments, or activity.
 - **Edit screens**
@@ -81,7 +82,7 @@ CRUD screens share a standard header structure to make actions and navigation co
 4. **Secondary actions**
    - Put Delete, Archive, export, or custom workflow actions in the secondary/right action area or in menus.
 
-Standard existing-record headings use `View [record name]` or `Edit [record name]` in the primary title itself. Keep the header compact: do not add a separate identity row or append the internal database ID by default. An application can use a meaningful business reference, such as an order number, when users recognize records by it. Long names may wrap within the title area.
+Standard existing-record headings use `View [record name]` or `Edit [record name]` in the primary title itself. Shared headers and the dashboard use `--fw-page-title-size` for a compact title scale. Keep the header compact: do not add a separate identity row or append the internal database ID by default. An application can use a meaningful business reference, such as an order number, when users recognize records by it. Long names may wrap within the title area.
 
 Classic headers (`page_header` and `page_header_edit`) use page state `record_title` when supplied, otherwise `i[iname]`. Names are escaped as text. New records and unnamed records retain the existing `title`. Set `is_hide_record_identity` to retain a specialized application title, and supply `record_title` from an authorized public display value for models that do not use `iname`. Knowledge Base Article views set this opt-out to retain the article title on a reading screen and demonstrate an application-owned heading. Scheduled Tasks use the standard `View [record name]` heading. The fully custom `page_header_custom` retains its application-owned title for screens such as My Profile and Send Email. When upgrading copied applications, review custom standard-header title templates and set the opt-out on routes that must retain them; see the [upgrade note](CHANGELOG.md#2026-11-14).
 
@@ -105,7 +106,7 @@ Static template icons should be rendered through `common/icons/*` partials. Each
 Use [design_system.html](design_system.html#tokens) for token categories and [design_system.html](design_system.html#customizing) for customization rules. In short:
 
 - Prefer Bootstrap utilities for local layout adjustments.
-- Prefer framework CSS variables for shared color, spacing, sizing, and component behavior.
+- Prefer framework CSS variables for shared color, spacing, sizing, and component behavior. Use `--fw-control-border-color` and `--fw-control-focus-color` for interactive boundaries, keeping decorative `--bs-border-color` lines subtle; preserve validation and checked states. Use `--fw-table-sort-bg` for the active sorted heading without changing other highlights.
 - Prefer theme files for branded visual changes.
 - Add selector-specific CSS only when the token layer cannot express the needed behavior.
 

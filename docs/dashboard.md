@@ -41,3 +41,9 @@ The framework ships with several panel types:
    ```
 
 Panel data is available to the template via its keys. See the existing templates for examples.
+
+## Readability
+
+For `bignum` panes, `value_class` continues to style both the number and its decorative icon. Prefer Bootstrap emphasis text colors (for example, `text-warning-emphasis` and `text-info-emphasis`) for readable numbers across light/dark modes. Bright status colors can remain in badges. The shared icon is small and subdued so the value leads.
+
+Pie charts use a scrollable bottom legend by default, with room reserved below the plot; long legend entries truncate and expose their full label on hover. Existing `dashboardChartOverrides.pieShowLegend` and `pieShowLabels` options remain available for application-specific charts. Chart labels inherit the current theme body color and the primary chart series follows the theme link color for visibility on dark panels; the Shadows and Blue chart scripts also honor optional `--theme-body-color` and `--theme-color` overrides.

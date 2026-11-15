@@ -11,19 +11,23 @@
 :root,
 [data-bs-theme="light"] {
     /* -------- Bootstrap core variables -------- */
-    --bs-primary: #8793ff;
-    --bs-primary-rgb: 135, 147, 255;
+    --bs-primary: #5658c5;
+    --bs-primary-rgb: 86, 88, 197;
     --bs-body-font-family: "Nunito", sans-serif;
     --bs-body-font-size: 0.9rem;
-    --bs-body-color: #6c757d;
+    --bs-body-color: #495463;
     --bs-link-color: var(--bs-primary);
     --bs-nav-pills-link-active-bg: var(--bs-primary);
     --bs-nav-pills-link-active-color: #fff;
-    --bs-link-color-rgb: 135, 147, 255;
+    --bs-link-color-rgb: 86, 88, 197;
+    --bs-link-hover-color: #41439b;
+    --bs-link-hover-color-rgb: 65, 67, 155;
+    --fw-control-focus-color: var(--bs-link-color);
     /* -------- Framework semantics -------- */
     --fw-body-bg: #f5f6f8;
     --fw-pane-bg: #ffffff;
-    --fw-hiliter: #ffffcc; /* keep default */
+    --fw-table-sort-bg: #ececfa;
+    --fw-page-title-size: 1.5rem;
     /* tables */
     --fw-table-striped-bg: #f5f6f9;
     --fw-table-hover-bg: #eef0f4;
@@ -32,15 +36,15 @@
     --fw-card-bg: var(--fw-pane-bg);
     --fw-card-border: 0;
     --fw-card-radius: 0.25rem;
-    --fw-card-shadow: 0px 0px 35px 0px rgba(154, 161, 171, 0.15);
+    --fw-card-shadow: 0 2px 8px rgba(49, 58, 70, 0.08);
     --fw-card-padding: 1.5rem;
     --fw-list-card-padding: 1.5rem 1.5rem 0.5rem 1.5rem;
     --fw-fieldset-legend-bg: var(--fw-card-bg);
     --fw-dashboard-card-radius: 0.25rem;
-    --fw-dashboard-card-shadow: 0px 0px 35px 0px rgba(154, 161, 171, 0.15);
+    --fw-dashboard-card-shadow: 0 2px 8px rgba(49, 58, 70, 0.08);
     --fw-dashboard-card-padding: 1.5rem;
     /* bootstrap .card hooks */
-    --fw-bs-card-shadow: 0px 0px 35px 0px rgba(154, 161, 171, 0.15);
+    --fw-bs-card-shadow: 0 2px 8px rgba(49, 58, 70, 0.08);
     --fw-bs-card-border: 0;
     --fw-bs-card-radius: 0.25rem;
     --fw-bs-card-spacer-x: 1.5rem;
@@ -48,7 +52,7 @@
     /* sidebar */
     --fw-sidebar-bg: #313a46;
     --fw-sidebar-color: #aeb8c5;
-    --fw-sidebar-shadow: 0px 0px 35px 0px rgba(154, 161, 171, 0.15);
+    --fw-sidebar-shadow: 0 2px 8px rgba(49, 58, 70, 0.08);
     --fw-sidebar-link-color: #aeb8c5;
     --fw-sidebar-link-hover-bg: transparent;
     --fw-sidebar-link-hover-color: #ffffff;
@@ -72,7 +76,7 @@
     --fw-btn-default-color: #333944;
     --fw-btn-default-bg: #f0f0fa;
     --fw-btn-default-border: transparent;
-    --fw-btn-default-shadow: 0 2px 4px rgba(195, 207, 255, 0.4);
+    --fw-btn-default-shadow: none;
     --fw-btn-default-hover-bg: var(--bs-primary);
     --fw-btn-default-hover-border: var(--bs-primary);
     --fw-btn-default-hover-color: #fff;
@@ -80,8 +84,16 @@
 
 [data-bs-theme="dark"] {
   /* Dark mode palette */
-  --bs-body-color: #aeb8c5;
-  --bs-link-color: var(--bs-primary);
+  --bs-body-color: #d0d7e2;
+  --bs-link-color: #b8bcff;
+  --bs-link-color-rgb: 184, 188, 255;
+  --bs-link-hover-color: #d5d7ff;
+  --bs-link-hover-color-rgb: 213, 215, 255;
+  --fw-control-focus-color: var(--bs-link-color);
+  --fw-table-sort-bg: #48496b;
+  --fw-btn-default-color: var(--bs-body-color);
+  --fw-btn-default-bg: #465365;
+  --fw-btn-default-border: #7f8fa3;
 
   --fw-body-bg: #313a46;
   --fw-pane-bg: #3b4654;
@@ -118,10 +130,6 @@ a {
   text-decoration: none;
 }
 
-.page-title {
-  line-height: 1.1;
-  font-size: 1.125rem;
-}
 h1 .badge {
   font-size: 0.875rem;
 }
@@ -153,10 +161,6 @@ h3,
 }
 
 /* Dashboard typography */
-.fw-dashboard h1 {
-  font-size: 2.25rem;
-}
-
 .dashboard-card {
   font-family: "Nunito", sans-serif;
 }
@@ -164,17 +168,17 @@ h3,
 .dashboard-card .pane-title {
   font-size: 1.0rem;
   font-weight: 600;
-  color: var(--bs-gray-800);
+  color: var(--bs-body-color);
 }
 
 .dashboard-card .pane-num {
   font-size: 1.5rem;
   font-weight: 700;
-  color: var(--bs-gray-900);
+  color: var(--bs-body-color);
 }
 
 .dashboard-card .pane-desc {
   font-size: 0.875rem;
   font-weight: 400;
-  color: var(--bs-gray-600);
+  color: var(--bs-secondary-color);
 }

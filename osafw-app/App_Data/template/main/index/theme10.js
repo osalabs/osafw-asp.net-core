@@ -1,5 +1,5 @@
 //pink theme
-themeColor = styles.getPropertyValue('--bs-primary').trim() || '#e75b98';
+themeColor = styles.getPropertyValue('--bs-link-color').trim() || '#e75b98';
 bodyColor = styles.getPropertyValue('--bs-body-color').trim() || '#5b4a55';
 paneBg = styles.getPropertyValue('--fw-body-bg').trim() || '#f9f1f6';
 borderColor = styles.getPropertyValue('--bs-border-color').trim() || '#edd7e3';

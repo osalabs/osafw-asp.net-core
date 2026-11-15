@@ -118,7 +118,7 @@ public class MainController : FwController
         one["title"] = "Pages";
         one["url"] = "/Admin/Spages";
         one["value"] = fw.model<Spages>().getCount(STATUSES, userId: scopedUsersId);
-        one["value_class"] = "text-warning";
+        one["value_class"] = "text-warning-emphasis";
         one["badge_value"] = Utils.percentChange(fw.model<Spages>().getCount(STATUSES, DIFF_DAYS, scopedUsersId), fw.model<Spages>().getCount(STATUSES, DIFF_DAYS * 2, scopedUsersId));
         one["badge_class"] = "text-bg-warning";
         one["icon"] = "bi-file-earmark-richtext";
@@ -129,7 +129,7 @@ public class MainController : FwController
         one["title"] = "Uploads";
         one["url"] = "/Admin/Att";
         one["value"] = fw.model<Att>().getCount(STATUSES, userId: scopedUsersId);
-        one["value_class"] = "text-info";
+        one["value_class"] = "text-info-emphasis";
         one["badge_value"] = Utils.percentChange(fw.model<Att>().getCount(STATUSES, DIFF_DAYS, scopedUsersId), fw.model<Att>().getCount(STATUSES, DIFF_DAYS * 2, scopedUsersId));
         one["badge_class"] = "text-bg-info";
         one["icon"] = "bi-cloud-upload";
@@ -140,7 +140,7 @@ public class MainController : FwController
         one["title"] = "Users";
         one["url"] = "/Admin/Users";
         one["value"] = fw.model<Users>().getCount(STATUSES, userId: scopedUsersId, userField: "id");
-        one["value_class"] = "text-success";
+        one["value_class"] = "text-success-emphasis";
         one["badge_value"] = Utils.percentChange(fw.model<Users>().getCount(STATUSES, DIFF_DAYS, scopedUsersId, "id"), fw.model<Users>().getCount(STATUSES, DIFF_DAYS * 2, scopedUsersId, "id"));
         one["badge_class"] = "text-bg-success";
         one["icon"] = "bi-people";

@@ -11,12 +11,17 @@
 :root,
 [data-bs-theme="light"] {
   /* -------- Bootstrap core variables -------- */
-  --bs-primary: #2c7be5;
-  --bs-primary-rgb: 44, 123, 229;
+  --bs-primary: #2468bf;
+  --bs-primary-rgb: 36, 104, 191;
 
   --bs-body-font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --bs-body-color: #5e6e82;
   --bs-link-color: var(--bs-primary);
+  --bs-link-color-rgb: 36, 104, 191;
+  --bs-link-hover-color: #1b5095;
+  --bs-link-hover-color-rgb: 27, 80, 149;
+  --fw-control-focus-color: var(--bs-link-color);
+  --fw-page-title-size: 1.5rem;
   --bs-emphasis-color-rgb: 94, 110, 130;
 
   --bs-nav-pills-link-active-color: #5e6e82;
@@ -35,19 +40,19 @@
   --fw-card-bg: var(--fw-pane-bg);
   --fw-card-border: none;
   --fw-card-radius: 0.375rem;
-  --fw-card-shadow: 0 7px 14px 0 rgba(65, 69, 88, 0.1), 0 3px 6px 0 rgba(0, 0, 0, 0.07);
+  --fw-card-shadow: 0 2px 6px rgba(65, 69, 88, 0.12);
   --fw-card-padding: 1rem;
   --fw-list-card-padding: 1rem 1rem 0.25rem 1rem;
   --fw-fieldset-legend-bg: var(--fw-card-bg);
 
   --fw-dashboard-card-radius: 0.375rem;
-  --fw-dashboard-card-shadow: 0 7px 14px 0 rgba(65, 69, 88, 0.1), 0 3px 6px 0 rgba(0, 0, 0, 0.07);
+  --fw-dashboard-card-shadow: 0 2px 6px rgba(65, 69, 88, 0.12);
   --fw-dashboard-card-padding: 1rem;
 
   --fw-page-padding-y: 0.5rem;
 
   /* bootstrap .card hooks */
-  --fw-bs-card-shadow: 0 7px 14px 0 rgba(65, 69, 88, 0.1), 0 3px 6px 0 rgba(0, 0, 0, 0.07);
+  --fw-bs-card-shadow: 0 2px 6px rgba(65, 69, 88, 0.12);
   --fw-bs-card-border: 0;
   --fw-bs-card-radius: 0.375rem;
 
@@ -95,7 +100,7 @@
   --fw-btn-default-color: var(--bs-body-color);
   --fw-btn-default-bg: var(--fw-pane-bg);
   --fw-btn-default-border: #d8e2ef;
-  --fw-btn-default-shadow: 0 7px 14px 0 rgba(65, 69, 88, 0.1), 0 3px 6px 0 rgba(0, 0, 0, 0.07);
+  --fw-btn-default-shadow: none;
 
   /* sidebar */
   --fw-sidebar-bg: var(--fw-body-bg);
@@ -127,6 +132,10 @@
   /* dark palette */
   --bs-body-color: #a0aec0;
   --bs-link-color: #9cbdf1;
+  --bs-link-color-rgb: 156, 189, 241;
+  --bs-link-hover-color: #c3d7f7;
+  --bs-link-hover-color-rgb: 195, 215, 247;
+  --fw-control-focus-color: var(--bs-link-color);
   --bs-emphasis-color-rgb: 160, 174, 191;
   --bs-nav-pills-link-active-color: #a0aec0;
 
@@ -214,26 +223,25 @@ table.list thead th {
 
 table.list thead th[data-sort] {
   color: var(--bs-link-color);
-  white-space: nowrap;
   position: relative;
-  padding-right: 2rem;
+  padding-right: 1.25rem;
 }
 
 table.list thead th[data-sort]:not(.active-sort)::after {
   display: inline-block;
   content: "";
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 0.75rem;
+  height: 0.75rem;
   position: absolute;
   top: 50%;
-  right: 0.5rem;
+  right: 0.25rem;
   transform: translateY(-50%);
   opacity: 0.5;
 
-  mask-size: 1.25rem 1.25rem;
+  mask-size: 0.75rem 0.75rem;
   mask-repeat: no-repeat;
   mask-position: center;
-  -webkit-mask-size: 1.25rem 1.25rem;
+  -webkit-mask-size: 0.75rem 0.75rem;
   -webkit-mask-repeat: no-repeat;
   -webkit-mask-position: center;
 
@@ -245,7 +253,7 @@ table.list thead th[data-sort]:not(.active-sort)::after {
 }
 
 .btn:not(.btn-link):not([class*="btn-outline-"]) {
-  box-shadow: 0 6px 12px rgba(65, 69, 88, 0.12);
+  box-shadow: none;
 }
 
 /* Pagination sizing */
@@ -280,12 +288,6 @@ li.page-item:not(:nth-last-child(2)) a.page-link {
 }
 
 /* markdown editor tweaks */
-.md-editor textarea:focus {
-  border-color: var(--bs-primary) !important;
-  box-shadow: none !important;
-  outline: 0 none !important;
-}
-
 .md-editor > .md-header {
   background: var(--fw-pane-bg);
 }

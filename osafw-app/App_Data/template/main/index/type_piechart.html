@@ -19,12 +19,22 @@
             },
             legend: {
                 show: cfg.pieShowLegend === true,
-                bottom: 0
+                type: 'scroll',
+                bottom: 0,
+                left: 0,
+                right: 0,
+                textStyle: {
+                    color: cfg.bodyColor,
+                    width: 180,
+                    overflow: 'truncate'
+                },
+                tooltip: { show: true }
             },
             series: [{
                 type: 'pie',
                 radius: cfg.pieHole || ['58%', '78%'],
-                avoidLabelOverlap: false,
+                bottom: cfg.pieShowLegend === true ? 32 : 0,
+                avoidLabelOverlap: true,
                 label: {
                     show: cfg.pieShowLabels !== false,
                     color: cfg.bodyColor

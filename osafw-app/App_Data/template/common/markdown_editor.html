@@ -66,11 +66,14 @@
   content: "\f14d";
 }
 
-.md-editor,
-.md-editor.activeX
-{
- border: var(--bs-border-width) var(--bs-border-style) var(--bs-border-color);
- border-radius: var(--bs-border-radius)
+/* Specificity keeps these hooks effective when the vendor stylesheet loads later. */
+[data-bs-theme] .md-editor {
+ border: var(--bs-border-width) var(--bs-border-style) var(--fw-control-border-color);
+ border-radius: var(--bs-border-radius);
+}
+[data-bs-theme] .md-editor.active {
+ border-color: var(--fw-control-focus-color);
+ box-shadow: none;
 }
 .md-editor .md-footer
 , .md-editor>.md-header {

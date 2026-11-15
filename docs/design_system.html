@@ -401,7 +401,14 @@
             <h3 class="h5">Typography</h3>
             <p style="font-size: var(--bs-body-font-size); font-family: var(--bs-body-font-family);">Body text follows Bootstrap body variables so themes can change font family and base size.</p>
             <p class="mb-1"><span class="ds-token">--fw-label-font-weight</span> controls form label weight.</p>
-            <p class="mb-0"><span class="ds-token">--fw-control-font-size</span> keeps controls, selects, and buttons visually aligned.</p>
+            <p class="mb-1"><span class="ds-token">--fw-control-font-size</span> keeps controls, selects, and buttons visually aligned.</p>
+            <p class="mb-0"><span class="ds-token">--fw-page-title-size</span> sets a compact, responsive title scale for shared headers and the dashboard.</p>
+          </div>
+          <div class="ds-card">
+            <h3 class="h5">Control Contrast</h3>
+            <p>Editable controls use <span class="ds-token">--fw-control-border-color</span> and <span class="ds-token">--fw-control-focus-color</span>, independently of decorative panel and table borders. Themes must check these colors against their actual light and dark surfaces.</p>
+            <p>Target at least 3:1 for the necessary control boundary and focus cue, and 4.5:1 for normal-sized text. Preserve validation, disabled and checked states. Native controls and enhanced selectors share the contrast hooks.</p>
+            <p>Read-only values keep their alignment with transparent backgrounds and borders by default; <span class="ds-token">--fw-view-value-bg</span> and <span class="ds-token">--fw-view-value-border</span> remain customization points.</p>
           </div>
           <div class="ds-card">
             <h3 class="h5">Surfaces</h3>
@@ -422,6 +429,7 @@
               <span class="ds-token">--fw-dropdown-*</span>
               <span class="ds-token">--fw-alert-*</span>
               <span class="ds-token">--fw-table-*</span>
+              <span class="ds-token">--fw-table-sort-bg</span>
               <span class="ds-token">--fw-sidebar-*</span>
             </div>
           </div>
@@ -488,9 +496,9 @@
               </thead>
               <tbody>
                 <tr><td>Default</td><td>Bootstrap-like baseline with minimal framework styling.</td></tr>
-                <tr><td>Pink</td><td>Warm pink palette, high-contrast sidebar, rounded panels.</td></tr>
-                <tr><td>Shadows</td><td>Soft shadows, compact rounded panels, dark sidebar.</td></tr>
-                <tr><td>Blue</td><td>Blue admin style with tighter controls and dense tables.</td></tr>
+                <tr><td>Pink</td><td>Warm pink palette, darker actions, high-contrast sidebar and lightly shadowed rounded panels.</td></tr>
+                <tr><td>Shadows</td><td>Subtle shadows, clear violet actions, compact panels and a dark sidebar.</td></tr>
+                <tr><td>Blue</td><td>Blue admin style with tighter controls, dense tables and wrapping sortable headings.</td></tr>
               </tbody>
             </table>
           </div>
@@ -574,7 +582,7 @@
                 <div class="card-body">
                   <h6 class="card-subtitle fs-6 fw-semibold mb-2 text-muted">Revenue</h6>
                   <div class="display-5 fw-normal text-primary">$42,000</div>
-                  <div class="text-muted">Dashboard cards keep icon art behind the metric.</div>
+                  <div class="text-muted">Dashboard cards keep small, subdued icon art behind the readable metric.</div>
                 </div>
               </div>
             </div>
