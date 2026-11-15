@@ -23,9 +23,12 @@
         </div>
 
         <div class="page-header-row page-header-row-title d-flex flex-wrap align-items-center gap-2">
-            <div class="page-header-title flex-grow-1">
+            <div class="page-header-title flex-grow-1 mw-100">
                 <h1 class="page-title mb-0" v-if="!current_id">{{fwStore.add_new_title}}</h1>
-                <h1 class="page-title mb-0" v-if="current_id">{{fwStore.edit_title}}</h1>
+                <h1 class="page-title mb-0 text-break" v-if="current_id">
+                    <template v-if="record_title">`Edit` {{record_title}}</template>
+                    <template v-else>{{fwStore.edit_title}}</template>
+                </h1>
             </div>
             <div class="page-header-meta d-flex flex-wrap align-items-center gap-2">
                 <span v-if="fwStore.savedStatus!==null" class="form-saved-status-global">
@@ -96,6 +99,14 @@
             },
             current_id() {
                 return this.fwStore.current_id ?? 0;
+            },
+            record_title() {
+                const data = this.fwStore.edit_data;
+                const id = data?.id ?? data?.i?.id;
+                if (!this.current_id || id != this.current_id || data?.is_hide_record_identity) {
+                    return '';
+                }
+                return data?.record_title || data?.i?.iname || '';
             },
             id() {
                 return this.fwStore.edit_data?.id ?? 0;

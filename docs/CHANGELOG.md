@@ -2,6 +2,10 @@
 
 This changelog records only breaking framework changes and the actions needed to upgrade an existing application. Entries are grouped by the date of the breaking change, not by followup commits. Additive features, internal refactoring, bug fixes, and renames within an unreleased branch belong in the relevant feature documentation or task summary. Coverage starts at 2025-06-01.
 
+## 2026-11-14
+
+- Standard record view/edit headers now use `View [record name]` / `Edit [record name]` when a display name is available. Copied applications that use a specialized `title.html` or page-state `title` with the standard classic headers should set `is_hide_record_identity=true` in the relevant action's page state to retain that title. Vue applications with specialized `view_title` / `edit_title` should set the same flag on the item response. `page_header_custom`, new-record titles and unnamed-record fallbacks retain their existing behavior. See [record title rules](layout.md#crud-page-header) for display-name overrides and examples of application-owned headings.
+
 ## 2026-11-07
 
 - Scheduled tasks now require the active provider's `upd2026-11-07-scheduled-tasks.sql` update before the new runner or `/Admin/Cron` UI is used. Stop old workers before rollout; claims and report task codes are not understood by old binaries. Claims use conditional DB updates; SQL Server and SQLite are verified providers. Migrate `TFwCron` references to `FwCron.Row` and preserve copied-app handlers in `FwCron.runJobAction(FwCron.Row)`, now returning optional result details, and expose their codes through `legacyCodes()`. Failed handlers advance the recurrence instead of retrying every minute; uncertain external effects require explicit review. Schedule end bounds are now exclusive. A null next-run value now initializes a future occurrence even if the start date was already set; use **Run now** after migration for an immediate execution. See [Scheduled Tasks](cron.md) for activation, report contracts, and interruption recovery.

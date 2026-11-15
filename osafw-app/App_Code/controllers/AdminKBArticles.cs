@@ -64,6 +64,8 @@ public class AdminKBArticlesController : FwDynamicController
 
         model.checkAccess(id);
         var ps = base.ShowAction(id) ?? [];
+        // Keep the article's own title on its reading screen.
+        ps["is_hide_record_identity"] = true;
         ps["chunk_count"] = model.countChunks(id);
         prepareKbAttachmentFields(ps, id);
         return ps;

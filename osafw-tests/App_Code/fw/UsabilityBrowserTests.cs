@@ -2,6 +2,7 @@ using Microsoft.Playwright;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace osafw.Tests;
@@ -209,6 +210,90 @@ public class UsabilityBrowserTests
         await page.SetContentAsync($"<style>{css}</style><main class='px-4'>{markup}</main>");
         Assert.IsTrue(await page.Locator(".fw-list-search").EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth + 1"));
         Assert.IsTrue(await page.Locator("#fs").EvaluateAsync<bool>("e => e.getBoundingClientRect().width >= 100"));
+    }
+
+    [TestMethod]
+    public async Task ClassicBulkActionsFollowCheckboxesAndHistoryRestoration()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await FormPage(browser);
+        var root = TestHelpers.RepoRoot();
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var buttons = parser.parse_page("", "common/list/btn_multidel.html", []);
+        await page.AddStyleTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/css/site.css") });
+        await page.EvaluateAsync("""
+            buttons => {
+                document.body.innerHTML = `<form><table class="list"><thead><tr><th><input type="checkbox" class="on-list-chkall" aria-label="All"></th></tr></thead>
+                    <tbody><tr><td><input class="multicb" type="checkbox" aria-label="First"></td></tr><tr><td><input class="multicb" type="checkbox" aria-label="Second"></td></tr></tbody></table>${buttons}</form>`;
+                fw.setup_handlers();
+            }
+            """, buttons);
+        Assert.IsFalse(await page.Locator("#list-btn-multi").IsVisibleAsync());
+        await page.GetByLabel("First").CheckAsync();
+        Assert.IsTrue(await page.Locator("#list-btn-multi").IsVisibleAsync());
+        Assert.AreEqual("1", await page.Locator(".rows-num").InnerTextAsync());
+        await page.GetByLabel("All", new() { Exact = true }).CheckAsync();
+        Assert.AreEqual("2", await page.Locator(".rows-num").InnerTextAsync());
+        await page.GetByLabel("All", new() { Exact = true }).UncheckAsync();
+        Assert.IsFalse(await page.Locator("#list-btn-multi").IsVisibleAsync());
+        // Browsers restore persisted input state after the pageshow handlers return.
+        await page.EvaluateAsync("() => { window.dispatchEvent(new Event('pageshow')); document.querySelector('.multicb').checked=true; }");
+        await Assertions.Expect(page.Locator("#list-btn-multi")).ToBeVisibleAsync();
+        Assert.AreEqual("1", await page.Locator(".rows-num").InnerTextAsync());
+    }
+
+    [TestMethod]
+    public void ClassicRecordTitlesEscapeNamesAndPreserveFallbackAndCustomTitles()
+    {
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        foreach (var template in new[] { "page_header", "page_header_edit" })
+        {
+            var verb = template == "page_header" ? "View" : "Edit";
+            var state = new FwDict { ["id"] = 7, ["title"] = "Configured title", ["i"] = new FwDict { ["iname"] = "<b>Record</b>" } };
+            string Heading()
+            {
+                var html = parser.parse_page("", "common/form/" + template + ".html", state);
+                var heading = Regex.Match(html, @"<h1\b[^>]*>([\s\S]*?)</h1>").Groups[1].Value;
+                return Regex.Replace(heading, @"\s+", " ").Trim();
+            }
+
+            Assert.AreEqual(verb + " &lt;b&gt;Record&lt;/b&gt;", Heading());
+            state["record_title"] = "Public name";
+            Assert.AreEqual(verb + " Public name", Heading());
+            foreach (var name in new[] { "0", "false" })
+            {
+                state["record_title"] = name;
+                Assert.AreEqual(verb + " " + name, Heading());
+                state["record_title"] = "";
+                state["i"] = new FwDict { ["iname"] = name };
+                Assert.AreEqual(verb + " " + name, Heading());
+            }
+            state["is_hide_record_identity"] = true;
+            Assert.AreEqual("Configured title", Heading());
+            state["is_hide_record_identity"] = false;
+            state["id"] = 0;
+            Assert.AreEqual("Configured title", Heading());
+            state["id"] = 7;
+            state["record_title"] = "";
+            state["i"] = new FwDict();
+            Assert.AreEqual("Configured title", Heading());
+        }
+
+        var custom = parser.parse_page("", "common/form/page_header_custom.html", new FwDict
+        {
+            ["id"] = 7, ["title"] = "My Profile", ["i"] = new FwDict { ["iname"] = "Person" }
+        });
+        StringAssert.Contains(custom, ">My Profile</h1>");
+        Assert.IsFalse(custom.Contains("Person"));
+
+        foreach (var route in new[] { "/admin/cron/show", "/admin/kbarticles/show" })
+        {
+            var state = new FwDict { ["id"] = 7, ["is_hide_record_identity"] = route.Contains("kbarticles"), ["i"] = new FwDict { ["iname"] = "Authored record title" } };
+            var html = parser.parse_page(route, "main.html", state);
+            var heading = Regex.Match(html, @"<h1\b[^>]*>([\s\S]*?)</h1>").Groups[1].Value;
+            Assert.AreEqual(route.Contains("kbarticles") ? "Authored record title" : "View Authored record title", Regex.Replace(heading, @"\s+", " ").Trim(), route);
+        }
     }
 
 }

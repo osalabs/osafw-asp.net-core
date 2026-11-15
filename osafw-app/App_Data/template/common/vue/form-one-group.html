@@ -1,11 +1,11 @@
 <script type="text/x-template" id="form-one-group-template">
-    <label class="col-form-label" :class="def.class_label ? def.class_label : 'col-md-3'" :required="def.required">
+    <component :is="is_label ? 'label' : 'div'" :id="controlId+'-label'" :for="is_label ? controlId : null" class="col-form-label" :class="def.class_label ? def.class_label : 'col-md-3'" :required="def.required">
         {{def.label}}
         <small v-if="def.help_label" class="d-block form-text fw-normal" :class="def.help_label_class">{{def.help_label}}</small>
         <small v-if="def.help_label_html" class="d-block form-text fw-normal" :class="def.help_label_class" v-html="def.help_label_html"></small>
-    </label>
-    <div :class="def.class_contents ? def.class_contents : 'col'" :data-fw-field="def.issue_field ?? def.field" :data-fw-row="form.row_id ?? form.i?.id" tabindex="-1">
-        <form-one-control :form="form"
+    </component>
+    <div :role="is_group ? 'group' : null" :aria-labelledby="is_group ? controlId+'-label' : null" :class="def.class_contents ? def.class_contents : 'col'" :data-fw-field="def.issue_field ?? def.field" :data-fw-row="form.row_id ?? form.i?.id" tabindex="-1">
+        <form-one-control :form="form" :field-id="controlId"
                           @update-form-field="$emit('update-form-field', $event)"
                           @cancel-form="$emit('cancel-form', $event)"
                           :def="def"
@@ -14,8 +14,27 @@
 </script>
 
 <script type="module">
+    import { useId } from 'vue';
+    import { mapStores } from 'pinia';
+
     fwApp.component('form-one-group', {
         template: '#form-one-group-template',
+        setup() {
+            return { controlId: 'fw-field-' + useId() };
+        },
+        computed: {
+            ...mapStores(fwStore),
+            is_label() {
+                const id = this.form.i?.id ?? this.form.id ?? this.fwStore.current_id;
+                if (this.def.is_edit_readonly && !this.form.i?.is_new && Number(id) > 0) {
+                    return false;
+                }
+                return ['input', 'email', 'number', 'date_popup', 'datetime_popup', 'datetime_local', 'textarea', 'select', 'cb', 'switch', 'checkbox', 'currency', 'time', 'range', 'autocomplete'].includes(this.def.type);
+            },
+            is_group() {
+                return ['radio', 'yesno', 'multicb', 'multi', 'date_combo', 'att', 'att_edit', 'att_links', 'att_links_edit', 'att_files', 'att_files_edit', 'subtable', 'subtable_edit'].includes(this.def.type);
+            }
+        },
         props: {
             def: {
                 type: Object,

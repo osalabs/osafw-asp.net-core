@@ -1291,15 +1291,16 @@ table.list-edit.table-dense tbody td > div.ro {
   width: auto;
 }
 
-/* list multi buttons floating when some rows checked */
+/* Bulk actions are available only while rows are selected. */
 #list-btn-multi {
   padding: var(--fw-spacer05) var(--fw-spacer05) 0 0;
-  display: inline-block;
+  display: none;
   bottom: 0;
   left: var(--fw-spacer);
 }
 
 #list-btn-multi.position-sticky {
+  display: inline-block;
   background-color: rgba(var(--bs-tertiary-bg-rgb), 0.5);
   padding-bottom: var(--fw-spacer);
   z-index: 1055;

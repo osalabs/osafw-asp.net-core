@@ -2,6 +2,27 @@
 
 This document describes the structural layout used by dashboard, list, view, and edit screens. For visual rules, theme tokens, colors, spacing, and component examples, use [design_system.html](design_system.html).
 
+## Why list, view and edit are separate
+
+These layouts serve repeated business work. The framework's purpose and division of responsibility are described in [architecture.md](architecture.md#why-the-framework-supplies-business-screen-patterns).
+
+| Screen | User's purpose | Layout intent |
+| --- | --- | --- |
+| List | Find, compare, select and act on records | Put common filters near the table; keep column filtering, export, density, customization and bulk operations available where configured. |
+| View | Understand one record and its context | Present identity, status and business facts with related records, attachments and history. This is a useful destination for view-only users as well as editors. |
+| Edit | Change the record's own data | Keep primary business fields together, system metadata separate, and validation close to the affected fields. |
+| Dashboard or task screen | Notice and process work | Reuse shared panels, tables and actions around the task; not every workflow needs to start from an entity list. |
+
+Separate view and edit screens express different intentions and can support different access levels. A view is more than a disabled edit form: applications can add relationships and context that are unnecessary while editing. The screens do not impose a mandatory list-to-view-to-edit sequence. Keep direct Edit, configured Quick Edit and record navigation available when they help experienced users.
+
+Density and discoverability should support each other. Retain useful information and shortcuts, with visible controls for the same important actions. Row click and double-click are accelerators, not substitutes for selection checkboxes and explicit links. Default fields and filters should reflect the application's tasks; demo screens intentionally show a wider set of controls. Respect user column and density preferences when evaluating a screen.
+
+Keep recurring action locations and state feedback consistent across classic, Dynamic and Vue screens. Standard bulk actions are hidden when no rows are selected and show a count when a selection exists. For a task that depends on returning to a list, verify filters, sorting, pagination and return context together. State the scope of any custom bulk action or export clearly, particularly if it differs from the selected rows or current filtered results.
+
+Create forms and manual-save forms use explicit Save/Cancel. Existing records may use autosave where configured; keep save progress/failure feedback and unsaved-change protection consistent with the actual persistence behavior. An application must choose its save behavior around its business operation. Reuse the established behavior rather than changing button meanings for visual uniformity.
+
+For multi-entity work such as approvals or reconciliation, compose a task-specific screen from shared pieces when the entity screens would cause unnecessary navigation. Do not add a wizard, split view or custom grid solely to make a screen appear newer. Validate changes with representative tasks, including repeated work, read-only access and recovery from errors.
+
 ## Layout Primitives
 
 The framework organizes pages with a small set of reusable primitives so dashboard, CRUD, and generated screens stay predictable.
@@ -39,7 +60,7 @@ The framework organizes pages with a small set of reusable primitives so dashboa
 
 ## Forms
 
-Use the demo controller templates as the starting point for new forms, including custom subforms. Use `.row.form-row`, a `.col-form-label.col-md-3` label with `for` pointing to the control ID, and a `.col` control container. Existing framework styles right-align labels at desktop widths and stack them above controls on small screens. Keep help and validation text inside the control container.
+Use the demo controller templates as the starting point for new forms, including custom subforms. Use `.row.form-row`, a `.col-form-label.col-md-3` label with `for` pointing to the control ID, and a `.col` control container. Existing framework styles right-align labels at desktop widths and stack them above controls on small screens. Keep help and validation text inside the control container. Vue generated forms assign an instance-specific control ID and associate the visible label with it; grouped choices retain individual option labels and a named group. Reuse these components for repeated forms so a label cannot target a control in another row or pane. Custom controls must supply the equivalent accessible naming without relying on placeholder text.
 
 For edit screens with several fields, use a Bootstrap `.row` with two `.col-lg-6` columns. Put the main business fields on the left, ordered from most important to secondary. Put ID, status, ownership and added/updated metadata on the right. Reuse `common/form/id`, `added`, `updated`, and shared action fragments where applicable; retain module-specific status choices. Small forms need not create an empty second column.
 
@@ -59,6 +80,12 @@ CRUD screens share a standard header structure to make actions and navigation co
    - Keep Save, Add New, Edit, and similar primary actions in the shared action row.
 4. **Secondary actions**
    - Put Delete, Archive, export, or custom workflow actions in the secondary/right action area or in menus.
+
+Standard existing-record headings use `View [record name]` or `Edit [record name]` in the primary title itself. Keep the header compact: do not add a separate identity row or append the internal database ID by default. An application can use a meaningful business reference, such as an order number, when users recognize records by it. Long names may wrap within the title area.
+
+Classic headers (`page_header` and `page_header_edit`) use page state `record_title` when supplied, otherwise `i[iname]`. Names are escaped as text. New records and unnamed records retain the existing `title`. Set `is_hide_record_identity` to retain a specialized application title, and supply `record_title` from an authorized public display value for models that do not use `iname`. Knowledge Base Article views set this opt-out to retain the article title on a reading screen and demonstrate an application-owned heading. Scheduled Tasks use the standard `View [record name]` heading. The fully custom `page_header_custom` retains its application-owned title for screens such as My Profile and Send Email. When upgrading copied applications, review custom standard-header title templates and set the opt-out on routes that must retain them; see the [upgrade note](CHANGELOG.md#2026-11-14).
+
+Vue view/edit headers use the equivalent `record_title` and `is_hide_record_identity` values on the item response (`fwStore.edit_data`), with `i.iname` as the fallback. They retain `view_title` / `edit_title` for unnamed records or an explicit opt-out and `add_new_title` for creation. The canonical response `id` must match the requested record (falling back to `i.id` for older custom responses) before the name is used; this prevents stale names while navigating and supports custom primary-key fields. Status labels remain application-owned in existing metadata slots; numeric status codes are not guessed into labels.
 
 When adding custom actions, keep them inside shared header slots such as `page_header_actions`, `page_header_actions_right`, or `page_header_custom.html` so screens remain aligned.
 

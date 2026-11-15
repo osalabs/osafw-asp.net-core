@@ -38,8 +38,8 @@
         {{ currencySymbol }}{{ formatCurrency(value) }}
     </p>
     <div v-else-if="def.type=='checkbox'" class="form-check">
-        <input type="checkbox" class="form-check-input" :checked="value" disabled="disabled">
-        <label class="form-check-label">`Yes`</label>
+        <input v-bind="controlAttrs" type="checkbox" class="form-check-input" :checked="value" disabled="disabled">
+        <label class="form-check-label" :for="controlId">`Yes`</label>
     </div>
     <p v-else-if="def.type=='date'" class="form-control-plaintext">{{AppUtils.formatDate(value, fwStore.global)}}</p>
     <p v-else-if="def.type=='date_long'" class="form-control-plaintext">{{AppUtils.formatDateTime(value, fwStore.global)}}</p>
@@ -52,8 +52,8 @@
     <template v-else-if="def.type=='multi'">
         <div :class="'field-multi-value'+(def.lookup_checked_only?'h-auto':'')">
             <div v-for="row in multi_rows" :key="row.id" class="form-check">
-                <input type="checkbox" class="form-check-input" disabled :checked="row.is_checked">
-                <label class="form-check-label">{{row.iname}}</label>
+                <input type="checkbox" class="form-check-input" :id="controlId+'-'+row.id" disabled :checked="row.is_checked">
+                <label class="form-check-label" :for="controlId+'-'+row.id">{{row.iname}}</label>
             </div>
         </div>
         <form-control-help-block :text="def.help_text" />
@@ -166,7 +166,7 @@
     <template v-if="def.type=='currency'">
         <div class="input-group">
             <span class="input-group-text">{{ currencySymbol }}</span>
-            <input class="form-control"
+            <input v-bind="controlAttrs" class="form-control"
                    type="text"
                    v-model="value"
                    :class="class_control+(is_invalid?' is-invalid':'')"
@@ -197,7 +197,7 @@
     </div>
 
     <template v-else-if="def.type=='select'">
-        <select class="form-select"
+        <select v-bind="controlAttrs" class="form-select"
                 v-model="value"
                 :class="class_control"
                 :multiple="def.multiple"
@@ -219,6 +219,8 @@
         <div class="fdate-combo d-inline-flex flex-nowrap align-items-center gap-1">
             <select class="form-select w-auto"
                     :class="class_control"
+                    :id="controlId+'-day'"
+                    :aria-label="controlLabel + ' - `Day`'"
                     v-model="date_combo_day"
                     :required="def.required"
                     @change="onDateComboChange">
@@ -227,6 +229,8 @@
             </select>
             <select class="form-select w-auto"
                     :class="class_control"
+                    :id="controlId+'-mon'"
+                    :aria-label="controlLabel + ' - `Month`'"
                     v-model="date_combo_mon"
                     :required="def.required"
                     @change="onDateComboChange">
@@ -235,6 +239,8 @@
             </select>
             <select class="form-select w-auto"
                     :class="class_control"
+                    :id="controlId+'-year'"
+                    :aria-label="controlLabel + ' - `Year`'"
                     v-model="date_combo_year"
                     :required="def.required"
                     @change="onDateComboChange">
@@ -246,7 +252,7 @@
     </template>
 
     <template v-else-if="def.type=='time'">
-        <input class="form-control"
+        <input v-bind="controlAttrs" class="form-control"
                type="time"
                v-model="timeValue"
                :class="class_control+(is_invalid?' is-invalid':'')"
@@ -264,7 +270,7 @@
 
     <template v-else-if="def.type=='range'">
         <div class="d-flex align-items-center gap-3">
-            <input class="form-range flex-grow-1"
+            <input v-bind="controlAttrs" class="form-range flex-grow-1"
                    type="range"
                    v-model="value"
                    :class="class_control"
@@ -280,7 +286,7 @@
     </template>
 
     <template v-else-if="['input','email','number','date_popup','datetime_popup','datetime_local'].includes(def.type)">
-        <input class="form-control"
+        <input v-bind="controlAttrs" class="form-control"
                :type="inputType"
                v-model="inputValue"
                :class="class_control+(is_invalid?' is-invalid':'')"
@@ -298,7 +304,7 @@
     </template>
 
     <template v-else-if="def.type=='textarea'">
-        <textarea class="form-control"
+        <textarea v-bind="controlAttrs" class="form-control"
                   v-model="value"
                   :class="class_control"
                   :rows="def.rows"
@@ -311,26 +317,26 @@
     <template v-else-if="def.type=='cb'">
         <div class="form-check form-check-inline">
             <input class="form-check-input"
-                   :id="'list-edit-pane-cb-'+def.field"
+                   v-bind="controlAttrs"
                    type="checkbox"
                    v-model="value"
                    true-value="1"
                    false-value="0">
-            <label class="form-check-label" :for="'list-edit-pane-cb-'+def.field">Yes</label>
+            <label class="form-check-label" :for="controlId">Yes</label>
         </div>
     </template>
 
     <template v-else-if="def.type=='switch'">
         <div class="form-check form-switch fw-switch-control mb-1">
             <input class="form-check-input"
-                   :id="'list-edit-pane-switch-'+def.field"
+                   v-bind="controlAttrs"
                    type="checkbox"
                    role="switch"
                    v-model="value"
                    true-value="1"
                    false-value="0"
                    :disabled="isReadonlyControl">
-            <label class="form-check-label" :for="'list-edit-pane-switch-'+def.field">On</label>
+            <label class="form-check-label" :for="controlId">On</label>
         </div>
         <form-control-help-block :text="def.help_text" />
     </template>
@@ -340,8 +346,8 @@
              :key="lrow.id"
              class="form-check"
              :class="def.is_inline ? 'form-check-inline' : ''">
-            <input type="radio" :id="'list-edit-pane-'+def.field+'$'+index" class="form-check-input" :value="lrow.id" v-model="value">
-            <label class="form-check-label" :for="'list-edit-pane-'+def.field+'$'+index">{{lrow.iname}}</label>
+            <input type="radio" :id="controlId+'-'+index" class="form-check-input" :value="lrow.id" v-model="value">
+            <label class="form-check-label" :for="controlId+'-'+index">{{lrow.iname}}</label>
         </div>
     </template>
 
@@ -350,13 +356,13 @@
              :key="lrow.id"
              class="form-check"
              :class="def.is_inline ? 'form-check-inline' : ''">
-            <input type="radio" :id="'list-edit-pane-'+def.field+'$'+index" class="form-check-input" :value="lrow.id" v-model="value">
-            <label class="form-check-label" :for="'list-edit-pane-'+def.field+'$'+index">{{lrow.iname}}</label>
+            <input type="radio" :id="controlId+'-'+index" class="form-check-input" :value="lrow.id" v-model="value">
+            <label class="form-check-label" :for="controlId+'-'+index">{{lrow.iname}}</label>
         </div>
     </template>
 
     <template v-else-if="def.type=='autocomplete'">
-        <autocomplete v-model="value_autocomplete"
+        <autocomplete v-bind="controlAttrs" v-model="value_autocomplete"
                       :placeholder="def.placeholder"
                       :url="def.autocomplete_url"
                       :required="def.required"
@@ -376,8 +382,8 @@
                        v-model="row.is_checked"
                        class="form-check-input"
                        value="1"
-                       :id="def.field+'$'+row.id">
-                <label class="form-check-label" :for="def.field+'$'+row.id">{{row.iname}}</label>
+                       :id="controlId+'-'+row.id">
+                <label class="form-check-label" :for="controlId+'-'+row.id">{{row.iname}}</label>
             </div>
         </div>
         <form-control-help-block :text="def.help_text" />
@@ -398,6 +404,7 @@
 
 <script type="module">
     import { mapStores } from 'pinia';
+    import { useId } from 'vue';
     import Multiselect from 'Multiselect';
 
     let md = null; // markdown-it instance for untrusted stored values
@@ -405,7 +412,11 @@
 
     fwApp.component('form-one-control', {
         template: '#form-one-control-template',
+        setup() {
+            return { fallbackControlId: 'fw-field-' + useId() };
+        },
         props: {
+            fieldId: String,
             def: {
                 type: Object,
                 required: true
@@ -436,6 +447,15 @@
         }),
         computed: {
             ...mapStores(fwStore), //accessible via this.fwStore
+            controlId() {
+                return this.fieldId || this.fallbackControlId;
+            },
+            controlLabel() {
+                return this.def.label || this.def.field;
+            },
+            controlAttrs() {
+                return { id: this.controlId, 'aria-label': this.controlLabel };
+            },
             item: function () {
                 return this.form.i; //this comes from fwStore.edit_data, so has .id
             },

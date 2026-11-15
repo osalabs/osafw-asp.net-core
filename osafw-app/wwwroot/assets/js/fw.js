@@ -379,6 +379,10 @@ window.fw={
   setup_handlers: function (){
     //list screen init
     fw.make_table_list(".list");
+    $(window).on('pageshow', function () {
+      // History navigation restores checked inputs after pageshow finishes.
+      setTimeout(fw.update_list_multi_buttons, 0);
+    });
     fw.initAutocompleteInputs(document);
 
     //list screen init
@@ -674,17 +678,7 @@ window.fw={
     $(document).on('click', '.on-list-chkall, .multicb', function (e) {
       e.stopPropagation();//prevent tr click handler
       var $this = $(this);
-      var $bm = $('#list-btn-multi');
-      var len = $('.multicb:checked').length;
-      if (len>0){
-        //float
-        $bm.addClass('position-sticky');
-        $bm.find('.rows-num').text(len);
-      }else{
-        //de-float
-        $bm.removeClass('position-sticky');
-        $bm.find('.rows-num').text('');
-      }
+      fw.update_list_multi_buttons();
       if ($this.is(".multicb")){
         if (this.checked){
           $this.closest("tr").addClass("selected");
@@ -1355,6 +1349,16 @@ window.fw={
     return false;
   },
 
+  // Also called on initial render and history restoration, which may restore checked inputs.
+  update_list_multi_buttons: function () {
+    var $buttons = $('#list-btn-multi');
+    var $form = $buttons.closest('form');
+    var $rows = $form.length ? $form.find('.multicb') : $('.multicb');
+    var count = $rows.filter(':checked').length;
+    $buttons.toggleClass('position-sticky', count > 0);
+    $buttons.find('.rows-num').text(count || '');
+  },
+
   // if no data-filter defined, tries to find first form with data-list-filter
   // <table class="list" data-rowtitle="Double click to Edit" [data-rowtitle-type="explicit"] [data-filter="#FFilter"] [data-row-selectable="false"]>
   //  <thead>
@@ -1364,6 +1368,7 @@ window.fw={
   make_table_list: function(tbl){
     var $tbl=$(tbl);
     if (!$tbl.length) return; //skip if no list tables found
+    fw.update_list_multi_buttons();
 
     var $f = $tbl.data('filter') ? $($tbl.data('filter')) : $('form[data-list-filter]:first');
     var is_selectable = !$tbl.is('[data-row-selectable="false"]');

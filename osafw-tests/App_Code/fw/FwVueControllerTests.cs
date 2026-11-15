@@ -8,6 +8,40 @@ namespace osafw.Tests;
 [TestClass]
 public class FwVueControllerTests
 {
+    // Isolate JSON conversion from the independently tested display-settings load.
+    private sealed class ExportOnlySettings : Settings
+    {
+        public override void applyGlobals() { }
+    }
+
+    private sealed class StoredDisplaySettings : Settings
+    {
+        public string? Alignment { get; set; }
+        public override DBRow oneByIcode(string code) => code == "is_list_btn_left" && Alignment != null
+            ? new DBRow(new FwDict { ["ivalue"] = Alignment })
+            : [];
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void InitialStateUsesStoredDisplaySettingBeforeRendering(bool isLeft)
+    {
+        using var scope = new FwTestScope(_ => new RecordingDb(), new System.Collections.Generic.Dictionary<string, string?>
+        {
+            ["appSettings:is_list_btn_left"] = isLeft ? "false" : "true",
+        });
+        var settings = new StoredDisplaySettings { Alignment = isLeft ? "1" : "0" };
+        settings.init(scope.Fw);
+        TestHelpers.RegisterModel(scope.Fw, (Settings)settings);
+        TestHelpers.RegisterModel(scope.Fw, (Users)new StubUsers());
+        var controller = new CalculatedVueController();
+        controller.Configure(scope.Fw, null, "title");
+
+        using var json = System.Text.Json.JsonDocument.Parse(Utils.jsonEncode(controller.InitState()));
+        Assert.AreEqual(isLeft, json.RootElement.GetProperty("global").GetProperty("is_list_btn_left").GetBoolean());
+    }
+
     private class StubUsers : Users
     {
         public override void checkReadOnly(int id = -1) { }
@@ -361,6 +395,10 @@ public class FwVueControllerTests
         var controller = new CalculatedVueController();
         controller.Configure(scope.Fw, null, "title");
 
+        var settings = new ExportOnlySettings();
+        settings.init(scope.Fw);
+        TestHelpers.RegisterModel(scope.Fw, (Settings)settings);
+        settings.applyGlobals();
         var originalValue = scope.Fw.G["is_list_btn_left"];
         using var json = System.Text.Json.JsonDocument.Parse(Utils.jsonEncode(controller.InitState()));
         var global = json.RootElement.GetProperty("global");

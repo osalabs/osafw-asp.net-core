@@ -4,6 +4,18 @@ osafw is an opinionated framework for business applications. Its purpose is to l
 
 This guide explains that division of work and how to choose an extension point. It describes the current framework and its intended direction; it does not make every legacy implementation a recommended pattern. The linked topic guides own detailed contracts. Applications copy the framework source and may customize it, so changes to inherited behavior still require consumer and upgrade checks.
 
+## Why the framework supplies business-screen patterns
+
+The framework grew from more than ten years of building and using real business applications. Its intended users include people who spend much of their working day finding, comparing, reviewing and changing records. Useful information density, predictable actions and efficient repeated work matter alongside learnability and visual clarity.
+
+The design avoids two recurring problems: transplanting desktop interaction conventions into the browser without adapting them, and simplifying business workflows until users lose necessary information or tools. A table with filtering, export and bulk actions can be the appropriate interface. Its quality depends on whether users can understand its state and complete their work, not on how few controls it contains.
+
+Bootstrap 5 supplies familiar components, responsive layout and utilities. Shared osafw templates, configuration and scripts supply the business-screen patterns above those components: lists, record views, editing, feedback and navigation. Extend those existing owners when a recurring interaction needs improvement. A new design library or application-specific layout should solve a demonstrated need that the shared patterns do not cover.
+
+Application developers still decide business vocabulary, which fields and relationships matter, permissions and business operations. They should not have to redesign the same form layout or selection feedback for each entity. The demo screens intentionally exhibit many capabilities; use the relevant subset in a real application. A customized developer view is not evidence of the default column set for other users.
+
+[Screen layout](layout.md#why-list-view-and-edit-are-separate) owns the reasoning and practical choices for list, view and edit screens. [The design system](design_system.html) owns visual components and tokens; [Dynamic/Vue configuration](dynamic.md) owns the configuration contract. Keep the purpose here and those detailed rules with their existing owners rather than maintaining a second design manual.
+
 ## Follow a request through the framework
 
 1. `FW.getRoute()` maps the request to a controller and action using the standard REST mappings, configured prefixes and the `/(Action)` convention for custom actions. A normal module needs no route table of its own.

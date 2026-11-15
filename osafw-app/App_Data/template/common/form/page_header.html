@@ -11,8 +11,20 @@
   </div>
 
   <div class="page-header-row page-header-row-title d-flex flex-wrap align-items-center gap-2">
-    <div class="page-header-title flex-grow-1">
-      <h1 class="page-title mb-0"><~title></h1>
+    <div class="page-header-title flex-grow-1 mw-100">
+      <h1 class="page-title mb-0 text-break">
+        <~new_title unless="id" inline><~title></~new_title>
+        <~existing_title if="id" inline>
+          <~custom_title if="is_hide_record_identity" inline><~title></~custom_title>
+          <~record_title_block unless="is_hide_record_identity" inline>
+            <~named_title ifne="record_title" value="" inline>`View` <~record_title></~named_title>
+            <~default_name ifeq="record_title" value="" inline>
+              <~named_record ifne="i[iname]" value="" inline>`View` <~i[iname]></~named_record>
+              <~unnamed_record ifeq="i[iname]" value="" inline><~title></~unnamed_record>
+            </~default_name>
+          </~record_title_block>
+        </~existing_title>
+      </h1>
     </div>
     <div class="page-header-meta d-flex flex-wrap align-items-center gap-2">
       <~page_header_meta>

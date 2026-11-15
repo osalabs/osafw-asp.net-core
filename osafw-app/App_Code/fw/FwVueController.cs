@@ -143,6 +143,9 @@ public class FwVueController : FwDynamicController
     /// </summary>
     protected virtual void setScopeInitial(FwDict ps)
     {
+        // Snapshot the effective display settings before the response is rendered.
+        fw.settings.applyGlobals();
+
         ps["XSS"] = fw.Session("XSS");
         ps["access_level"] = fw.userAccessLevel;
         ps["me_id"] = fw.userId;

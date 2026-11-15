@@ -4,7 +4,7 @@ Open only the canonical documentation needed for the task. This map identifies t
 
 ## Framework Docs
 
-- [architecture.md](architecture.md): framework intent, request lifecycle, responsibility boundaries and application extension choices.
+- [architecture.md](architecture.md): framework intent and business-UI rationale, request lifecycle, responsibility boundaries and application extension choices.
 
 - [authentication.md](authentication.md): login POST/token, persistent-cookie policy, and Windows identity migration.
 
@@ -15,7 +15,7 @@ Open only the canonical documentation needed for the task. This map identifies t
 - [settings.md](settings.md): database-backed Site Settings schema, runtime API, admin behavior, and seeding.
 - [naming.md](naming.md): framework naming, result-shape, side-effect, and empty/null conventions.
 - [design_system.html](design_system.html): Bootstrap-based UI conventions, themes, tokens, and components.
-- [layout.md](layout.md): shared layout structure, CRUD headers, and theming extension points.
+- [layout.md](layout.md): list/view/edit rationale, shared layout structure, CRUD headers, and theming extension points.
 - [dashboard.md](dashboard.md): dashboard pane types and extension patterns.
 - [assistant.md](assistant.md): optional read-only RAG assistant, configuration, indexing, retrieval, and vector backends.
 - [deploy.md](deploy.md): Windows/IIS deployment prerequisites, scripts, verification, and recovery.

@@ -21,9 +21,10 @@
         </div>
 
         <div class="page-header-row page-header-row-title d-flex flex-wrap align-items-center gap-2">
-            <div class="page-header-title flex-grow-1">
-                <h1 class="page-title mb-0">
-                    {{fwStore.view_title}}
+            <div class="page-header-title flex-grow-1 mw-100">
+                <h1 class="page-title mb-0 text-break">
+                    <template v-if="record_title">`View` {{record_title}}</template>
+                    <template v-else>{{fwStore.view_title}}</template>
                 </h1>
             </div>
             <div class="page-header-meta d-flex flex-wrap align-items-center gap-2">
@@ -106,6 +107,14 @@
             },
             current_id() {
                 return this.fwStore.current_id ?? 0;
+            },
+            record_title() {
+                const data = this.fwStore.edit_data;
+                const id = data?.id ?? data?.i?.id;
+                if (!this.current_id || id != this.current_id || data?.is_hide_record_identity) {
+                    return '';
+                }
+                return data?.record_title || data?.i?.iname || '';
             },
             item() {
                 return this.fwStore.edit_data?.i ?? [];

@@ -153,6 +153,109 @@ public class VueInteractionBrowserTests
         await AssertNoClientErrors(page);
     }
 
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task GeneratedFormLabelsTargetTheirOwnControlsAcrossRepeatedForms()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <div v-if="fwStore.edit_data" v-for="n in 2" :key="n" class="replica">
+                <form-one-group v-for="def in fwStore.showform_fields" :key="def.field"
+                    :form="fwStore.edit_data" :def="def" :lookups="fwStore.lookups"
+                    @update-form-field="fwStore.edit_data.i[$event.field]=$event.value"></form-one-group>
+            </div>
+            """);
+        await page.EvaluateAsync("""
+            () => {
+                testStore.current_screen='edit';
+                testStore.edit_data={i:{id:7,title:'Name',active:'0',choice:0},multi_rows:{links:[{id:1,iname:'First option',is_checked:false}]}};
+                testStore.lookups={choices:[{id:0,iname:'No'},{id:1,iname:'Yes'}]};
+                testStore.showform_fields=[
+                    {field:'title',type:'input',label:'Title'},
+                    {field:'code',type:'input',label:'Code',is_edit_readonly:true},
+                    {field:'display',type:'plaintext',label:'Display'},
+                    {field:'notes',type:'textarea',label:'Notes'},
+                    {field:'choice',type:'select',label:'Choice',lookup_model:'choices'},
+                    {field:'active',type:'cb',label:'Active'},
+                    {field:'enabled',type:'switch',label:'Enabled'},
+                    {field:'amount',type:'currency',label:'Amount'},
+                    {field:'time',type:'time',label:'Time'},
+                    {field:'level',type:'range',label:'Level'},
+                    {field:'date',type:'date_combo',label:'Date'},
+                    {field:'radio',type:'radio',label:'Radio choice',lookup_model:'choices'},
+                    {field:'links',type:'multicb',label:'Links'},
+                    {field:'lookup',type:'autocomplete',label:'Lookup',autocomplete_url:'/lookup'}
+                ];
+            }
+            """);
+        for (var index = 0; index < 2; index++)
+        {
+            var form = page.Locator(".replica").Nth(index);
+            await form.Locator("label.col-form-label").Filter(new() { HasText = "Title" }).ClickAsync();
+            Assert.IsTrue(await form.GetByRole(AriaRole.Textbox, new() { Name = "Title", Exact = true }).EvaluateAsync<bool>("e => e === document.activeElement"));
+            foreach (var label in new[] { "Notes", "Choice", "Active", "Enabled", "Amount", "Time", "Level", "Date - Day", "Date - Month", "Date - Year", "Lookup" })
+                Assert.AreEqual(1, await form.GetByLabel(label, new() { Exact = true }).CountAsync(), label);
+            await form.GetByRole(AriaRole.Group, new() { Name = "Radio choice", Exact = true }).GetByLabel("Yes", new() { Exact = true }).CheckAsync();
+            await form.GetByRole(AriaRole.Group, new() { Name = "Links", Exact = true }).GetByLabel("First option", new() { Exact = true }).CheckAsync();
+        }
+        Assert.IsTrue(await page.EvaluateAsync<bool>("""
+            () => {
+                const ids = [...document.querySelectorAll('.replica [id]')].map(e => e.id);
+                return ids.length === new Set(ids).size && [...document.querySelectorAll('.replica label[for]')].every(label => label.control);
+            }
+            """), "Repeated fields must have unique IDs and every native label must target a control.");
+        Assert.AreEqual(0, await page.GetByRole(AriaRole.Textbox, new() { Name = "Code", Exact = true }).CountAsync());
+        await page.EvaluateAsync("() => { testStore.current_id=0; testStore.edit_data.i={id:0,is_new:true}; }");
+        Assert.AreEqual(2, await page.GetByRole(AriaRole.Textbox, new() { Name = "Code", Exact = true }).CountAsync());
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => [...document.querySelectorAll('.replica label[for]')].every(label => label.control)"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task RecordTitlesFollowCurrentRecordAndPreserveFallbackTitles()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<edit-header></edit-header><view-header></view-header>");
+        await page.EvaluateAsync("""
+            () => {
+                testStore.edit_title='Configured edit'; testStore.view_title='Configured view'; testStore.add_new_title='Add New Demo';
+                testStore.current_id=7; testStore.edit_data={id:7,i:{custom_key:7,iname:'<b>Record</b>',status:0}};
+            }
+            """);
+        await Assertions.Expect(page.Locator("h1").Nth(0)).ToHaveTextAsync("Edit <b>Record</b>");
+        await Assertions.Expect(page.Locator("h1").Nth(1)).ToHaveTextAsync("View <b>Record</b>");
+        Assert.AreEqual(0, await page.Locator("h1 b").CountAsync());
+        Assert.AreEqual(0, await page.Locator(".page-header-title p").CountAsync());
+        await page.EvaluateAsync("() => testStore.edit_data.record_title='Public name'");
+        await Assertions.Expect(page.Locator("h1").Nth(0)).ToHaveTextAsync("Edit Public name");
+        await page.EvaluateAsync("() => { testStore.edit_data.id=8; testStore.edit_data.i.id=7; }");
+        await Assertions.Expect(page.Locator("h1").Nth(0)).ToHaveTextAsync("Configured edit");
+        await Assertions.Expect(page.Locator("h1").Nth(1)).ToHaveTextAsync("Configured view");
+        await page.EvaluateAsync("() => { testStore.edit_data.id=7; testStore.edit_data.is_hide_record_identity=true; }");
+        await Assertions.Expect(page.Locator("h1").Nth(0)).ToHaveTextAsync("Configured edit");
+        await page.EvaluateAsync("() => { testStore.edit_data={i:{id:7,iname:'Legacy response',status:0}}; }");
+        await Assertions.Expect(page.Locator("h1").Nth(0)).ToHaveTextAsync("Edit Legacy response");
+        await page.EvaluateAsync("() => { testStore.edit_data.i.iname=''; }");
+        await Assertions.Expect(page.Locator("h1").Nth(0)).ToHaveTextAsync("Configured edit");
+        await page.EvaluateAsync("() => { testStore.current_id=0; testStore.edit_data={i:{iname:'Unsaved'}}; }");
+        await Assertions.Expect(page.Locator("h1").Nth(0)).ToHaveTextAsync("Add New Demo");
+        await Assertions.Expect(page.Locator("h1").Nth(1)).ToHaveTextAsync("Configured view");
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task BulkActionsAppearOnlyWithSelection()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-btn-multi></list-btn-multi>");
+        Assert.IsFalse(await page.Locator("#list-btn-multi").IsVisibleAsync());
+        await page.EvaluateAsync("() => { testStore.list_rows=[{id:7,status:0}]; testStore.hchecked_rows={7:true}; }");
+        await page.Locator("#list-btn-multi").WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        Assert.AreEqual("1", await page.Locator(".rows-num").InnerTextAsync());
+        await page.EvaluateAsync("() => testStore.hchecked_rows={}");
+        await page.Locator("#list-btn-multi").WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        await AssertNoClientErrors(page);
+    }
+
     private static string RepoRoot => TestHelpers.RepoRoot();
 
     private static string Template(string name)
@@ -250,7 +353,7 @@ public class VueInteractionBrowserTests
         {
             var component = Regex.Replace(Template(name).Replace("<~GLOBAL[ASSETS_URL]>", "").Replace("<~GLOBAL[SITE_VERSION]>", "test"), @"<~[^>]+>", "");
             // HTML components translate inline script strings; .js store templates do not.
-            if (name is "view-header.html" or "list-btn-multi.html") component = parser.parse_string(component, []);
+            if (name is "view-header.html" or "edit-header.html" or "list-btn-multi.html" or "form-one-control.html") component = parser.parse_string(component, []);
             components += component;
         }
         components += Regex.Replace(TemplatePath("admin/demosvue/index/vue/subtable_demos_items.html"), @"<~[^>]+>", "");
