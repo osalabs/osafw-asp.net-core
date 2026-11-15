@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-15-sidebar-icons.md` - Distinguished Knowledge Base, Lookup Manager and DB Updates with existing Bootstrap icons.
 - `summary-2026-11-14-usability-refinements.md` - Repaired generated Vue form labels, shared record identity and selection visibility; documented the business-UI intent.
 - `summary-2026-11-14-usability-improvements.md` - Improved autosave navigation, accessible controls, keyboard sorting, destructive confirmations and responsive demo layouts.
 - `summary-2026-11-13-fpf-simplicity.md` - Adopted the latest FPF edition and refined ownership, cumulative simplicity review and optional advice costs in instruction pack 1.13.12.
