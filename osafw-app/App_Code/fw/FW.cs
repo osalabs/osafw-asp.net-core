@@ -323,6 +323,13 @@ public class FW : IDisposable
     {
         try
         {
+            if (!isOffline && userId > 0 && model<Users>().isInactiveSession(userId))
+            {
+                var id = userId;
+                context.Session.Clear();
+                model<Users>().removePermCookie(id);
+            }
+
             FwHooks.initRequest(this);
         }
         catch (Exception ex)

@@ -136,6 +136,16 @@ public static class Program
 
         FwCache.MemoryCache = app.Services.GetRequiredService<IMemoryCache>();
 
+        try
+        {
+            using var fw = new FW(null, app.Configuration);
+            fw.model<Users>().cacheRecentInactiveSessions();
+        }
+        catch (Exception)
+        {
+            // The database or users table may not exist before setup.
+        }
+
         // Detailed exception pages are allowed only when framework dev mode is enabled.
         if (isDevelopmentEnv)
         {

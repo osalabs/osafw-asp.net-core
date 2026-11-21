@@ -9,3 +9,7 @@ Windows login uses the complete authenticated `DOMAIN\username` identity for `us
 No database schema migration is needed. Full Windows identity migration is application-owned data maintenance and must be reviewed against the application's trusted identity source.
 
 Anonymous MFA enrollment requires a recent setup-purpose login for a currently active account without an existing factor. A pending challenge never authorizes replacing the enrolled factor; the policy is rechecked before saving enrollment.
+
+## Inactive account sessions
+
+At startup the web process loads IDs of inactive accounts updated during the last 24 hours. The same FwCache flag is set when the application disables or deletes an account and cleared when it reactivates the account. Flags survive normal cache clearing and expire after 24 hours. A request carrying a flagged session clears the session and its remembered login before dispatch. Other sessions use their existing idle timeout and survive deployment through the normal session store.

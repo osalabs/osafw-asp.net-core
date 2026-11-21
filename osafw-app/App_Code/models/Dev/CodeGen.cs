@@ -307,6 +307,9 @@ class DevCodeGen
 
     public void createDatabaseFromDBJson()
     {
+        if (!fw.config("IS_DEV").toBool() || fw.userAccessLevel < Users.ACL_SITEADMIN)
+            throw new AuthException("Recreating tables requires Development mode and Site Admin access.");
+
         var config_file = fw.config("template") + DB_JSON_PATH;
         var entities = DevEntityBuilder.loadJson<FwList>(config_file);
 

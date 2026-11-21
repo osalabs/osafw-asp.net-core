@@ -10,6 +10,50 @@ namespace osafw.Tests;
 public class DevCliTests
 {
     [TestMethod]
+    [DataRow(false, Users.ACL_SITEADMIN)]
+    [DataRow(true, Users.ACL_ADMIN)]
+    public void WebTableRecreationRequiresDevelopmentAndSiteAdmin(bool isDev, int accessLevel)
+    {
+        using var scope = new FwTestScope(_ => new RejectingDb(), context: TestHelpers.CreateHttpContext());
+        var fw = scope.Fw;
+        fw.config()["IS_DEV"] = isDev;
+        fw.Session("access_level", accessLevel.ToString());
+
+        Assert.ThrowsExactly<AuthException>(() => DevCodeGen.init(fw).createDatabaseFromDBJson());
+    }
+
+    [TestMethod, TestCategory("SqlServer")]
+    public void DevelopmentSiteAdminCanRecreateSelectedSqlServerTable()
+    {
+        if (Environment.GetEnvironmentVariable("FW_TEST_SQLSERVER") != "1")
+            Assert.Inconclusive("Use the SqlServer test profile.");
+
+        using var database = new SqlServerTestDatabase();
+        var fixture = Directory.CreateTempSubdirectory("osafw-dev-recreate-");
+        try
+        {
+            using var scope = new FwTestScope(name => new DB(database.ConnectionString, DB.DBTYPE_SQLSRV, name));
+            var fw = scope.Fw;
+            fw.config()["IS_DEV"] = true;
+            fw.config()["template"] = fixture.FullName;
+            fw.Session("access_level", Users.ACL_SITEADMIN.ToString());
+
+            fw.db.exec("CREATE TABLE recreate_fixture (id INT NOT NULL)");
+            fw.db.exec("INSERT INTO recreate_fixture (id) VALUES (7)");
+            Directory.CreateDirectory(Path.Combine(fixture.FullName, "dev"));
+            File.WriteAllText(Path.Combine(fixture.FullName, "dev", "db.json"),
+                """[{"table":"recreate_fixture","fields":[{"name":"id","fw_type":"int"}]}]""");
+
+            DevCodeGen.init(fw).createDatabaseFromDBJson();
+            Assert.AreEqual(0, fw.db.valuep("SELECT COUNT(*) FROM recreate_fixture").toInt());
+        }
+        finally
+        {
+            fixture.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void IsCommand_MatchesDevelopmentCommandsCaseInsensitively()
     {
         Assert.IsTrue(DevCli.isCommand(["ScAfFoLd", "--help"]));

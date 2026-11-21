@@ -65,6 +65,7 @@ public class Users : FwModel<Users.Row>
     public const int PERM_COOKIE_DAYS = 356;
 
     public const int PWD_RESET_TOKEN_LEN = 50;
+    private const int INACTIVE_SESSION_HOURS = 24;
 
     private readonly string table_menu_items = "menu_items";
     private readonly string table_users_cookies = "users_cookies";
@@ -160,7 +161,23 @@ public class Users : FwModel<Users.Row>
 
         if (item.TryGetValue("pwd", out object? value))
             item["pwd"] = this.hashPwd(value.toStr());
-        return base.update(id, item);
+        var is_updated = base.update(id, item);
+        if (is_updated && item.ContainsKey("status"))
+        {
+            if (item["status"].toInt() == STATUS_ACTIVE)
+                FwCache.remove(inactiveSessionKey(id));
+            else
+                cacheInactiveSession(id);
+        }
+
+        return is_updated;
+    }
+
+    public override void delete(int id, bool is_perm = false)
+    {
+        base.delete(id, is_perm);
+        if (id > 0)
+            cacheInactiveSession(id);
     }
 
     protected override string getOrderBy()
@@ -372,6 +389,23 @@ public class Users : FwModel<Users.Row>
     #endregion
 
     #region Login/Session
+    /// <summary>Loads only recently updated inactive accounts into the application cache at web startup.</summary>
+    internal void cacheRecentInactiveSessions()
+    {
+        var rows = db.array(table_name,
+            DB.h(field_status, db.opNOT(STATUS_ACTIVE), field_upd_time, db.opGE(DateTime.UtcNow.AddHours(-INACTIVE_SESSION_HOURS))),
+            aselect_fields: new[] { field_id });
+        foreach (var row in rows)
+            cacheInactiveSession(row[field_id].toInt());
+    }
+
+    internal bool isInactiveSession(int id) => FwCache.getValue(inactiveSessionKey(id)) is true;
+
+    private string inactiveSessionKey(int id) => $"inactive_session:{db.cacheIdentity}:{id}";
+
+    private void cacheInactiveSession(int id) =>
+        FwCache.setRetainedValue(inactiveSessionKey(id), true, TimeSpan.FromHours(INACTIVE_SESSION_HOURS));
+
     /// <summary>
     /// Rebuilds the login session, records login activity, updates login time, and applies browser timezone for Auto users.
     /// </summary>

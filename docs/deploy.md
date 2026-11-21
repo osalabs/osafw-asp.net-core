@@ -55,6 +55,8 @@ dotnet run --project osafw-app -- database-init
 
 The command is owned by `DevCli` and dispatched through the common CLI entry path in `Program.cs`. It accepts no other arguments, refuses a database that already contains any tables, and has no force mode. It applies the provider-specific initialization chain and prints the generated bootstrap administrator password to the console. Treat that output as a credential.
 
+Developer Tools uses the separate Entity Builder and DB Initializer workflow for recreating development tables. The recreation step requires `IS_DEV=true` and Site Admin access.
+
 The same command supports an empty production database. Set the intended host environment explicitly and use `--no-launch-profile` (for example, `dotnet run --no-launch-profile --project osafw-app -- database-init`) so a development launch profile cannot override it. Review the effective connection and the bundled initialization data before running against the authorized target; finish initialization before starting the IIS application pool. Local developers can still start with the configured database unavailable and use Home or `/Dev/Configure`; sessions become usable after initialization. Session-cookie keys tolerate bootstrap storage failures, while stored credentials always require durable keys.
 
 For existing applications, use the [one-time Settings migration instructions](agents/migrations/settings.md) to prepare a reviewed app-specific migration. Select the target environment and connection explicitly, stop traffic during the final migration, and obtain authority before changing a configured database. Keep legacy configuration and rollback material outside tracked files. The runtime includes no legacy-JSON migration CLI or browser action.

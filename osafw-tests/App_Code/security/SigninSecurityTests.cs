@@ -150,8 +150,67 @@ public class SigninSecurityTests
         users.is_log_changes = false;
         Assert.IsTrue(users.update(9, DB.h(field, value, "fname", "Profile edit")));
         Assert.AreEqual(revoked ? 0 : 1, fw.db.value("users_cookies", [], "count(*)").toInt());
+        var is_inactivated = field == "status" && value != "0";
+        Assert.AreEqual(is_inactivated, users.isInactiveSession(9));
+        if (is_inactivated)
+        {
+            Assert.IsTrue(users.update(9, DB.h("status", Users.STATUS_ACTIVE)));
+            Assert.IsFalse(users.isInactiveSession(9));
+        }
+    }
+
+    [TestMethod]
+    public void StartupFlagsOnlyRecentInactiveUsersAndClearsTheirSessionAndCookie()
+    {
+        using var database = new SqliteFile();
+        using var scope = new FwTestScope(database.CreateDb, context: TestHelpers.CreateHttpContext());
+        var fw = scope.Fw;
+        fw.db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, status INT, upd_time DATETIME)");
+        fw.db.exec("CREATE TABLE users_cookies (users_id INT, cookie_id TEXT, add_time DATETIME)");
+        fw.db.exec("CREATE TABLE menu_items (status INT, iname TEXT)");
+        fw.db.exec("INSERT INTO users (id, status, upd_time) VALUES (7, 0, CURRENT_TIMESTAMP), (8, 10, '2000-01-01'), (9, 10, CURRENT_TIMESTAMP)");
+        fw.db.exec("INSERT INTO users_cookies (users_id, cookie_id, add_time) VALUES (9, @cookie, CURRENT_TIMESTAMP)",
+            DB.h("@cookie", Utils.sha256("old-cookie")));
+
+        var users = fw.model<Users>();
+        users.cacheRecentInactiveSessions();
+        FwCache.clear();
+        Assert.IsFalse(users.isInactiveSession(7));
+        Assert.IsFalse(users.isInactiveSession(8));
+        Assert.IsTrue(users.isInactiveSession(9));
+
+        // Existing sessions need only the keys used before this change.
+        fw.Session("user_id", "7");
+        fw.initRequest();
+        var queryCount = DB.SQL_QUERY_CTR;
+        fw.initRequest();
+        Assert.AreEqual(7, fw.userId);
+        Assert.AreEqual(queryCount, DB.SQL_QUERY_CTR);
+
+        fw.Session("user_id", "9");
+        fw.request.Headers.Cookie = Users.PERM_COOKIE_NAME + "=old-cookie";
+        fw.initRequest();
+        Assert.AreEqual(0, fw.userId);
+        Assert.AreEqual(0, fw.db.value("users_cookies", [], "count(*)").toInt());
+        StringAssert.Contains(fw.response.Headers.SetCookie.ToString(), Users.PERM_COOKIE_NAME + "=");
     }
 #endif
+
+    [TestMethod, TestCategory("SqlServer")]
+    public void StartupFlagsRecentInactiveSqlServerAccount()
+    {
+        if (Environment.GetEnvironmentVariable("FW_TEST_SQLSERVER") != "1")
+            Assert.Inconclusive("Use the SqlServer test profile.");
+
+        using var database = new SqlServerTestDatabase();
+        using var scope = new FwTestScope(name => new DB(database.ConnectionString, DB.DBTYPE_SQLSRV, name));
+        var fw = scope.Fw;
+        fw.db.update("users", DB.h("status", Users.STATUS_INACTIVE, "upd_time", DB.NOW), DB.h("id", 1));
+        var users = fw.model<Users>();
+        users.cacheRecentInactiveSessions();
+        Assert.IsTrue(users.isInactiveSession(1));
+    }
+
 
     [TestMethod]
     [DataRow("challenge", true)]

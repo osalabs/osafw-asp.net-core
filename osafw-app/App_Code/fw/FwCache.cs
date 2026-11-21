@@ -28,6 +28,16 @@ public class FwCache
             MemoryCache.Set(key, value, TimeSpan.FromSeconds(expire_seconds));
     }
 
+    // Session flags must survive the regular cache reset until their expiration.
+    internal static void setRetainedValue(string key, object value, TimeSpan expiration)
+    {
+        MemoryCache.Set(key, value, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = expiration,
+            Priority = CacheItemPriority.NeverRemove
+        });
+    }
+
     // remove one key from cache
     public static void remove(string key)
     {
@@ -39,7 +49,7 @@ public class FwCache
     {
         if (MemoryCache is MemoryCache memoryCache)
         {
-            memoryCache.Compact(1.0); //remove all entries
+            memoryCache.Compact(1.0); // Preserve unexpired retained entries.
         }
     }
 
