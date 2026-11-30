@@ -117,6 +117,38 @@ public class FwDynamicControllerTests
     }
 
     [TestMethod]
+    [DataRow("select", "selected")]
+    [DataRow("radio", "checked")]
+    public void PrepareShowFormFields_RendersInlineOptionsAndKeepsTheSavedChoice(string type, string selectionAttribute)
+    {
+        var controller = new TestDynamicController(new StrList());
+        controller.init(TestHelpers.CreateFw());
+        controller.loadControllerConfig(new FwDict
+        {
+            ["showform_fields"] = new FwList
+            {
+                new FwDict
+                {
+                    ["field"] = "service",
+                    ["type"] = type,
+                    ["options"] = new FwDict { ["1"] = "Standard", ["2"] = "Research & Development" }
+                }
+            }
+        });
+        var item = new FwDict { ["id"] = 7, ["service"] = 2 };
+        var fields = controller.prepareShowFormFields(item, []);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+
+        string html = parser.parse_page("", "common/form/showform/one_fieldsel.html", (FwDict)fields[0]);
+
+        StringAssert.Contains(html, "name=\"item[service]\"");
+        StringAssert.Contains(html, "Standard");
+        StringAssert.Contains(html, "Research &amp; Development");
+        Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(html, $"""value="2"\s+{selectionAttribute}\b"""));
+        Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(html, $"""value="1"\s+{selectionAttribute}\b"""));
+    }
+
+    [TestMethod]
     public void PrepareFields_PrettyPrintsPlaintextJsonAndKeepsInvalidText()
     {
         var fw = TestHelpers.CreateFw();
