@@ -618,6 +618,67 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task InlineTextEnterSavesOnceAndMovesFocus()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <list-table v-if="fwStore.count > 0"></list-table>
+            <button type="button">Outside table</button>
+            """, isRealListCells: true);
+        await page.EvaluateAsync("""
+            () => {
+                testStore.is_list_edit = true;
+                testStore.capabilities = {edit: true};
+                testStore.list_headers = [{field_name: 'title', field_name_visible: 'Title', input_type: 'input'}];
+                testStore.list_rows = [{id: '7', title: 'Before first'}, {id: '8', title: 'Before second'}];
+                testStore.count = 2;
+                window.inlinePatches = [];
+                window.rejectNextInlinePatch = false;
+                testStore.api.patch = async (id, {item}) => {
+                    inlinePatches.push({id, title: item.title});
+                    if (rejectNextInlinePatch) {
+                        rejectNextInlinePatch = false;
+                        throw new Error('Test save rejection');
+                    }
+                };
+            }
+            """);
+
+        var first = page.Locator("#cell-7-title");
+        var second = page.Locator("#cell-8-title");
+        await first.PressAsync("Control+a");
+        await first.PressSequentiallyAsync("Edited first");
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => inlinePatches.length"));
+        await first.PressAsync("Enter");
+        await Assertions.Expect(second).ToBeFocusedAsync();
+
+        await second.PressAsync("Control+a");
+        await second.PressSequentiallyAsync("Edited second");
+        var outside = page.GetByRole(AriaRole.Button, new() { Name = "Outside table" });
+        await outside.ClickAsync();
+        await page.WaitForFunctionAsync("() => inlinePatches.some(patch => patch.id === '8')");
+        var patches = await page.EvaluateAsync<string[]>("() => inlinePatches.map(patch => patch.id + ': ' + patch.title)");
+        CollectionAssert.AreEqual(new[] { "7: Edited first", "8: Edited second" }, patches, string.Join(", ", patches));
+
+        await page.EvaluateAsync("() => { rejectNextInlinePatch = true; }");
+        await second.PressAsync("Control+a");
+        await second.PressSequentiallyAsync("Rejected edit");
+        await second.PressAsync("Enter");
+        await Assertions.Expect(second).ToBeFocusedAsync();
+        var error = page.Locator("td[data-fw-column='title'] .invalid-tooltip");
+        await Assertions.Expect(error).ToBeVisibleAsync();
+
+        await second.PressAsync("Control+a");
+        await second.PressSequentiallyAsync("Retried edit");
+        await outside.ClickAsync();
+        await page.WaitForFunctionAsync("() => inlinePatches.some(patch => patch.title === 'Retried edit')");
+        patches = await page.EvaluateAsync<string[]>("() => inlinePatches.slice(2).map(patch => patch.id + ': ' + patch.title)");
+        CollectionAssert.AreEqual(new[] { "8: Rejected edit", "8: Retried edit" }, patches, string.Join(", ", patches));
+        await Assertions.Expect(error).ToHaveCountAsync(0);
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     [DataRow(false, false)]
     [DataRow(false, true)]
     [DataRow(true, false)]
