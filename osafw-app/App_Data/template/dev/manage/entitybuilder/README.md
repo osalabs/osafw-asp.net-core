@@ -72,6 +72,7 @@ This format allows you to define database entities and fields in a concise and i
 
 - **UI Options**:
   - **Syntax**: `UI:option1,option2,...`
+  - Place the UI options after the column declaration. Labels can use words such as `PRIMARY`, `UNIQUE`, and `NULL` as ordinary text.
   - **Common Options**:
     - `skip`: do not include this field in UI
     - `formcol(left/mid/mid/right)`: place field into specific form column

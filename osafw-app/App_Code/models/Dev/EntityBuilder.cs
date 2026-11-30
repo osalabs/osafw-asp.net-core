@@ -13,6 +13,7 @@ namespace osafw;
 
 class DevEntityBuilder
 {
+    private const string FIELD_UI_PREFIX = "UI:";
     const string FW_TABLES = "fwsessions fwkeys fwentities fwcron fwcontrollers fwupdates att_categories att att_links users users_cookies settings spages log_types activity_logs user_views user_lists user_lists_items menu_items fwreports kb_articles rag_sources rag_chunks assistant_threads assistant_messages assistant_runs assistant_runs_events assistant_memories assistant_feedback user_filters resources permissions roles roles_resources_permissions users_roles";
 
     public static void createDBJsonFromExistingDB(string dbname, FW fw)
@@ -142,7 +143,7 @@ class DevEntityBuilder
                 }
 
                 // check if this line is index definition
-                var match = Regex.Match(line, @"(UNIQUE INDEX|INDEX)\s+\((.*?)\)");
+                var match = Regex.Match(line, @"^(UNIQUE INDEX|INDEX)\s+\((.*?)\)");
                 if (match.Success)
                 {
                     string indexName = match.Groups[1].Value == "UNIQUE INDEX" ? "UX" : "IX";
@@ -152,7 +153,7 @@ class DevEntityBuilder
                 }
 
                 // check PRIMARY KEY definition
-                match = Regex.Match(line, @"PRIMARY\s*\((.*?)\)", RegexOptions.IgnoreCase);
+                match = Regex.Match(line, @"^PRIMARY\s*\((.*?)\)", RegexOptions.IgnoreCase);
                 if (match.Success)
                 {
                     indexes["PK"] = match.Groups[1].Value;
@@ -339,8 +340,17 @@ class DevEntityBuilder
         var field = new Dictionary<string, object?>();
         if (comment.Length > 0) field["comments"] = comment;
 
-        // Split line into parts
-        var tokens = Regex.Split(line, @"\s+");
+        var ui_start = FindFieldUiOptions(line);
+        var declaration = line;
+        var ui = "";
+        if (ui_start >= 0)
+        {
+            declaration = line[..ui_start].TrimEnd();
+            ui = line[(ui_start + FIELD_UI_PREFIX.Length)..];
+        }
+
+        // Split the schema declaration into parts.
+        var tokens = Regex.Split(declaration, @"\s+");
         if (tokens.Length == 0 || string.IsNullOrWhiteSpace(tokens[0]))
             return null;
 
@@ -351,23 +361,22 @@ class DevEntityBuilder
         bool is_notnull = false;
         bool is_null = false;
         // but if NOT NULL present - enforce it
-        if (Regex.IsMatch(line, @"\bNOT NULL\b", RegexOptions.IgnoreCase))
+        if (Regex.IsMatch(declaration, @"\bNOT NULL\b", RegexOptions.IgnoreCase))
         {
             is_nullable = false;
             is_notnull = true;
         }
-        else if (Regex.IsMatch(line, @"\bNULL\b", RegexOptions.IgnoreCase))
+        else if (Regex.IsMatch(declaration, @"\bNULL\b", RegexOptions.IgnoreCase))
         {
             //check if NULL present - force to true
             is_nullable = true;
             is_null = true;
         }
 
-        field["unique"] = Regex.IsMatch(line, @"\bUNIQUE\b", RegexOptions.IgnoreCase);
-        field["is_primary"] = Regex.IsMatch(line, @"\bPRIMARY\b", RegexOptions.IgnoreCase);
+        field["unique"] = Regex.IsMatch(declaration, @"\bUNIQUE\b", RegexOptions.IgnoreCase);
+        field["is_primary"] = Regex.IsMatch(declaration, @"\bPRIMARY\b", RegexOptions.IgnoreCase);
 
         // extract UI options
-        string ui = Regex.Match(line, @"\bUI:(.*)", RegexOptions.IgnoreCase).Groups[1].Value;
         if (!string.IsNullOrEmpty(ui))
         {
             var uiOptions = ParseUiOptions(ui);
@@ -439,7 +448,7 @@ class DevEntityBuilder
         }
 
         // check and extract DEFAULT value
-        var defaultMatch = Regex.Match(line, @"DEFAULT\((.*?)\)", RegexOptions.IgnoreCase);
+        var defaultMatch = Regex.Match(declaration, @"DEFAULT\((.*?)\)", RegexOptions.IgnoreCase);
         if (defaultMatch.Success)
         {
             //remove anything from open bracket, if any (can happen if user type "getdate()" or "now()")
@@ -467,6 +476,58 @@ class DevEntityBuilder
                 field["default"] = GetDefaultValueForType(field["fw_type"].toStr());
 
         return field;
+    }
+
+    /// <summary>
+    /// Finds the UI suffix outside schema parameters and their quoted values.
+    /// </summary>
+    private static int FindFieldUiOptions(string line)
+    {
+        var depth = 0;
+        var is_quoted = false;
+        for (var index = 0; index < line.Length; index++)
+        {
+            var character = line[index];
+
+            if (is_quoted)
+            {
+                if (character == '\'')
+                {
+                    if (index + 1 < line.Length && line[index + 1] == '\'')
+                        index++;
+                    else
+                        is_quoted = false;
+                }
+                continue;
+            }
+
+            if (character == '\'' && depth > 0)
+            {
+                var quote_start = index > 1 && (line[index - 1] is 'N' or 'n') ? index - 1 : index;
+                var preceding = line[quote_start - 1];
+                if ((preceding is '(' or ',') || char.IsWhiteSpace(preceding))
+                {
+                    is_quoted = true;
+                    continue;
+                }
+            }
+
+            if (character == '(')
+            {
+                depth++;
+            }
+            else if (character == ')' && depth > 0)
+            {
+                depth--;
+            }
+            else if (depth == 0 && index > 0 && (char.IsWhiteSpace(line[index - 1]) || line[index - 1] == ')')
+                && line.AsSpan(index).StartsWith(FIELD_UI_PREFIX, StringComparison.OrdinalIgnoreCase))
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private static bool IsDataType(string token)
