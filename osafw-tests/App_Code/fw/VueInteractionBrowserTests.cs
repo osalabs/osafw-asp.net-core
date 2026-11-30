@@ -299,6 +299,51 @@ public class VueInteractionBrowserTests
         await AssertNoClientErrors(page);
     }
 
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task CustomizeColumnsDoesNotSaveACanceledNewViewName()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-filters></list-filters>", isRealColumnCustomization: true);
+        await page.EvaluateAsync("""
+            () => {
+                testStore.all_list_columns = [{ field_name: 'iname', field_name_visible: 'Name', is_checked: true }];
+                window.savedColumnViewNames = [];
+                testStore.api.post = async (_, request) => {
+                    savedColumnViewNames.push(request.item?.iname ?? '');
+                    return { success: true };
+                };
+                testStore.reloadIndex = async () => {};
+            }
+            """);
+
+        var customize = page.Locator("a[title*='Customize Columns']");
+        var columns = page.Locator("#modal-custom-cols");
+        var title = page.Locator("#userviews-iname");
+        var newView = page.Locator(".modal").Filter(new() { Has = title });
+
+        await customize.ClickAsync();
+        await columns.GetByRole(AriaRole.Button, new() { Name = "Saved Views" }).ClickAsync();
+        await columns.GetByRole(AriaRole.Link, new() { Name = "Save as New View" }).ClickAsync();
+        await title.FillAsync("Discard this name");
+        await newView.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+        await newView.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+
+        await columns.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
+        await columns.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+        await page.WaitForFunctionAsync("() => savedColumnViewNames.length === 1");
+        Assert.AreEqual("", await page.EvaluateAsync<string>("() => savedColumnViewNames[0]"),
+            "Saving the current view must discard the name from the closed dialog.");
+
+        await customize.ClickAsync();
+        await columns.GetByRole(AriaRole.Button, new() { Name = "Saved Views" }).ClickAsync();
+        await columns.GetByRole(AriaRole.Link, new() { Name = "Save as New View" }).ClickAsync();
+        await title.FillAsync("Keep this view");
+        await newView.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+        await page.WaitForFunctionAsync("() => savedColumnViewNames.length === 2");
+        Assert.AreEqual("Keep this view", await page.EvaluateAsync<string>("() => savedColumnViewNames[1]"));
+        await AssertNoClientErrors(page);
+    }
+
     private static string RepoRoot => TestHelpers.RepoRoot();
 
     private static string Template(string name)

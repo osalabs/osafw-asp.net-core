@@ -1,7 +1,7 @@
 <script type="text/x-template" id="list-customize-columns-template">
     <div id="modal-custom-cols" class="modal fade text-start" tabindex="-1" role="dialog" ref="modal_customize">
         <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
-            <form @submit.prevent="onSave">
+            <form @submit.prevent="onSave(false)">
 
                 <div class="modal-content">
                     <div class="modal-header">
@@ -62,7 +62,7 @@
 
     <div class="modal fade" ref="modal_create">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <form @submit.prevent="onSave">
+            <form @submit.prevent="onSave(true)">
 
                 <div class="modal-content">
                     <div class="modal-header">
@@ -138,7 +138,7 @@
                 this.modal.hide();
                 await this.fwStore.saveUserViews({ is_reset: true });
             },
-            async onSave(e) {
+            async onSave(is_new_view) {
                 // build as "fld[filed_name]"=index ,"fld[filed_name]"=index, ...
                 const fld = {};
                 this.draft_columns.forEach((el, index) => {
@@ -147,7 +147,7 @@
                     }
                 });
                 let params = { fld: fld };
-                if (this.userviews_new_name > '') {
+                if (is_new_view) {
                     params.item = { iname: this.userviews_new_name };
                     this.userviews_new_name = '';
                     this.modal_create.hide();
@@ -158,6 +158,7 @@
             },
 
             onCreateNewView(e) {
+                this.userviews_new_name = '';
                 if (!this.modal_create) {
                     this.modal_create = new bootstrap.Modal(this.$refs.modal_create);
                 }
