@@ -999,7 +999,10 @@ END" + Environment.NewLine;
             else if (fld["fw_type"].toStr() == "float")
             {
                 sff["type"] = "number";
-                sff["step"] = 0.1;
+                // Entity Builder also uses the float meta type for fixed-point values.
+                var is_fixed_point = fld["fw_subtype"].toStr().ToLowerInvariant() is
+                    "decimal" or "currency" or "money" or "smallmoney" or "numeric" or "varnumeric";
+                sff["step"] = is_fixed_point ? 0.1 : "any";
                 sff["class_contents"] = "col-md-4";
             }
             else if (fld["fw_type"].toStr() == "date")

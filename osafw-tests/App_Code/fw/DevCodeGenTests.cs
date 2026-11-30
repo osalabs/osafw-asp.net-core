@@ -244,6 +244,61 @@ public class DevCodeGenTests
         Assert.AreEqual("font-monospace autoresize", showFormField["class_control"]);
     }
 
+#if isSQLite
+    [TestMethod]
+    [DataRow("dynamic")]
+    [DataRow("vue")]
+    public void UpdateControllerConfig_AllowsFractionalReadingsFromRealColumns(string controllerType)
+    {
+        using var fixture = new SqliteFile();
+        using var database = fixture.CreateDb("main");
+        using var scope = new FwTestScope(name => name == "main" ? database : new RejectingDb(name));
+        database.exec("""
+            CREATE TABLE measurements (
+                id INTEGER PRIMARY KEY,
+                reading REAL NOT NULL,
+                calibrated_reading REAL NOT NULL,
+                count INTEGER NOT NULL,
+                amount DECIMAL(10, 2) NOT NULL
+            )
+            """);
+
+        var entity = DevEntityBuilder.table2entity(database, "measurements")!;
+        entity["controller"] = new FwDict { ["type"] = controllerType };
+        var entityFields = (FwList)entity["fields"]!;
+        entityFields.Add(new FwDict(DevEntityBuilder.ParseField("estimated_amount decimal(10,2)", "")!));
+        entityFields.Add(new FwDict(DevEntityBuilder.ParseField("quoted_price currency", "")!));
+        foreach (FwDict field in entityFields)
+        {
+            if (field["name"].toStr() == "calibrated_reading")
+                field["ui"] = new FwDict { ["step"] = 0.25 };
+        }
+
+        var config = new FwDict();
+        InvokeUpdateControllerConfig(scope.Fw, entity, config);
+
+        var formFields = (FwList)config["showform_fields"]!;
+        var reading = FindField(formFields, "reading");
+        Assert.AreEqual("number", reading["type"]);
+        Assert.AreEqual("any", reading["step"]);
+        Assert.AreEqual(0.25, FindField(formFields, "calibrated_reading")["step"]);
+        Assert.IsFalse(FindField(formFields, "count").ContainsKey("step"));
+        Assert.AreEqual("input", FindField(formFields, "amount")["type"]);
+        Assert.AreEqual(0.1, FindField(formFields, "estimated_amount")["step"]);
+        Assert.AreEqual(0.1, FindField(formFields, "quoted_price")["step"]);
+
+        var parser = new ParsePage(new ParsePageOptions
+        {
+            TemplatesRoot = TestHelpers.TemplateRoot(),
+            IsLangUpdate = false
+        });
+        string html = parser.parse_page("", "common/form/showform/one_fieldsel.html", reading);
+        StringAssert.Contains(html, "type=\"number\"");
+        StringAssert.Contains(html, "name=\"item[reading]\"");
+        StringAssert.Contains(html, "step=\"any\"");
+    }
+#endif
+
     [TestMethod]
     public void UpdateControllerConfig_MakesComputedFieldsReadonlyAndExcludesThemFromSaves()
     {

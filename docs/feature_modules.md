@@ -35,6 +35,8 @@ Exit code `0` means success or help, `1` means generation/runtime failure, `2` m
 
 After generation, inspect the generated diff, customize the controller and `config.json`, prune unused template partials, and build the app. Controller generation also inserts or updates its development-database `menu_items` row, matching `/Dev/Manage` behavior.
 
+Scaffolded number inputs for approximate numeric columns such as SQL Server `FLOAT` and SQLite `REAL` use `step: "any"`. An explicit `ui.step` still sets the generated increment.
+
 ## Browser alternative: Developer Tools at `/Dev/Manage`
 1. **Add the table** to your schema: mirror the demo tables in `osafw-app/App_Data/sql/demo.sql`, then append the `CREATE TABLE` to `osafw-app/App_Data/sql/database.sql` and create a dated script under `osafw-app/App_Data/sql/updates/` for deployments. MySQL provider-specific overrides can use `osafw-app/App_Data/sql/mysql/updates/`. SQLite projects use the matching files under `osafw-app/App_Data/sql/sqlite/` and put SQLite updates under `osafw-app/App_Data/sql/sqlite/updates/`.
 2. **Open Developer Tools** at `/Dev/Manage` and use the *Create Model* form. Pick your table and optional model name; the action reads the schema and generates the model file for you.
