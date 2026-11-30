@@ -471,6 +471,17 @@ public partial class FwDynamicController : FwController
 
             string type = def["type"].toStr();
 
+            if (type == "date_combo"
+                && item[field + "_day"].toStr().Length > 0
+                && item[field + "_mon"].toStr().Length > 0
+                && item[field + "_year"].toStr().Length > 0
+                && FormUtils.dateForCombo(item, field).Length == 0)
+            {
+                addFormError(field, "WRONG");
+                result = false;
+                continue;
+            }
+
             if (type == "subtable_edit")
             {
                 validateSubtableDynamic(id, item, def);
