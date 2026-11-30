@@ -607,6 +607,21 @@ public abstract class FwModel : IDisposable
                 item_compare.Remove(field_status);
             }
             item_changes = FormUtils.changesOnly(item_compare, item_old);
+
+            // Standard controller saves already loaded the exact column types in convertUserInput.
+            if (item_changes.Count > 0 && db.dbtype == DB.DBTYPE_SQLSRV && table_schema != null)
+            {
+                foreach (var (field, submitted) in item_compare)
+                {
+                    var is_equivalent_bit = (submitted is "1" && item_old[field] == "True")
+                        || (submitted is "0" && item_old[field] == "False");
+                    if (is_equivalent_bit && table_schema[field.ToLowerInvariant()] is FwDict column_schema
+                        && column_schema["fw_subtype"] is "bit")
+                    {
+                        item_changes.Remove(field);
+                    }
+                }
+            }
         }
 
         if (!string.IsNullOrEmpty(field_upd_time))
