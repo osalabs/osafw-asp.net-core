@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Text.RegularExpressions;
 
 namespace osafw.Tests;
 
@@ -114,6 +115,34 @@ public class FwDynamicControllerTests
                 Assert.IsFalse(passwordHtml.Contains("<input"));
             }
         }
+    }
+
+    [TestMethod]
+    [DataRow("Search for \"city\" & nearby", "Search for &quot;city&quot; &amp; nearby")]
+    [DataRow(null, "start typing to select...")]
+    [DataRow("", "start typing to select...")]
+    public void ClassicAutocomplete_RendersOneConfiguredOrDefaultPlaceholder(string? configured, string expected)
+    {
+        using var fw = TestHelpers.CreateFw();
+        var controller = new TestDynamicController(new StrList());
+        controller.init(fw);
+        var definition = new FwDict
+        {
+            ["field"] = "city",
+            ["type"] = "autocomplete",
+            ["autocomplete_url"] = "/Admin/Cities/(Autocomplete)?q="
+        };
+        if (configured != null)
+            definition["placeholder"] = configured;
+        controller.loadControllerConfig(new FwDict { ["showform_fields"] = new FwList { definition } });
+
+        var field = controller.prepareShowFormFields([], [])[0];
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var html = parser.parse_page("", "common/form/showform/one_fieldsel.html", field);
+
+        StringAssert.Contains(html, "name=\"item[city_iname]\"");
+        StringAssert.Contains(html, $"placeholder=\"{expected}\"");
+        Assert.AreEqual(1, Regex.Matches(html, " placeholder=\"").Count);
     }
 
     [TestMethod]
