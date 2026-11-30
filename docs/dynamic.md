@@ -1039,6 +1039,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 #### type: number
 - Template: `/common/form/showform/number.html`.
 - Options: `min`, `max`, `step`, `maxlength`, `placeholder`, `required`, `validate` (`isfloat`), `class_control`, `attrs_control`.
+- Vue renders existing comma-decimal strings in editable number fields using the native decimal point. It recognizes digits on both sides of a single comma, with an optional leading minus and an optional exponent. Supply ungrouped values because a single comma between digits is always treated as a decimal separator. The form keeps the original string until the user edits the field.
 - Common sample:
 ```json
 {
