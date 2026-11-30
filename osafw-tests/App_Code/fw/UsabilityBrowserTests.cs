@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Playwright;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -166,6 +167,78 @@ public class UsabilityBrowserTests
         Assert.AreEqual(2, await page.EvaluateAsync<int>("sorts.length"));
         await header.GetByText("Title", new() { Exact = true }).ClickAsync();
         Assert.AreEqual("descending", await header.GetAttributeAsync("aria-sort"));
+    }
+
+    [TestMethod]
+    public async Task ClassicQuickSearchMarksOnlyNativeSuggestionSubmission()
+    {
+        const string OPTION = "Office ::: 17 ::: 42";
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var markup = parser.parse_page("/admin/demosdynamic/showform", "main.html", new FwDict
+        {
+            ["id"] = 7,
+            ["is_showform"] = true,
+            ["related_id"] = "8",
+            ["return_url"] = "/admin/parent",
+            ["return_title"] = "Parent"
+        });
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT")
+            ?? Path.Combine(TestHelpers.RepoRoot(), "osafw-app/wwwroot/assets");
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var context = await browser.NewContextAsync(new() { Offline = true });
+        await context.RouteAsync("**/*", async route =>
+        {
+            var url = new Uri(route.Request.Url);
+            if (url.Host != "audit.test")
+            {
+                await route.AbortAsync();
+                return;
+            }
+
+            switch (url.GetComponents(UriComponents.Path, UriFormat.Unescaped))
+            {
+                case "edit":
+                    await route.FulfillAsync(new() { ContentType = "text/html", Body = markup });
+                    break;
+                case "Admin/DemosDynamic/(QuickSearch)":
+                    await route.FulfillAsync(new() { ContentType = "application/json", Body = Utils.jsonEncode(new[] { OPTION }) });
+                    break;
+                case "Admin/DemosDynamic/(Go)":
+                    await route.FulfillAsync(new() { Status = 204 });
+                    break;
+                default:
+                    await route.AbortAsync();
+                    break;
+            }
+        });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("https://audit.test/edit");
+        await page.AddStyleTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.js") });
+        await page.EvaluateAsync("() => { new BootstrapSimpleAutocomplete(document.querySelector('.on-fw-quick-search')); }");
+
+        var search = page.Locator(".on-fw-quick-search");
+        await search.FillAsync("Office");
+        var option = page.GetByRole(AriaRole.Option, new() { Name = OPTION, Exact = true });
+        var selected = await page.RunAndWaitForRequestAsync(
+            () => option.EvaluateAsync("item => item.click()"), response => new Uri(response.Url).AbsolutePath.EndsWith("/(Go)", StringComparison.Ordinal));
+        var selectionQuery = QueryHelpers.ParseQuery(new Uri(selected.Url).Query);
+        Assert.AreEqual(OPTION, selectionQuery["s"].ToString());
+        Assert.AreEqual("1", selectionQuery["is_quick_search_selection"].ToString());
+        Assert.AreEqual("1", selectionQuery["is_edit"].ToString());
+        Assert.AreEqual("8", selectionQuery["related_id"].ToString());
+        Assert.AreEqual("/admin/parent", selectionQuery["return_url"].ToString());
+        Assert.AreEqual("Parent", selectionQuery["return_title"].ToString());
+
+        // The 204 response keeps the original form mounted to exercise a later typed submit.
+        await page.EvaluateAsync("() => document.querySelector('.on-fw-quick-search').focus()");
+        var typed = await page.RunAndWaitForRequestAsync(
+            () => page.Keyboard.PressAsync("Enter"), response => new Uri(response.Url).AbsolutePath.EndsWith("/(Go)", StringComparison.Ordinal));
+        var typedQuery = QueryHelpers.ParseQuery(new Uri(typed.Url).Query);
+        Assert.AreEqual(OPTION, typedQuery["s"].ToString());
+        Assert.IsFalse(typedQuery.ContainsKey("is_quick_search_selection"));
     }
 
     [TestMethod]
