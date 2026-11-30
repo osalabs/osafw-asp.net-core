@@ -500,11 +500,8 @@ public class FW : IDisposable
         return getResponseExpectedFormat() == "json";
     }
 
-    /// <summary>
-    /// parse request URL and return prefix, controller, action, id, format, method
-    /// if url is empty - use current request url and also set request_url property
-    /// 
-    /// </summary>
+    /// <summary>Matches a request path to a controller, action, record ID, format, and method.</summary>
+    /// <remarks>The current request path is application-relative. An explicit path may include the leading mount path.</remarks>
     public FwRoute getRoute(string url = "")
     {
         var is_url_param = !string.IsNullOrEmpty(url);
@@ -512,10 +509,12 @@ public class FW : IDisposable
         {
             url = request.Path;
         }
+        else if (request.PathBase.Value is { Length: > 1 } && url.StartsWith('/')
+            && new PathString(url).StartsWithSegments(request.PathBase, StringComparison.Ordinal, out var relative_path))
+        {
+            url = relative_path.Value ?? "";
+        }
 
-        // cut the App path from the begin
-        var pathBase = request.PathBase.Value;
-        if (!string.IsNullOrEmpty(pathBase) && pathBase.Length > 1) url = url.Replace(request.PathBase, "");
         url = url.TrimEnd('/'); // cut last / if any
 
         if (!is_url_param)
