@@ -441,6 +441,58 @@ public class DevCodeGenTests
     }
 
     [TestMethod]
+    [DataRow("dynamic")]
+    [DataRow("vue")]
+    public void UpdateControllerConfig_GeneratedTemporalFieldsUseStockShowRenderers(string controllerType)
+    {
+        var fw = TestHelpers.CreateFw();
+        var timestamp = Field("starts_at", "datetime", 0, isNullable: true);
+        timestamp["fw_subtype"] = "datetime2";
+        var entity = new FwDict
+        {
+            ["model_name"] = "GeneratedEvents",
+            ["table"] = "generated_events",
+            ["is_fw"] = true,
+            ["controller"] = new FwDict { ["url"] = "/Admin/GeneratedEvents", ["type"] = controllerType },
+            ["fields"] = new FwList
+            {
+                Field("id", "int", 0, isNullable: false, isIdentity: true),
+                Field("iname", "varchar", 80, isNullable: false),
+                timestamp,
+                Field("posted_at", "datetimeoffset", 0, isNullable: true),
+                Field("scheduled_on", "date", 0, isNullable: true),
+            },
+        };
+        var config = new FwDict();
+        InvokeUpdateControllerConfig(fw, entity, config);
+
+        var showFields = (FwList)config["show_fields"]!;
+        var showFormFields = (FwList)config["showform_fields"]!;
+        var parser = new ParsePage(new ParsePageOptions
+        {
+            TemplatesRoot = TestHelpers.TemplateRoot(),
+            DateFormat = "yyyy-MM-dd",
+            DateFormatLong = "yyyy-MM-dd HH:mm:ss",
+            InputTimezone = DateUtils.TZ_UTC,
+            OutputTimezone = DateUtils.TZ_UTC,
+        });
+        foreach (var (name, value, displayType, editType) in new[]
+        {
+            ("starts_at", "2026-04-05 13:14:15", "date_long", "datetime_popup"),
+            ("posted_at", "2026-04-05 16:17:18", "date_long", "datetime_popup"),
+            ("scheduled_on", "2026-04-05", "date", "date_popup"),
+        })
+        {
+            var showField = FindField(showFields, name);
+            showField["value"] = value;
+            var showHtml = parser.parse_page("", "common/form/show/one_fieldsel.html", showField);
+            StringAssert.Contains(showHtml, value, $"Generated Show field '{name}' must render its value.");
+            Assert.AreEqual(displayType, showField["type"]);
+            Assert.AreEqual(editType, FindField(showFormFields, name)["type"]);
+        }
+    }
+
+    [TestMethod]
     public void AddToFormColumns_PlacesWideTextInPrimaryColumn()
     {
         var showFieldsTabs = new Dictionary<string, List<List<FwDict>>>();

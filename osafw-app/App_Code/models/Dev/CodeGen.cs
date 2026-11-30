@@ -1010,7 +1010,7 @@ END" + Environment.NewLine;
             }
             else if (fld["fw_type"].toStr() == "datetime" || fld["fw_type"].toStr() == "datetimeoffset")
             {
-                sf["type"] = "datetime";
+                sf["type"] = "date_long";
                 sff["type"] = "datetime_popup";
                 sff["class_contents"] = "col-md-5";
             }
