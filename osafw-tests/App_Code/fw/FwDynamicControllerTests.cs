@@ -5,6 +5,25 @@ namespace osafw.Tests;
 [TestClass]
 public class FwDynamicControllerTests
 {
+    [TestMethod]
+    [DataRow("0", "No")]
+    [DataRow("1", "Yes")]
+    [DataRow("False", "No")]
+    [DataRow("True", "Yes")]
+    public void DynamicDemoRendersItsBooleanListColumnAsALabel(string value, string expected)
+    {
+        var templateRoot = TestHelpers.TemplateRoot();
+        var config = DevEntityBuilder.loadJson<FwDict>(
+            System.IO.Path.Combine(templateRoot, "admin", "demosdynamic", "config.json"));
+        CollectionAssert.Contains(Utils.qw(config["view_list_custom"].toStr()), "fyesno");
+
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = templateRoot });
+        string cell = parser.parse_page("/admin/demosdynamic/index", "col_custom.html",
+            new FwDict { ["field_name"] = "fyesno", ["data"] = value });
+
+        Assert.AreEqual(expected, cell.Trim());
+    }
+
     private class TestModel : FwModel
     {
         public TestModel()

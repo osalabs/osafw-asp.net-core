@@ -25,7 +25,8 @@ Common config keys include:
 - `list_view` – table or SQL used for listing
 - `is_dynamic_index` – enable dynamic list with `view_list_defaults` and `view_list_map`
 - `is_dynamic_index_edit` – allow inline editing (`list_edit`, `edit_list_defaults`)
-- `view_list_custom` – fields visible by default
+- `view_list_defaults` lists the default visible columns in display order.
+- `view_list_custom` selects columns with custom cell rendering. The [Dynamic demo](../osafw-app/App_Data/template/admin/demosdynamic/index/col_custom.html) uses its existing `index/col_custom.html` to display a Yes/No label for its Boolean field.
 - `list_calculated_fields` – virtual list fields and the source columns needed to calculate them
 - `list_column_filters` – optional typed per-column filters for dynamic/Vue list tables
 - `view_list_custom_trusted` - subset of `view_list_custom` fields allowed to render `cellFormatter` HTML in Vue lists; other custom cells are escaped text by default
