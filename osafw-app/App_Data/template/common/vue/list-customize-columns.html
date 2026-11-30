@@ -18,8 +18,8 @@
                         <p></p>
 
                         <div class="col-rows">
-                            <draggable v-model="fwStore.all_list_columns">
-                                <div v-for="(column, index) in fwStore.all_list_columns"
+                            <draggable v-model="draft_columns">
+                                <div v-for="(column, index) in draft_columns"
                                      :key="column.field_name"
                                      class="form-check cb-row">
                                     <input type="checkbox" class="form-check-input"
@@ -103,6 +103,7 @@
         data: () => ({
             modal: null,
             modal_create: null,
+            draft_columns: [],
             cb_check_all: false,
             userviews_new_name: ''
         }),
@@ -119,10 +120,11 @@
         methods: {
             //check all/none rows
             onCheckAll(e) {
-                this.fwStore.all_list_columns.forEach(el => el.is_checked = e.target.checked);
+                this.draft_columns.forEach(el => el.is_checked = e.target.checked);
             },
 
             showModal(e) {
+                this.draft_columns = this.fwStore.all_list_columns.map(column => ({ ...column }));
                 if (!this.modal) {
                     this.modal = new bootstrap.Modal(this.$refs.modal_customize);
                 }
@@ -139,7 +141,7 @@
             async onSave(e) {
                 // build as "fld[filed_name]"=index ,"fld[filed_name]"=index, ...
                 const fld = {};
-                this.fwStore.all_list_columns.forEach((el, index) => {
+                this.draft_columns.forEach((el, index) => {
                     if (el.is_checked) {
                         fld[el.field_name] = index + 1;
                     }

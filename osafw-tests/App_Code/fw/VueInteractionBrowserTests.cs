@@ -256,6 +256,49 @@ public class VueInteractionBrowserTests
         await AssertNoClientErrors(page);
     }
 
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task CustomizeColumnsCancelDiscardsUnsavedChoices()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-filters></list-filters>", isRealColumnCustomization: true);
+        await page.EvaluateAsync("""
+            () => {
+                testStore.all_list_columns = [
+                    { field_name: 'iname', field_name_visible: 'Name', is_checked: true },
+                    { field_name: 'status', field_name_visible: 'Status', is_checked: false }
+                ];
+                window.savedColumnViews = [];
+                testStore.api.post = async (_, request) => {
+                    savedColumnViews.push(request.fld);
+                    return { success: true };
+                };
+                testStore.reloadIndex = async () => {};
+            }
+            """);
+
+        var customize = page.Locator("a[title='`Customize Columns`']");
+        var modal = page.Locator("#modal-custom-cols");
+        var name = modal.GetByRole(AriaRole.Checkbox, new() { Name = "Name", Exact = true });
+        var status = modal.GetByRole(AriaRole.Checkbox, new() { Name = "Status", Exact = true });
+        await customize.ClickAsync();
+        await name.UncheckAsync();
+        await status.CheckAsync();
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await modal.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+
+        await customize.ClickAsync();
+        Assert.IsTrue(await name.IsCheckedAsync(), "Cancel should preserve the saved Name column.");
+        Assert.IsFalse(await status.IsCheckedAsync(), "Cancel should discard the unsaved Status column.");
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => savedColumnViews.length"));
+
+        await status.CheckAsync();
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
+        await page.WaitForFunctionAsync("() => savedColumnViews.length === 1");
+        Assert.AreEqual("""{"iname":1,"status":2}""",
+            await page.EvaluateAsync<string>("() => JSON.stringify(savedColumnViews[0])"));
+        await AssertNoClientErrors(page);
+    }
+
     private static string RepoRoot => TestHelpers.RepoRoot();
 
     private static string Template(string name)
@@ -271,7 +314,7 @@ public class VueInteractionBrowserTests
             .Replace("<~/common/icons/x>", "<span aria-hidden=\"true\">&#215;</span>"); // Preserve nested icon hit targeting without loading fonts.
     }
 
-    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false)
+    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false, bool isRealColumnCustomization = false)
     {
         var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets");
         if (!File.Exists(Path.Combine(assets, "lib/vue/vue.esm-browser.js"))) Assert.Inconclusive("Restore frontend libraries, or set FW_BROWSER_ASSETS_ROOT to a restored assets directory.");
@@ -343,6 +386,14 @@ public class VueInteractionBrowserTests
             </script>
             """;
         var components = "";
+        if (isRealColumnCustomization)
+        {
+            imports = imports.Replace("""{"imports":{""",
+                """{"imports":{"vue-draggable-next":"/lib/vue-draggable-next/dist/vue-draggable-next.esm-browser.js",""")
+                + """<script src="/lib/bootstrap/js/bootstrap.bundle.min.js"></script>""";
+            setup = setup.Replace(", 'list-customize-columns'", "");
+            components += parser.parse_string(Template("list-customize-columns"), []);
+        }
         if (isRealListCells)
         {
             setup = setup.Replace("'list-cell-ro', 'list-cell-input', ", "").Replace("'list-cell-checkbox', ", "");
