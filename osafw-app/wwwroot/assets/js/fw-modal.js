@@ -402,6 +402,9 @@
       disposeModalContent(content);
       content.innerHTML = html;
       namespaceModalContentIds(modal, content);
+      if (typeof window.fw?.setup_file_drop_area === 'function') {
+        window.fw.setup_file_drop_area(content);
+      }
       executeModalScripts(content);
       queueModalFocus(modal);
     }
