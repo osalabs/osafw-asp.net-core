@@ -555,6 +555,43 @@ public class VueInteractionBackendTests
         }
     }
 
+    [TestMethod]
+    public void LookupScopeLoadsControllerRelativeAndRootRelativeSelectors()
+    {
+        using var scope = FwConfig.beginScope();
+        var root = Path.Combine(Path.GetTempPath(), "vue-selectors-" + Guid.NewGuid().ToString("N"));
+        var controller_directory = Path.Combine(root, "admin", "items");
+        Directory.CreateDirectory(controller_directory);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(controller_directory, "local.sel"), "local|Local option");
+            File.WriteAllText(Path.Combine(root, "shared.sel"), "shared|Shared option");
+            var fields = new FwList
+            {
+                new FwDict { ["field"] = "title", ["type"] = "select", ["lookup_tpl"] = "./local.sel" },
+                new FwDict { ["field"] = "notes", ["type"] = "select", ["lookup_tpl"] = "/shared.sel" }
+            };
+            var (fw, _, controller) = buildController(basicSaveDefinition(fields, "title notes"));
+            FwConfig.GetCurrentSettings()["template"] = root;
+            fw.route.controller_path = "/Admin/Items";
+            fw.route.method = "GET";
+            fw.request.Method = "GET";
+            fw.FORM = DB.h("scope", "lookups");
+
+            var lookups = (FwDict)controller.IndexAction()["lookups"]!;
+            var relative_options = (FwList)lookups["./local.sel"]!;
+            var shared_options = (FwList)lookups["/shared.sel"]!;
+
+            Assert.AreEqual("shared", shared_options.Single()["id"]);
+            Assert.AreEqual("local", relative_options.Single()["id"]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static FwDict basicSaveDefinition(FwList fields, string saveFields) => new()
     {
         ["is_dynamic_showform"] = true,

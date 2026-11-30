@@ -281,7 +281,7 @@ public class FwVueController : FwDynamicController
             var lookup_tpl = def["lookup_tpl"].toStr();
             if (lookup_tpl.Length > 0 && !lookups.ContainsKey(lookup_tpl))
             {
-                lookups[lookup_tpl] = FormUtils.selectTplOptions(lookup_tpl);
+                lookups[lookup_tpl] = FormUtils.selectTplOptions(lookup_tpl, fw.route.controller_path.ToLowerInvariant());
             }
         }
 

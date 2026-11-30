@@ -846,6 +846,7 @@ Dynamic and Vue button configs still use icon CSS class strings such as `"bi bi-
 - Template: `/common/form/showform/select.html`.
 - Options:
   - Data sources: `lookup_model` (+ `lookup_params`), `lookup_tpl`, or inline `options` dictionary.
+  - A `lookup_tpl` path beginning with `/` starts at the template root. A relative path starts in the current controller's template directory in both Dynamic and Vue.
   - Blank options: `is_option0` (value `0`), `is_option_empty` (empty value), `option0_title`.
   - Filtering chains: `filter_for`/`filter_field` on the parent select; `filter_by`/`filter_field` on the child select.
   - Status handling: model lookups return active rows by default. On edit forms, the currently saved inactive lookup row is included only for that same field and labeled ` (inactive)`. Override the lookup model method when a project needs broader status coverage.
