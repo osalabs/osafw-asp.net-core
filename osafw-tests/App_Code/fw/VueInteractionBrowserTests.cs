@@ -256,6 +256,34 @@ public class VueInteractionBrowserTests
         await AssertNoClientErrors(page);
     }
 
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task SelectAllReflectsOnlyCheckedVisibleRows()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>");
+        await page.EvaluateAsync("""
+            () => {
+                testStore.list_rows = [{id:'7'}, {id:'8'}];
+                testStore.count = 2;
+            }
+            """);
+        var all = page.Locator("thead input[name='all']");
+        var first = page.GetByRole(AriaRole.Checkbox, new() { Name = "Select record 7" });
+        var second = page.GetByRole(AriaRole.Checkbox, new() { Name = "Select record 8" });
+
+        await all.CheckAsync();
+        await Assertions.Expect(first).ToBeCheckedAsync();
+        await Assertions.Expect(second).ToBeCheckedAsync();
+        await second.UncheckAsync();
+        Assert.IsFalse(await all.IsCheckedAsync(), "Unchecking a row must uncheck Select All.");
+
+        await page.EvaluateAsync("() => testStore.hchecked_rows = {7:true, 42:true}");
+        Assert.IsFalse(await all.IsCheckedAsync(), "An off-page selection must not count as a visible selection.");
+        await second.CheckAsync();
+        Assert.IsTrue(await all.IsCheckedAsync(), "Every visible row is selected despite the off-page selection.");
+        await AssertNoClientErrors(page);
+    }
+
     private static string RepoRoot => TestHelpers.RepoRoot();
 
     private static string Template(string name)
