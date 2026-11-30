@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.IO;
+using System.Linq;
 
 namespace osafw.Tests;
 
@@ -74,6 +75,52 @@ public class SQLiteFwTests
         var connection = database.getConnection();
         scope.Fw.Dispose();
         Assert.AreEqual(ConnectionState.Closed, connection.State);
+    }
+
+    private sealed class NotesListController : FwAdminController
+    {
+        public NotesListController(FW fw)
+        {
+            init(fw);
+            model0 = fw.model<SqliteNotes>();
+            list_sortdef = "id asc";
+            list_sortmap = new FwDict { ["id"] = "id" };
+        }
+    }
+
+    [TestMethod]
+    public void IndexAction_ReturnsTheLastAvailablePageAfterRowsAreDeleted()
+    {
+        using var file = new SqliteFile();
+        using var scope = new FwTestScope(file.CreateDb, context: TestHelpers.CreateHttpContext());
+        var fw = scope.Fw;
+        fw.G["controller.action"] = "Notes.Index";
+        fw.Session("access_level", Users.ACL_SITEADMIN.ToString());
+        fw.FORM["f"] = new FwDict { ["pagenum"] = 2, ["pagesize"] = 2 };
+        var db = fw.db;
+        db.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, iname TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0)");
+        db.exec("INSERT INTO notes (id, iname) VALUES (1, 'One'), (2, 'Two'), (3, 'Three'), (4, 'Four'), (5, 'Five')");
+
+        var before = new NotesListController(fw).IndexAction()!;
+        CollectionAssert.AreEqual(new[] { 5 }, ((FwList)before["list_rows"]!).Select(row => row["id"].toInt()).ToArray());
+        Assert.AreEqual(2, ((FwDict)before["f"]!)["pagenum"]);
+
+        db.exec("DELETE FROM notes WHERE id = @id", DB.h("id", 5));
+        fw.FORM = [];
+        var recovered = new NotesListController(fw).IndexAction()!;
+
+        CollectionAssert.AreEqual(new[] { 3, 4 }, ((FwList)recovered["list_rows"]!).Select(row => row["id"].toInt()).ToArray());
+        Assert.AreEqual(1, ((FwDict)recovered["f"]!)["pagenum"]);
+        Assert.AreEqual(1, ((FwList)recovered["pager"]!)[1]["is_cur_page"]);
+        Assert.AreEqual(3, recovered["count_from"]);
+        Assert.AreEqual(4, recovered["count_to"]);
+
+        db.exec("DELETE FROM notes");
+        var empty = new NotesListController(fw).IndexAction()!;
+
+        Assert.IsEmpty((FwList)empty["list_rows"]!);
+        Assert.IsEmpty((FwList)empty["pager"]!);
+        Assert.AreEqual(0, ((FwDict)empty["f"]!)["pagenum"]);
     }
 
     [TestMethod]
