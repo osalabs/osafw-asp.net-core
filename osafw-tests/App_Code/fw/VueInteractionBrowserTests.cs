@@ -931,6 +931,152 @@ public class VueInteractionBrowserTests
         await AssertNoClientErrors(page);
     }
 
+    private static async Task<IPage> ListLoadPage(IBrowser browser)
+    {
+        var page = await Page(browser, "<p id='list-title'>{{fwStore.list_rows[0]?.title}}</p>");
+        await page.EvaluateAsync("""
+            () => {
+                testStore.is_initial_load = false;
+                testStore.f.s = 'older';
+                testStore.list_rows = [{id:1, title:'Existing'}];
+                window.listRequests = [];
+                window.listLoads = [];
+                window.listErrors = [];
+                testStore.api.get = (_, {query}) => new Promise((resolve, reject) => {
+                    listRequests.push({query, resolve, reject});
+                });
+                testStore.onLoadIndexSuccess = () => listLoads.push(testStore.list_rows[0]?.title);
+                testStore.handleError = (error, action) => listErrors.push(action + ': ' + error.message);
+            }
+            """);
+        return page;
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task ListLoadKeepsNewestFilteredResponse()
+    {
+        var browser = await Browser();
+        var page = await ListLoadPage(browser);
+        await page.EvaluateAsync("""
+            () => {
+                window.olderListLoad = testStore.loadIndex();
+                testStore.setFilters({s:'newer', pagenum:2});
+            }
+            """);
+        await page.WaitForFunctionAsync("() => listRequests.length === 2");
+        Assert.AreEqual("newer", await page.EvaluateAsync<string>("() => listRequests[1].query['f[s]']"));
+        await page.EvaluateAsync("""
+            () => listRequests[1].resolve({f:{s:'newer', pagenum:2}, list_rows:[{id:2, title:'Newer'}], count:2})
+            """);
+        await page.WaitForFunctionAsync("() => listLoads.length === 1");
+        await page.EvaluateAsync("""
+            async () => {
+                listRequests[0].resolve({f:{s:'older', pagenum:0}, list_rows:[{id:1, title:'Older'}], count:1});
+                await olderListLoad;
+            }
+            """);
+
+        Assert.AreEqual("Newer", await page.Locator("#list-title").TextContentAsync());
+        Assert.AreEqual("newer", await page.EvaluateAsync<string>("() => testStore.f.s"));
+        Assert.AreEqual(2, await page.EvaluateAsync<int>("() => testStore.count"));
+        CollectionAssert.AreEqual(new[] { "Newer" }, await page.EvaluateAsync<string[]>("() => listLoads"));
+        Assert.IsFalse(await page.EvaluateAsync<bool>("() => testStore.is_loading_index"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task ListLoadIgnoresStaleFailureWhileNewestRequestIsPending()
+    {
+        var browser = await Browser();
+        var page = await ListLoadPage(browser);
+        await page.EvaluateAsync("""
+            async () => {
+                const older = testStore.loadIndex();
+                window.newerListLoad = testStore.loadIndex();
+                listRequests[0].reject(new Error('older'));
+                await older;
+            }
+            """);
+
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.is_loading_index"));
+        CollectionAssert.AreEqual(Array.Empty<string>(), await page.EvaluateAsync<string[]>("() => listErrors"));
+        await page.EvaluateAsync("""
+            async () => {
+                listRequests[1].reject(new Error('newer'));
+                await newerListLoad;
+            }
+            """);
+        Assert.IsFalse(await page.EvaluateAsync<bool>("() => testStore.is_loading_index"));
+        CollectionAssert.AreEqual(new[] { "loadIndex: newer" }, await page.EvaluateAsync<string[]>("() => listErrors"));
+        Assert.AreEqual("Existing", await page.Locator("#list-title").TextContentAsync());
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task ListLoadKeepsNewFilterDuringDebounce()
+    {
+        var browser = await Browser();
+        var page = await ListLoadPage(browser);
+        Assert.IsTrue(await page.EvaluateAsync<bool>("""
+            async () => {
+                const older = testStore.loadIndex();
+                testStore.setFilters({s:'newer'});
+                listRequests[0].resolve({f:{s:'older'}, list_rows:[{id:1, title:'Older'}]});
+                await older;
+                return listRequests.length === 1 && testStore.f.s === 'newer' && listLoads.length === 0;
+            }
+            """), "The old response completed before the debounced request started.");
+        await page.WaitForFunctionAsync("() => listRequests.length === 2");
+        Assert.AreEqual("newer", await page.EvaluateAsync<string>("() => listRequests[1].query['f[s]']"));
+        await page.EvaluateAsync("() => listRequests[1].resolve({f:{s:'newer'}, list_rows:[{id:2, title:'Newer'}]})");
+        await page.WaitForFunctionAsync("() => listLoads.length === 1");
+        Assert.AreEqual("Newer", await page.Locator("#list-title").TextContentAsync());
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ListLoadKeepsFullScopeAndOnlyResubmitsChangedFilters(bool is_filter_change)
+    {
+        var browser = await Browser();
+        var page = await ListLoadPage(browser);
+        await page.EvaluateAsync("""
+            isFilterChange => {
+                window.olderListLoad = testStore.reloadIndex();
+                if (isFilterChange) {
+                    testStore.setFilters({s:'newer', pagenum:2});
+                } else {
+                    testStore.loadIndexDebounced();
+                }
+            }
+            """, is_filter_change);
+        await page.WaitForFunctionAsync("() => listRequests.length === 2");
+
+        Assert.IsFalse(await page.EvaluateAsync<bool>("() => 'scope' in listRequests[1].query"));
+        Assert.AreEqual(is_filter_change, await page.EvaluateAsync<bool>("() => 'dofilter' in listRequests[1].query"));
+        Assert.AreEqual(is_filter_change ? "newer" : null,
+            await page.EvaluateAsync<string?>("() => listRequests[1].query['f[s]'] ?? null"));
+
+        await page.EvaluateAsync("""
+            isFilterChange => listRequests[1].resolve({
+                f:{s:isFilterChange ? 'newer' : 'session'},
+                list_rows:[{id:2, title:'Newer'}],
+                list_user_view:{density:'table-lg'}
+            })
+            """, is_filter_change);
+        await page.WaitForFunctionAsync("() => listLoads.length === 1");
+        await page.EvaluateAsync("""
+            async () => {
+                listRequests[0].resolve({f:{s:'older'}, list_rows:[{id:1, title:'Older'}], list_user_view:{density:'table-sm'}});
+                await olderListLoad;
+            }
+            """);
+        Assert.AreEqual(is_filter_change ? "newer" : "session", await page.EvaluateAsync<string>("() => testStore.f.s"));
+        Assert.AreEqual("table-lg", await page.EvaluateAsync<string>("() => testStore.list_user_view.density"));
+        await AssertNoClientErrors(page);
+    }
+
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task QuickEditPaneAutosavesFromListScreen()
     {

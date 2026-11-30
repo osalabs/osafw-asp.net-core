@@ -188,6 +188,21 @@ function serializeListSearchValue(value) {
     return JSON.stringify(value);
 }
 
+const listLoadGenerations = new WeakMap();
+
+function listFilterRequestQuery(state) {
+    const query = { dofilter: 1 };
+    Object.keys(state.f).forEach(key => {
+        query['f[' + key + ']'] = state.f[key] ?? '';
+    });
+    state.list_headers.forEach(header => {
+        if (hasListSearchValue(header.search_value)) {
+            query['search[' + header.field_name + ']'] = serializeListSearchValue(header.search_value);
+        }
+    });
+    return query;
+}
+
 function editFormSaveSnapshot(form) {
     // Match the JSON request boundary; later v-model changes must not mutate a submitted request.
     return JSON.parse(JSON.stringify({ id: form.id, i: form.i, subtables: form.subtables,
@@ -380,27 +395,13 @@ let getters = {
         return Object.keys(state.hchecked_rows).filter(id => state.hchecked_rows[id]).join(',');
     },
     listRequestQuery: (state) => {
-        // build request query from state.f, each parameter name should be int form "f[name]"
-        let req = { is_list_edit: state.is_list_edit };
-        if (state.is_initial_load) {
-            // initial load - don't set filters, we'll get them from backend
-        } else {
-            req.dofilter = 1;
-            req.scope = state.is_list_edit ? 'list_rows,lookups' : 'list_rows';
-            Object.keys(state.f).forEach(key => {
-                req['f[' + key + ']'] = state.f[key] ?? ''; //null to empty string
-            });
-        }
-        // add related_id to request
-        if (state.related_id) req.related_id = state.related_id;
-
-        //add active search values from headers on explicit filter requests
+        const query = { is_list_edit: state.is_list_edit };
         if (!state.is_initial_load) {
-            state.list_headers.forEach(h => {
-                if (hasListSearchValue(h.search_value)) req['search[' + h.field_name + ']'] = serializeListSearchValue(h.search_value);
-            });
+            query.scope = state.is_list_edit ? 'list_rows,lookups' : 'list_rows';
+            Object.assign(query, listFilterRequestQuery(state));
         }
-        return req;
+        if (state.related_id) query.related_id = state.related_id;
+        return query;
     },
     lookupByDef: (state) => (def) => {
         //return lookup array options by field definition
@@ -760,12 +761,14 @@ let actions = {
     },
     async reloadIndex() {
         if (this.loadIndexDebouncedTimeout) clearTimeout(this.loadIndexDebouncedTimeout);
+        listLoadGenerations.delete(this);
         this.is_initial_load = true;
         await this.loadIndex();
     },
     // load data debounced
     async loadIndexDebounced() {
-        // debounce loadIndex
+        // Invalidate the active response before it can replace filters during the debounce.
+        listLoadGenerations.set(this, { ...listLoadGenerations.get(this) });
         if (this.loadIndexDebouncedTimeout) clearTimeout(this.loadIndexDebouncedTimeout);
         this.loadIndexDebouncedTimeout = setTimeout(() => {
             this.loadIndex();
@@ -773,22 +776,39 @@ let actions = {
     },
     // load data
     async loadIndex() {
+        const generation = { ...listLoadGenerations.get(this) };
+        listLoadGenerations.set(this, generation);
         try {
             this.is_loading_index = true;
 
-            const req = this.listRequestQuery;
-            const data = await this.api.get('', { query: req });
-            //console.log('loadIndex data', data);
-            this.is_loading_index = false;
+            let query = this.listRequestQuery;
+            if (this.is_initial_load) {
+                // Keep a full response when a filter change supersedes a metadata reload.
+                const filters = listFilterRequestQuery(this);
+                const filterKey = new URLSearchParams(filters).toString();
+                if (generation.fullFilterKey !== undefined
+                    && (generation.fullFilterKey !== filterKey || generation.is_filter_query)) {
+                    query = { ...query, ...filters };
+                    generation.is_filter_query = true;
+                }
+                generation.fullFilterKey = filterKey;
+            }
 
+            const data = await this.api.get('', { query });
+            if (listLoadGenerations.get(this) !== generation) return;
+
+            this.is_loading_index = false;
             this.saveToStore(data);
             this.applyDefaultsAfterLoad(data);
             this.onLoadIndexSuccess();
 
         } catch (error) {
-            this.handleError(error, 'loadIndex');
+            if (listLoadGenerations.get(this) === generation) this.handleError(error, 'loadIndex');
         } finally {
-            this.is_loading_index = false;
+            if (listLoadGenerations.get(this) === generation) {
+                listLoadGenerations.delete(this);
+                this.is_loading_index = false;
+            }
         }
     },
     onLoadIndexSuccess() { }, // hook for custom actions after loadIndex
