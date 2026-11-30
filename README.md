@@ -246,25 +246,13 @@ Another debug function that might be helpful is `fw.rw()` - but it output it's p
 
 ### Reports
 
-**How to quickly create a Report**
-- all reports accessed via `AdminReportsController`
-  - `IndexAction` - shows a list of all available reports (basically renders static html template with a link to specific reports)
-  - `ShowAction` - based on passed report code calls related Report model
-- base report class is `FwReportsBase`, major methods (you may override in the specific report):
-  - `setFilters()` - set data for the report filters
-  - `getData()` - returns report data, usually based on some sql query (see Sample report)
-- `ReportSample` model (in `\osafw-app\App_Code\models\Reports` folder) is a sample report implementation, that can be used as a template to build custom reports
-- basic steps to create a new report:
-  - copy `\osafw-app\App_Code\models\Reports\Sample.cs` to `\osafw-app\App_Code\models\Reports\Cool.cs` (to create Cool report)
-  - edit `Cool.cs` and rename "Sample" to "Cool"
-  - modify `setFilters()` to match your report filters
-  - modify `getData()` to edit sql query and related post-processing
-  - copy templates folder `\osafw-app\App_Data\template\reports\sample` to `\osafw-app\App_Data\template\reports\cool`
-  - edit templates:
-    - `title.html` - report title
-    - `list_filter.html` - for filters
-    - `report_html.html` - for report table/layout/appearance
-  - add link to a new report to `\osafw-app\App_Data\template\reports\index\main.html`
+**Add a hardcoded report**
+
+1. Copy [Sample.cs](osafw-app/App_Code/models/Reports/Sample.cs) to `Cool.cs` in the same directory. Rename `SampleReport` to `CoolReport` and keep the `FwReportsBase` base class. The framework resolves this class at `/Admin/Reports/Cool`.
+2. Customize `setFilters()` and `getData()` for your report. Copy the [Sample templates](osafw-app/App_Data/template/admin/reports/sample) to `osafw-app/App_Data/template/admin/reports/cool` and update the title, filters, and report layout.
+3. Add the report link to the [reports index template](osafw-app/App_Data/template/admin/reports/index/main.html).
+
+See the [Reports guide](docs/reports.md#hardcoded-reports) for report methods, templates, and export formats.
 
 **PDF Export for reports setup**
 PDF reports render trusted static HTML using installed Microsoft Edge in headless mode. No Playwright, Node.js, browser driver, or browser download is required by the application.
