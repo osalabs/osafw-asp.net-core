@@ -609,7 +609,7 @@ public class Utils
                 if (rows[0] is FwDict firstRow)
                 {
                     fields = firstRow.Keys.ToArray();
-                    headers_str = string.Join(",", fields);
+                    headers_str = string.Join(",", fields.Select(escapeCSVCell));
                 }
             }
         }
