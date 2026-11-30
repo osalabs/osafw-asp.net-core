@@ -403,6 +403,10 @@
       content.innerHTML = html;
       namespaceModalContentIds(modal, content);
       executeModalScripts(content);
+      var fw = getFw();
+      if (fw && typeof fw.initAutocompleteInputs === 'function') {
+        fw.initAutocompleteInputs(content);
+      }
       queueModalFocus(modal);
     }
 
