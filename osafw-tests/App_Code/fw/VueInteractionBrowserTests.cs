@@ -3,6 +3,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
@@ -345,8 +346,8 @@ public class VueInteractionBrowserTests
         var components = "";
         if (isRealListCells)
         {
-            setup = setup.Replace("'list-cell-ro', 'list-cell-input', ", "").Replace("'list-cell-checkbox', ", "");
-            foreach (var name in new[] { "list-cell-ro.html", "list-cell-input.html", "list-cell-checkbox.html" })
+            setup = setup.Replace("'list-cell-ro', 'list-cell-input', ", "").Replace("'list-cell-select', 'list-cell-checkbox', ", "");
+            foreach (var name in new[] { "list-cell-ro.html", "list-cell-input.html", "list-cell-select.html", "list-cell-checkbox.html" })
                 components += Regex.Replace(Template(name), @"<~[^>]+>", "");
         }
         foreach (var name in new[] { "list-table-header.html", "list-row-btn.html", "list-table-row.html", "list-table.html", "list-edit-pane.html", "form-control-help-block.html", "form-one-control.html", "form-one-group.html", "form-one-form-row.html", "form-one-row.html", "form-one-col.html", "form-one-fieldset.html", "form-one-def.html", "edit-header.html", "edit-form.html", "list-header.html", "view-header.html", "list-btn-multi.html" })
@@ -614,6 +615,48 @@ public class VueInteractionBrowserTests
 
         await page.EvaluateAsync("() => { testStore.is_readonly = false; testStore.list_user_view.widths = {}; }");
         Assert.AreEqual("nowrap", await controls.EvaluateAsync<string>("el => getComputedStyle(el).whiteSpace"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("parent_id", null, "0", "- none -")]
+    [DataRow("demo_dicts_id", "No <parent> & no item", "", "No <parent> & no item")]
+    [DataRow("demo_dicts_id", null, "", "")]
+    public async Task InlineSelectUsesConfiguredBlankOptionTitle(string field, string? title, string blankValue, string expectedTitle)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>", isRealListCells: true);
+        var config = (FwDict)Utils.jsonDecodeOrThrow(TemplatePath("admin/demosvue/config.json"))!;
+        var def = ((List<object?>)config["showform_fields"]!).OfType<FwDict>().Single(entry => entry["field"].toStr() == field);
+        if (title is not null)
+            def["option0_title"] = title;
+
+        await page.EvaluateAsync("""
+            def => {
+                testStore.is_list_edit = true;
+                testStore.capabilities = {edit: true};
+                testStore.showform_fields = [def];
+                testStore.list_headers = [{field_name: def.field, field_name_visible: def.label}];
+                testStore.list_rows = [{id: '7', [def.field]: 41}];
+                testStore.lookups = {[def.lookup_model]: [{id: 41, iname: 'Current entry'}]};
+                testStore.applyDefaultsAfterLoad({showform_fields: testStore.showform_fields});
+                testStore.count = 1;
+                window.inlineSelectPatches = [];
+                testStore.api.patch = async (id, payload) => { inlineSelectPatches.push({id, item: payload.item}); };
+            }
+            """, def);
+
+        var select = page.Locator($"#cell-7-{field}");
+        await Assertions.Expect(select).ToHaveValueAsync("41");
+        var option = select.Locator($"option[value='{blankValue}']");
+        var renderedTitle = await option.TextContentAsync();
+
+        await select.SelectOptionAsync(blankValue);
+        await page.WaitForFunctionAsync("() => inlineSelectPatches.length > 0");
+        Assert.HasCount(1, await page.EvaluateAsync<string[]>("() => inlineSelectPatches.map(patch => patch.id)"));
+        Assert.AreEqual("7", await page.EvaluateAsync<string>("() => inlineSelectPatches[0].id"));
+        Assert.AreEqual(blankValue, await page.EvaluateAsync<string>("field => inlineSelectPatches[0].item[field]", field));
+        Assert.AreEqual(expectedTitle, renderedTitle);
         await AssertNoClientErrors(page);
     }
 
