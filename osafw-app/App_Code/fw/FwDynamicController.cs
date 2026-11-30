@@ -6,6 +6,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -1595,7 +1596,18 @@ public partial class FwDynamicController : FwController
                 // Keep date-only controls as SQL dates even when the backing DB column is datetime.
                 var normalized = DateUtils.Str2SQL(fields[field].toStr(), fw.userDateFormat);
                 if (!string.IsNullOrEmpty(normalized))
+                {
                     fields[field] = normalized;
+
+                    // Pass a calendar date to the binder when its text parser uses a different calendar.
+                    if (type == "date_popup"
+                        && CultureInfo.CurrentCulture.DateTimeFormat.Calendar is not GregorianCalendar
+                        && DateTime.TryParseExact(normalized, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                        && model0.getDB().schemaFieldType(model0.table_name, field) == "date")
+                    {
+                        fields[field] = date;
+                    }
+                }
             }
             else if (type == "number")
             {
