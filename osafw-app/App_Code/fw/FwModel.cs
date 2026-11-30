@@ -1102,7 +1102,7 @@ ORDER BY {getOrderBy()}";
         FwList result = [];
         if (!string.IsNullOrEmpty(field_prio))
             result.AddRange((from FwDict h in lookup_rows
-                             orderby (h?["_link"] as FwDict)?[field_prio] ?? "", h["is_checked"] descending
+                             orderby h["is_checked"].toBool() descending, ((h["_link"] as IDictionary)?[field_prio]).toInt()
                              select h).ToList());
         else
             result.AddRange((from FwDict h in lookup_rows
