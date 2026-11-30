@@ -443,6 +443,43 @@ public class FwReportsTests
     }
 
     [TestMethod]
+    [DataRow(null, "north")]
+    [DataRow("", "")]
+    [DataRow("south", "south")]
+    public void CustomReport_OptionalLookupUsesDefaultOnlyWhenOmitted(string? submitted, string expected)
+    {
+        var db = new TrackingDb("main");
+        using var scope = new FwTestScope(_ => db);
+        var report = new FwCustomReport(DB.h(
+            "icode", "regional_report",
+            "sql_template", "select @region, @required_region, @search",
+            "params_json", """
+                {
+                    "region": {"type":"lookup","default":"north","options":{"north":"North","south":"South"}},
+                    "required_region": {"type":"lookup","required":true,"default":"north","options":{"north":"North"}},
+                    "search": {"type":"text","default":"initial search"}
+                }
+                """));
+        var filters = DB.h("required_region", "", "search", "");
+        if (submitted != null)
+            filters["region"] = submitted;
+
+        report.init(scope.Fw, "regional_report", filters);
+        report.setFilters();
+        report.getData();
+
+        Assert.AreEqual(1, db.ArraypLimitCalls);
+        Assert.AreEqual(expected == "" ? DBNull.Value : (object)expected, db.LastBindings["@region"]);
+        Assert.AreEqual("north", db.LastBindings["@required_region"]);
+        Assert.AreEqual("initial search", db.LastBindings["@search"]);
+
+        var fields = (FwList)report.ps["custom_params"]!;
+        var region = fields.Find(field => field["name"].toStr() == "region");
+        Assert.IsNotNull(region);
+        Assert.AreEqual(expected, region["value"]);
+    }
+
+    [TestMethod]
     public void CustomReportJsonContainsPresentationMetadataWithoutStoredDefinition()
     {
         var fw = TestHelpers.CreateFw();
@@ -625,11 +662,13 @@ public class FwReportsTests
     {
         public int ArraypLimitCalls { get; private set; }
         public string LastSql { get; private set; } = string.Empty;
+        public FwDict LastBindings { get; private set; } = [];
 
         public override DBList arrayp(string sql, FwDict? @params, int limit)
         {
             ArraypLimitCalls++;
             LastSql = sql;
+            LastBindings = @params ?? [];
             return
             [
                 new DBRow

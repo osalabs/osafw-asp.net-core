@@ -439,7 +439,7 @@ public class FwReports : FwModel<FwReports.Row>
         {
             var name = def["name"].toStr();
             var value = f[name].toStr();
-            if (!is_frozen && string.IsNullOrEmpty(value))
+            if (!is_frozen && shouldApplyParamDefault(def, f))
                 value = resolveParamDefault(def, userDateFormat);
 
             if (string.IsNullOrEmpty(value))
@@ -757,6 +757,14 @@ ORDER BY {lookupDb.qid("iname")}";
             default:
                 return value;
         }
+    }
+
+    /// <summary>Preserves an explicit All selection on an optional lookup.</summary>
+    internal static bool shouldApplyParamDefault(FwDict def, FwDict filters)
+    {
+        var name = def["name"].toStr();
+        return string.IsNullOrEmpty(filters[name].toStr())
+            && (!filters.ContainsKey(name) || def["required"].toBool() || !isLookupParamType(def["type"].toStr()));
     }
 
     /// <summary>

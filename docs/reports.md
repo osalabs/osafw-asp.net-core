@@ -94,6 +94,8 @@ Supported types:
 
 `datetime` filters accept either a full user-formatted date/time or a date-only value; date-only values bind as midnight for that date.
 
+An optional lookup uses its configured default when the filter is omitted. Submitting **All** keeps the filter empty and binds SQL `NULL`.
+
 Lookup options can be static:
 
 ```json
