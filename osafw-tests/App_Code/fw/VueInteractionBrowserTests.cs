@@ -875,6 +875,213 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task FormDateCombo_KeepsIncompleteDraftWithoutAutosaving(bool isPane)
+    {
+        var page = await FormDateComboPage(isPane, null);
+        var controls = page.Locator("[data-fw-field='fdate_combo'] select");
+
+        await controls.Nth(0).SelectOptionAsync("12");
+        await page.Clock.RunForAsync(3100);
+        Assert.AreEqual("[]", await page.EvaluateAsync<string>("() => JSON.stringify(datePosts.map(post => post.item.fdate_combo))"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.edit_data.i.fdate_combo === null"));
+        await Assertions.Expect(controls.Nth(0)).ToHaveValueAsync("12");
+
+        await controls.Nth(1).SelectOptionAsync("2");
+        await page.Clock.RunForAsync(3100);
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => datePosts.length"));
+        await Assertions.Expect(controls.Nth(0)).ToHaveValueAsync("12");
+        await Assertions.Expect(controls.Nth(1)).ToHaveValueAsync("2");
+
+        await controls.Nth(2).SelectOptionAsync("2026");
+        await page.Clock.RunForAsync(600);
+        CollectionAssert.AreEqual(new[] { "2026-02-12" }, await page.EvaluateAsync<string[]>("() => datePosts.map(post => post.item.fdate_combo)"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    public async Task FormDateCombo_KeepsImpossibleDraftAndSavesOnlyValidOrIntentionalClear(bool isPane, bool isRequired)
+    {
+        const string savedDate = "2026-01-31T00:00:00";
+        var page = await FormDateComboPage(isPane, savedDate, isRequired);
+        var field = page.Locator("[data-fw-field='fdate_combo']");
+        var day = field.Locator("select").Nth(0);
+        var month = field.Locator("select").Nth(1);
+        var feedback = field.Locator(".invalid-feedback");
+
+        await month.SelectOptionAsync("2");
+        await page.Clock.RunForAsync(3100);
+        Assert.AreEqual("[]", await page.EvaluateAsync<string>("() => JSON.stringify(datePosts.map(post => post.item.fdate_combo))"),
+            "An impossible date must not autosave an empty stored value.");
+        Assert.AreEqual(savedDate, await page.EvaluateAsync<string>("() => testStore.edit_data.i.fdate_combo"));
+        await Assertions.Expect(day).ToHaveValueAsync("31");
+        await Assertions.Expect(month).ToHaveValueAsync("2");
+        await Assertions.Expect(feedback).ToHaveTextAsync("Invalid value");
+
+        var title = page.Locator("[data-fw-field='title'] input");
+        await title.FillAsync("After");
+        await title.PressAsync("Tab");
+        await page.Clock.RunForAsync(600);
+        Assert.AreEqual("After", await page.EvaluateAsync<string>("() => datePosts[0].item.title"));
+        CollectionAssert.AreEqual(new[] { savedDate }, await page.EvaluateAsync<string[]>("() => datePosts.map(post => post.item.fdate_combo)"));
+        await Assertions.Expect(month).ToHaveValueAsync("2");
+
+        await month.SelectOptionAsync("1");
+        await page.Clock.RunForAsync(3100);
+        Assert.AreEqual(1, await page.EvaluateAsync<int>("() => datePosts.length"), "Restoring the saved date is a no-op.");
+        await Assertions.Expect(feedback).ToHaveCountAsync(0);
+
+        await month.SelectOptionAsync("2");
+        await day.SelectOptionAsync("28");
+        await page.Clock.RunForAsync(600);
+        CollectionAssert.AreEqual(new[] { savedDate, "2026-02-28" }, await page.EvaluateAsync<string[]>("() => datePosts.map(post => post.item.fdate_combo)"));
+        await Assertions.Expect(feedback).ToHaveCountAsync(0);
+
+        await day.SelectOptionAsync("");
+        await page.Clock.RunForAsync(3100);
+        var expected = isRequired ? new[] { savedDate, "2026-02-28" } : new[] { savedDate, "2026-02-28", "" };
+        CollectionAssert.AreEqual(expected, await page.EvaluateAsync<string[]>("() => datePosts.map(post => post.item.fdate_combo)"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task FormDateCombo_RetriesRejectedDateAndClear(bool isPane)
+    {
+        var page = await FormDateComboPage(isPane, "2026-01-31T00:00:00");
+        await page.EvaluateAsync("""
+            () => {
+                const rejected = new Set();
+                testStore.api.post = async (id, request) => {
+                    const value = request.item.fdate_combo;
+                    datePosts.push(request);
+                    if (!rejected.has(value)) {
+                        rejected.add(value);
+                        return { success: false, error: { message: 'Try saving again' } };
+                    }
+                    return { id };
+                };
+            }
+            """);
+        var field = page.Locator("[data-fw-field='fdate_combo']");
+        var day = field.Locator("select").Nth(0);
+        var month = field.Locator("select").Nth(1);
+
+        await month.SelectOptionAsync("2");
+        await day.SelectOptionAsync("28");
+        await page.Clock.RunForAsync(600);
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.failedFormTabs.some(failure => failure.tab === 'details')"));
+        await day.SelectOptionAsync("31");
+        await Assertions.Expect(field.Locator(".invalid-feedback")).ToHaveTextAsync("Invalid value");
+        await day.SelectOptionAsync("28");
+        await page.Clock.RunForAsync(600);
+        CollectionAssert.AreEqual(new[] { "2026-02-28", "2026-02-28" },
+            await page.EvaluateAsync<string[]>("() => datePosts.map(post => post.item.fdate_combo)"),
+            "Correcting a rejected date should submit it again.");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.failedFormTabs.length === 0"));
+
+        await day.SelectOptionAsync("");
+        await page.Clock.RunForAsync(600);
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.failedFormTabs.some(failure => failure.tab === 'details')"));
+        await day.SelectOptionAsync("28");
+        await day.SelectOptionAsync("");
+        await page.Clock.RunForAsync(600);
+        CollectionAssert.AreEqual(new[] { "2026-02-28", "2026-02-28", "", "" },
+            await page.EvaluateAsync<string[]>("() => datePosts.map(post => post.item.fdate_combo)"),
+            "A rejected intentional clear should remain retryable.");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.failedFormTabs.length === 0"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task FormDateCombo_LeavingNullDraftBlankDoesNotRetryUnrelatedFailure(bool isPane)
+    {
+        var page = await FormDateComboPage(isPane, null);
+        await page.EvaluateAsync("""
+            () => {
+                testStore.api.post = async (_, request) => {
+                    datePosts.push(request);
+                    return { success: false, error: { message: 'Title save failed' } };
+                };
+            }
+            """);
+        var title = page.Locator("[data-fw-field='title'] input");
+        await title.FillAsync("Edited title");
+        await title.PressAsync("Tab");
+        await page.Clock.RunForAsync(600);
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.failedFormTabs.some(failure => failure.tab === 'details')"));
+
+        var day = page.Locator("[data-fw-field='fdate_combo'] select").Nth(0);
+        await day.SelectOptionAsync("12");
+        await day.SelectOptionAsync("");
+        await page.Clock.RunForAsync(3100);
+
+        Assert.AreEqual(1, await page.EvaluateAsync<int>("() => datePosts.length"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.edit_data.i.fdate_combo === null"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow(null, "", "")]
+    [DataRow("2026-01-31T00:00:00", "31", "1")]
+    public async Task FormDateCombo_DiscardsDraftWhenAnotherRecordHasSameDate(string? initialDate, string expectedDay, string expectedMonth)
+    {
+        var page = await FormDateComboPage(false, initialDate);
+        var field = page.Locator("[data-fw-field='fdate_combo']");
+        var day = field.Locator("select").Nth(0);
+        var month = field.Locator("select").Nth(1);
+        if (initialDate == null)
+            await day.SelectOptionAsync("12");
+        else
+            await month.SelectOptionAsync("2");
+
+        await page.EvaluateAsync("""
+            async ({ initialDate }) => {
+                testStore.base_url = '/Admin/Demo';
+                testStore.api.get = async id => ({ id, i: { id, title: 'Next record', fdate_combo: initialDate } });
+                await testStore.openEditScreen(8);
+            }
+            """, new { initialDate });
+
+        Assert.AreEqual(8, await page.EvaluateAsync<int>("() => testStore.edit_data.id"));
+        Assert.AreEqual(expectedDay, await day.InputValueAsync());
+        Assert.AreEqual(expectedMonth, await month.InputValueAsync());
+        await Assertions.Expect(field.Locator(".invalid-feedback")).ToHaveCountAsync(0);
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => datePosts.length"));
+        await AssertNoClientErrors(page);
+    }
+
+    private static async Task<IPage> FormDateComboPage(bool isPane, string? initialDate, bool isRequired = false)
+    {
+        var page = await Page(await Browser(), isPane ? "<list-edit-pane></list-edit-pane>" : "<edit-form></edit-form>");
+        await page.Clock.InstallAsync();
+        await page.EvaluateAsync("""
+            ({ isPane, initialDate, isRequired }) => {
+                testStore.current_screen = isPane ? 'list' : 'edit';
+                testStore.current_id = 7;
+                testStore.is_list_edit_pane = isPane;
+                testStore.is_quick_edit_keep_context = true;
+                testStore.form_tabs = [{tab:'details',label:'Details'}];
+                testStore.showform_fields_tabs = {details:[
+                    {field:'fdate_combo',type:'date_combo',label:'Date combo',required:isRequired},
+                    {field:'title',type:'input',label:'Title'}
+                ]};
+                testStore.edit_data = {id:7,i:{id:7,title:'Before',fdate_combo:initialDate}};
+                window.datePosts = [];
+                testStore.api.post = async (id, req) => { datePosts.push(req); return {id}; };
+            }
+            """, new { isPane, initialDate, isRequired });
+        return page;
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task SaveFailuresWarningsDuplicateCallsPermissionsAndVisibilityKeepTheirContracts()
     {
         var browser = await Browser();
