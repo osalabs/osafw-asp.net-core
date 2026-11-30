@@ -1428,6 +1428,26 @@ public partial class FwDynamicController : FwController
 
                 if (dtype == "plaintext_json")
                     def["value"] = formatPlaintextJson(def["value"]);
+
+                if (dtype == "date_combo")
+                {
+                    var day = field + "_day";
+                    var month = field + "_mon";
+                    var year = field + "_year";
+
+                    // Keep all submitted parts together, even when a user cleared a component.
+                    var has_parts = item.ContainsKey(day) || item.ContainsKey(month) || item.ContainsKey(year);
+                    FwDict parts = has_parts ? item : [];
+                    if (has_parts || FormUtils.comboForDate(item[field].toStr(), parts, field))
+                    {
+                        def["i"] = new FwDict(item, item.Comparer)
+                        {
+                            ["select_day"] = parts[day],
+                            ["select_mon"] = parts[month],
+                            ["select_year"] = parts[year]
+                        };
+                    }
+                }
             }
 
         }
