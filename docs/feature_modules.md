@@ -65,6 +65,8 @@ Disable the constant and rebuild after use; keep it disabled in deployed builds.
 - The built-in `scaffold` command initializes `FW` in offline mode and calls the same entity-builder and code-generator layer without constructing an HTTP request or bypassing the browser actions' POST/XSS protections.
 - Generated model `Row` properties use `long` for signed database `bigint`, `ulong` for unsigned `bigint`, `decimal` for decimal/numeric metadata, and `DateTimeOffset` for offset-aware columns. The generator emits `[DBName]` when it must normalize a column into a safe, unique C# property identifier and escapes both attribute strings and database column comments used as XML documentation. Nullable text columns use `string?`; required text uses `string` initialized to `string.Empty`. Identity and computed columns remain present in the typed read shape; computed fields stay excluded from generated save fields.
 
+- Generated Show fields use the existing Yes/No display for explicit nonnullable Boolean schema metadata (`fw_type=int` with `fw_subtype=bit` or `boolean`). Nullable Boolean fields keep plaintext Show display so unknown values remain blank. Name-only integer flags keep their previous Show display and Yes/No edit controls; list formatting and existing modules' configuration are unchanged.
+
 ## Manual creation from the demo module
 Use this fallback only under the conditions above; otherwise use the built-in CLI. To proceed manually, replicate what the generators do:
 
