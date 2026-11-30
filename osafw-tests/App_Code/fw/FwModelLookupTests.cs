@@ -126,6 +126,30 @@ public class FwModelLookupTests
         Assert.AreEqual(6, missedDb.UpdateWhere[0]["id"]);
     }
 
+#if isSQLite
+    [TestMethod]
+    [DataRow("id")]
+    [DataRow("widget_key")]
+    public void Multi_UsesTheConfiguredIdentityColumn(string identity)
+    {
+        using var file = new SqliteFile();
+        using var scope = new FwTestScope(file.CreateDb);
+        var model = new LookupModel(scope.Fw) { field_id = identity };
+        var db = scope.Fw.db;
+
+        // The table does not exist yet, so an empty input must avoid a database query.
+        Assert.HasCount(0, model.multi(System.Array.Empty<int>()));
+
+        var keyColumn = db.qid(identity);
+        db.exec($"CREATE TABLE lookup_rows ({keyColumn} INTEGER PRIMARY KEY, iname TEXT NOT NULL)");
+        db.exec($"INSERT INTO lookup_rows ({keyColumn}, iname) VALUES (7, 'North'), (8, 'South'), (9, 'Unselected')");
+
+        var rows = model.multi(new[] { 8, 7 });
+
+        CollectionAssert.AreEquivalent(new[] { 7, 8 }, rows.Select(row => row[identity].toInt()).ToArray());
+    }
+#endif
+
     [TestMethod]
     public void ListSelectOptions_ReturnsActiveRowsByDefault()
     {
