@@ -208,12 +208,12 @@ public class FormUtils
         string[] lines = Utils.getFileLines(path);
         foreach (var line in lines)
         {
-            if (line.Length < 2)
+            int separator = line.IndexOf('|');
+            if (separator < 0 || line.Length < 2)
                 continue;
 
-            string[] arr = line.Split("|", 2);
-            string value = arr[0];
-            string desc = arr[1];
+            string value = line[..separator];
+            string desc = line[(separator + 1)..];
 
             // desc = ParsePage.RX_LANG.Replace(desc, "$1")
             desc = selectLanguageMarker.Replace(desc, "$1");
