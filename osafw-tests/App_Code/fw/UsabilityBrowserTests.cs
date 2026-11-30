@@ -169,6 +169,94 @@ public class UsabilityBrowserTests
     }
 
     [TestMethod]
+    public async Task RemoteClassicModal_InitializesAndDisposesStockAutocomplete()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync(new() { Offline = true });
+        var page = await context.NewPageAsync();
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var field = new FwDict
+        {
+            ["field"] = "place_id",
+            ["type"] = "autocomplete",
+            ["autocomplete_url"] = "/fixture-lookup?q="
+        };
+        string autocomplete = parser.parse_page("", "common/form/showform/one_fieldsel.html", field);
+        await page.RouteAsync("**/*", route => route.AbortAsync());
+        await page.RouteAsync("https://modal.test/", route => route.FulfillAsync(new()
+        {
+            ContentType = "text/html",
+            Body = """<a class="on-fw-modal" href="/fixture-form" data-fw-modal-namespace-ids="1">Open lookup form</a>"""
+        }));
+        await page.RouteAsync("https://modal.test/fixture-form*", route => route.FulfillAsync(new()
+        {
+            ContentType = "text/html",
+            Body = """<div class="modal-body"><form>""" + autocomplete
+                + """</form><button type="button" data-bs-dismiss="modal">Close</button></div>"""
+        }));
+        var requests = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        await page.RouteAsync("https://modal.test/fixture-lookup?*", route =>
+        {
+            requests.Enqueue(new Uri(route.Request.Url).Query);
+            return route.FulfillAsync(new() { ContentType = "application/json", Body = """["North:::17"]""" });
+        });
+        await page.RouteAsync("https://modal.test/assets/lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.js",
+            route => route.FulfillAsync(new()
+            {
+                ContentType = "application/javascript",
+                Path = Path.Combine(assets, "lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.js")
+            }));
+        await page.GotoAsync("https://modal.test/");
+        await page.AddStyleTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/js/bootstrap.bundle.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
+        await page.EvaluateAsync("() => fw.initAutocompleteInputs(document)");
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw-modal.js") });
+
+        var open = page.GetByRole(AriaRole.Link, new() { Name = "Open lookup form" });
+        var modal = page.Locator(".fw-modal");
+        var input = modal.Locator("input[data-fw-original-id='place_id_iname']");
+        async Task SelectLookupInNewModal()
+        {
+            await open.ClickAsync();
+            await Assertions.Expect(input).ToHaveAttributeAsync("aria-autocomplete", "list", new() { Timeout = 5000 });
+            await input.EvaluateAsync("e => e.addEventListener('autocomplete', event => e.dataset.chosen = event.detail.value, {once:true})");
+            await input.FillAsync("Nor");
+            var result = modal.GetByRole(AriaRole.Option, new() { Name = "North:::17" });
+            await Assertions.Expect(result).ToBeVisibleAsync();
+            await input.PressAsync("Enter");
+            Assert.AreEqual("North:::17", await input.InputValueAsync());
+            Assert.AreEqual("North:::17", await input.GetAttributeAsync("data-chosen"));
+            await Assertions.Expect(result).ToHaveCountAsync(0);
+        }
+
+        await SelectLookupInNewModal();
+        await page.EvaluateAsync("""
+            () => {
+                window.disposedAutocompleteInputs = [];
+                const destroy = BootstrapSimpleAutocomplete.prototype.destroy;
+                BootstrapSimpleAutocomplete.prototype.destroy = function () {
+                    window.disposedAutocompleteInputs.push(this.input.dataset.fwOriginalId);
+                    destroy.call(this);
+                };
+            }
+            """);
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
+        await Assertions.Expect(modal).ToHaveCountAsync(0);
+        CollectionAssert.AreEqual(new[] { "place_id_iname" }, await page.EvaluateAsync<string[]>("window.disposedAutocompleteInputs"));
+
+        await SelectLookupInNewModal();
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
+        await Assertions.Expect(modal).ToHaveCountAsync(0);
+        CollectionAssert.AreEqual(new[] { "place_id_iname", "place_id_iname" }, await page.EvaluateAsync<string[]>("window.disposedAutocompleteInputs"));
+        CollectionAssert.AreEqual(new[] { "?q=Nor", "?q=Nor" }, requests.ToArray());
+    }
+
+    [TestMethod]
     public async Task StandardFilters_FitNarrowScreensAndKeepDesktopResetText()
     {
         var root = TestHelpers.RepoRoot();

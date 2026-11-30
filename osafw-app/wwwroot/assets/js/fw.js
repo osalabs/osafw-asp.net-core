@@ -164,7 +164,7 @@ window.fw={
         if (typeof BootstrapSimpleAutocomplete !== 'function') return;
 
         $(initScope).find('input[data-autocomplete]').addBack('input[data-autocomplete]').each(function () {
-          if (this.dataset.autocompleteInitialized) return;
+          if (!this.isConnected || this.dataset.autocompleteInitialized) return;
           var isInitialized = this.parentElement
             && this.parentElement.classList.contains('position-relative')
             && this.nextElementSibling
@@ -173,7 +173,7 @@ window.fw={
             this.dataset.autocompleteInitialized = '1';
             return;
           }
-          new BootstrapSimpleAutocomplete(this);
+          $(this).data('fw-autocomplete', new BootstrapSimpleAutocomplete(this));
           this.dataset.autocompleteInitialized = '1';
         });
       }
@@ -214,6 +214,17 @@ window.fw={
     if (!window.jQuery) return;
 
     var $all = $(root).find('*').addBack();
+
+    $all.filter('input[data-autocomplete]').each(function () {
+      var $input = $(this);
+      var autocomplete = $input.data('fw-autocomplete');
+      if (!autocomplete) return;
+
+      safely(function () {
+        if (typeof autocomplete.destroy === 'function') autocomplete.destroy();
+      });
+      $input.removeData('fw-autocomplete');
+    });
 
     $all.each(function () {
       var $el = $(this);
