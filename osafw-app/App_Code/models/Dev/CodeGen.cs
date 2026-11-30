@@ -662,8 +662,18 @@ END" + Environment.NewLine;
         entity["controller"] = controller_options; //write back
 
         // copy templates from /admin/demosdynamic to /controller/url
-        var tpl_from = fw.config("template") + controller_from_url.ToLower();
-        var tpl_to = fw.config("template") + controller_url.ToLower();
+        var tpl_from = Path.GetFullPath(fw.config("template") + controller_from_url.ToLower());
+        var tpl_to = Path.GetFullPath(fw.config("template") + controller_url.ToLower());
+
+        // Include the directory boundary so similarly named sibling destinations remain valid.
+        var from_prefix = Path.EndsInDirectorySeparator(tpl_from) ? tpl_from : tpl_from + Path.DirectorySeparatorChar;
+        var to_prefix = Path.EndsInDirectorySeparator(tpl_to) ? tpl_to : tpl_to + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (from_prefix.StartsWith(to_prefix, comparison) || to_prefix.StartsWith(from_prefix, comparison))
+        {
+            throw new UserException("The controller template destination cannot overlap the source demo template directory.");
+        }
+
         if (controller_options["rwtpl"].toBool() && Directory.Exists(tpl_to))
         {
             //remove directory if exists
