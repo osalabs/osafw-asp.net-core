@@ -180,12 +180,12 @@ The following controller fields used above can be defined in controller's `init(
 
 ### Additional Framework Components
 
-- **FwCache** â€“ simple wrapper around `IMemoryCache` for application and request caching. Accessible in controllers and models via `fw.cache`
-- **FwUpdates** â€“ applies SQL scripts from `/osafw-app/App_Data/sql/updates` automatically in development
-- **FwSelfTest** â€“ runs configuration and controller tests to verify environment
-- **FwActivityLogs** â€“ unified activity and change logging model. Can be used directly or via `fw.logActivity` helper
-- **FwApiController** â€“ base class for building authenticated REST APIs
-- **Entity Builder** â€“ text based definition to generate SQL and CRUD scaffolding
+- **FwCache** - simple wrapper around `IMemoryCache` for application and request caching. Accessible in controllers and models via `fw.cache`
+- **FwUpdates** - applies SQL scripts from `/osafw-app/App_Data/sql/updates` automatically in development
+- **FwSelfTest** - runs configuration and controller tests to verify environment
+- **FwActivityLogs** - unified activity and change logging model. Can be used directly or via `fw.logActivity` helper
+- **FwApiController** - base class for building authenticated REST APIs
+- **Entity Builder** - text based definition to generate SQL and CRUD scaffolding
 
 SQLite `FwUpdates` scripts are loaded from `/osafw-app/App_Data/sql/sqlite/updates`; SQL Server scripts stay in `/osafw-app/App_Data/sql/updates`. MySQL scans the root updates folder plus `/osafw-app/App_Data/sql/mysql/updates`, where same-named MySQL scripts override the root script.
 
@@ -194,7 +194,7 @@ SQLite `FwUpdates` scripts are loaded from `/osafw-app/App_Data/sql/sqlite/updat
 The framework supports per-user formatting and timezone conversion:
 - Defaults come from `appsettings.json` (`appSettings.date_format`, `time_format`, `timezone`)
 - For each user can be overridden - see `users` table fields `date_format`, `time_format`, `timezone` (e.g. on login/profile save).
-- Rendering in templates uses these values automatically via ParsePage. Inputs are interpreted using the userâ€™s format; output can be converted from database timezone to the userâ€™s timezone.
+- Rendering in templates uses these values automatically via ParsePage. Inputs are interpreted using the user's format; output can be converted from database timezone to the user's timezone.
 
 See the detailed guide with examples and constants in [datetime.md](docs/datetime.md).
 
