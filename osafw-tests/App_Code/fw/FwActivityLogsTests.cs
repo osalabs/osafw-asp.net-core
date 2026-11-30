@@ -1,6 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections;
+using System.Data;
 using System.Linq;
 
 namespace osafw.Tests;
@@ -46,6 +47,58 @@ public class FwActivityLogsTests
         }
     }
 
+    private sealed class AuditUpdateDb(bool? storedBit) : RejectingDb
+    {
+        public int SchemaLoads { get; private set; }
+        public FwDict? WrittenFields { get; private set; }
+
+        public override FwList loadTableSchemaFull(string table)
+        {
+            Assert.AreEqual("audit_test", table);
+            SchemaLoads++;
+            return
+            [
+                new FwDict { ["name"] = "is_enabled", ["fw_type"] = "int", ["fw_subtype"] = "bit", ["is_nullable"] = 1 },
+                new FwDict { ["name"] = "iname", ["fw_type"] = "varchar", ["fw_subtype"] = "nvarchar" }
+            ];
+        }
+
+        public override DBRow row(string table, FwDict where, string order_by = "")
+        {
+            Assert.AreEqual("audit_test", table);
+            Assert.AreEqual(7, where["id"]);
+
+            using var data = new DataTable();
+            data.Columns.Add("id", typeof(int));
+            data.Columns.Add("is_enabled", typeof(bool));
+            data.Columns.Add("iname", typeof(string));
+            data.Rows.Add(7, (object?)storedBit ?? DBNull.Value, "True");
+
+            using var reader = data.CreateDataReader();
+            Assert.IsTrue(reader.Read());
+            return readRow(reader);
+        }
+
+        public override int update(string table, FwDict fields, FwDict where)
+        {
+            Assert.AreEqual("audit_test", table);
+            Assert.AreEqual(7, where["id"]);
+            Assert.IsNull(WrittenFields, "Expected exactly one write.");
+            WrittenFields = new FwDict(fields);
+            return 1;
+        }
+    }
+
+    private sealed class AuditModel(FW fw) : FwModel(fw);
+
+    private sealed class AuditUpdateController : FwController
+    {
+        public AuditUpdateController(FW fw, FwModel model) : base(fw)
+        {
+            model0 = model;
+        }
+    }
+
     private static TestActivityLogs BuildLogs(FW fw)
     {
         var logs = new TestActivityLogs();
@@ -76,6 +129,51 @@ public class FwActivityLogsTests
         TestHelpers.RegisterModel(fw, (FwActivityLogs)logs);
         fw.logActivity(FwLogTypes.ICODE_ADDED, "demo", 10);
         Assert.IsTrue(logs.WasCalled);
+    }
+
+    [TestMethod]
+    [DataRow(true, "1", "True", false, false)]
+    [DataRow(false, "0", "True", false, false)]
+    [DataRow(false, "1", "True", true, false)]
+    [DataRow(true, "1", "1", false, true)]
+    [DataRow(null, "0", "True", true, false)]
+    public void ModelUpdate_LogsOnlyGenuineBitAndTextChanges(bool? storedBit, string submittedBit, string submittedText,
+        bool is_bit_changed, bool is_text_changed)
+    {
+        var db = new AuditUpdateDb(storedBit);
+        using var scope = new FwTestScope(_ => db);
+        var fw = scope.Fw;
+        TestHelpers.RegisterModel(fw, (FwLogTypes)new StubLogTypes());
+        TestHelpers.RegisterModel(fw, (FwEntities)new StubEntities());
+        var logs = BuildLogs(fw);
+        TestHelpers.RegisterModel(fw, (FwActivityLogs)logs);
+        var model = new AuditModel(fw) { table_name = "audit_test" };
+        var controller = new AuditUpdateController(fw, model);
+        var fields = new FwDict { ["is_enabled"] = submittedBit, ["iname"] = submittedText };
+
+        Assert.AreEqual(7, controller.modelAddOrUpdate(7, fields));
+
+        var written = db.WrittenFields ?? throw new AssertFailedException("Expected a database update.");
+        Assert.AreEqual(submittedBit, written["is_enabled"]);
+        Assert.AreEqual(submittedText, written["iname"]);
+        Assert.AreSame(DB.NOW, written["upd_time"]);
+        Assert.AreEqual(1, db.SchemaLoads);
+
+        if (!is_bit_changed && !is_text_changed)
+        {
+            Assert.IsNull(logs.LastAddFields, "Equivalent BIT values must not create an update event.");
+            return;
+        }
+
+        var activity = logs.LastAddFields ?? throw new AssertFailedException("Expected an activity event.");
+        Assert.AreEqual(7, activity["item_id"]);
+        var payload = Utils.jsonDecodeDict(activity["payload"].toStr());
+        var changes = payload?["fields"] as FwDict ?? throw new AssertFailedException("Expected the changed fields.");
+        Assert.HasCount(1, changes);
+        if (is_bit_changed)
+            Assert.AreEqual(submittedBit, changes["is_enabled"]);
+        if (is_text_changed)
+            Assert.AreEqual(submittedText, changes["iname"]);
     }
 
     [TestMethod]

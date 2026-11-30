@@ -1,0 +1,5 @@
+# Keep unchanged SQL Server BIT values out of record history
+
+- Standard controller saves can submit `"0"` or `"1"` for a SQL Server `BIT` column read as `"False"` or `"True"`. The model now removes those exact equivalent pairs from the audit diff when the existing model metadata identifies the column as SQL Server `bit`. The database write and genuine change values still use the submitted fields. The fix adds no schema lookup.
+- The focused `ModelUpdate_LogsOnlyGenuineBitAndTextChanges` regression recorded three failures in five cases before the fix (run `d650d307bbc340d0b9bbc310bf94a11a`). The five cases cover unchanged true and false, a real Boolean toggle, a genuine text change alongside an unchanged BIT, and a nullable BIT changed to zero. The fixture uses the controller/model save path and framework reader with typed in-memory rows and a strict fake for database writes and logging.
+- `pwsh -NoProfile -File scripts/test.ps1` passed all 1,141 Fast tests, including all five new cases (run `685e13d88e3646c2b23af8572c5c005d`). The build reported zero warnings or errors. Verification used no live SQL Server or configured database.
