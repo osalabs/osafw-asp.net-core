@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-list-export-header-cells.md` - Kept configured CSV and HTML/XLS list labels and their data columns aligned when labels contain punctuation.
 - `summary-2026-11-21-session-revocation.md` - Cached recently inactive users for session cleanup and restricted web table recreation to Development and Site Admin access.
 - `summary-2026-11-15-sidebar-icons.md` - Distinguished Knowledge Base, Lookup Manager and DB Updates with existing Bootstrap icons.
 - `summary-2026-11-14-usability-refinements.md` - Repaired generated Vue form labels, shared record identity and selection visibility; documented the business-UI intent.
