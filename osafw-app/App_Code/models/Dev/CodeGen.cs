@@ -693,11 +693,16 @@ END" + Environment.NewLine;
         // Keep runnable demo examples out of generated application controllers.
         mdemo = Regex.Replace(mdemo, @"(?ms)^\s*#region DemoOnly\r?\n.*?^\s*#endregion[^\r\n]*\r?\n", "\r\n");
 
-        // replace: DemoDicts => ModelName, demo_dicts => table_name
-        mdemo = mdemo.Replace(controller_from_class, controller_name);
-        mdemo = mdemo.Replace(controller_from_url, controller_url);
-        mdemo = mdemo.Replace("DemoDicts", model_name);
-        mdemo = mdemo.Replace("Demos", model_name);
+        // Replace markers from the original controller template in one pass.
+        var source_replacements = new Dictionary<string, string>
+        {
+            [controller_from_class] = controller_name,
+            [controller_from_url] = controller_url,
+            ["DemoDicts"] = model_name,
+            ["Demos"] = model_name
+        };
+        var source_pattern = string.Join("|", source_replacements.Keys.Select(Regex.Escape));
+        mdemo = Regex.Replace(mdemo, source_pattern, match => source_replacements[match.Value]);
 
         Utils.setFileContent(path + @"\" + controller_name + ".cs", ref mdemo);
 
