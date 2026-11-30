@@ -14,6 +14,10 @@
     <p v-else-if="def.type=='plaintext'" class="form-control-plaintext" style="white-space: pre-line">
         {{plaintextValue}}
     </p>
+    <p v-else-if="def.type=='plaintext_yesno'" class="form-control-plaintext">
+        <template v-if="is_boolean_value">`Yes`</template>
+        <template v-else>`No`</template>
+    </p>
     <pre v-else-if="def.type=='plaintext_json'" class="form-control-plaintext mb-0 font-monospace small" style="white-space: pre-wrap; overflow: auto">{{jsonPlaintextValue}}</pre>
     <p v-else-if="def.type=='plaintext_link'" class="form-control-plaintext">
         <a :href="(def.admin_url ? def.admin_url : '/Admin/'+def.lookup_model)+'/'+value">
@@ -38,7 +42,7 @@
         {{ currencySymbol }}{{ formatCurrency(value) }}
     </p>
     <div v-else-if="def.type=='checkbox'" class="form-check">
-        <input v-bind="controlAttrs" type="checkbox" class="form-check-input" :checked="value" disabled="disabled">
+        <input v-bind="controlAttrs" type="checkbox" class="form-check-input" :checked="is_boolean_value" disabled="disabled">
         <label class="form-check-label" :for="controlId">`Yes`</label>
     </div>
     <p v-else-if="def.type=='date'" class="form-control-plaintext">{{AppUtils.formatDate(value, fwStore.global)}}</p>
@@ -542,6 +546,9 @@
             },
             isReadonlyControl() {
                 return this.isEditReadonly || this.def.readonly || this.def.disabled || this.fwStore.current_screen === 'view';
+            },
+            is_boolean_value() {
+                return !['', '0', 'false'].includes(String(this.value ?? '').toLowerCase());
             },
             isTrustedMarkdown() {
                 return this.def.trusted === true || this.def.trusted === 1 || this.def.trusted === '1' || this.def.trusted === 'true';
