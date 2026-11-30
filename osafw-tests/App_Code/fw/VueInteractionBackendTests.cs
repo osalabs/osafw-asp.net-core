@@ -567,12 +567,18 @@ public class VueInteractionBackendTests
         {
             File.WriteAllText(Path.Combine(controller_directory, "local.sel"), "local|Local option");
             File.WriteAllText(Path.Combine(root, "shared.sel"), "shared|Shared option");
+            File.WriteAllText(Path.Combine(controller_directory, "show.sel"), "7|`Archived`");
             var fields = new FwList
             {
                 new FwDict { ["field"] = "title", ["type"] = "select", ["lookup_tpl"] = "./local.sel" },
                 new FwDict { ["field"] = "notes", ["type"] = "select", ["lookup_tpl"] = "/shared.sel" }
             };
-            var (fw, _, controller) = buildController(basicSaveDefinition(fields, "title notes"));
+            var config = basicSaveDefinition(fields, "title notes");
+            config["show_fields"] = new FwList
+            {
+                new FwDict { ["field"] = "id", ["type"] = "plaintext", ["lookup_tpl"] = "./show.sel" }
+            };
+            var (fw, _, controller) = buildController(config);
             FwConfig.GetCurrentSettings()["template"] = root;
             fw.route.controller_path = "/Admin/Items";
             fw.route.method = "GET";
@@ -585,6 +591,17 @@ public class VueInteractionBackendTests
 
             Assert.AreEqual("shared", shared_options.Single()["id"]);
             Assert.AreEqual("local", relative_options.Single()["id"]);
+
+            var show = controller.ShowAction(7)!;
+            var labels = show["lookups_by_field"] as FwDict;
+            Assert.IsNotNull(labels);
+            var label = ((FwList)labels["id"]!).Single();
+            Assert.AreEqual("7", label["id"]);
+            Assert.AreEqual("Archived", label["iname"]);
+
+            var unknown = controller.ShowAction(8)!;
+            Assert.IsNull(unknown["lookups_by_field"]);
+            Assert.AreEqual("8", ((FwDict)unknown["i"]!)["id"]);
         }
         finally
         {

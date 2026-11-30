@@ -340,6 +340,7 @@ Dynamic and Vue button configs still use icon CSS class strings such as `"bi bi-
 #### type: plaintext
 - Template: `/common/form/show/plaintext.html`.
 - Options: inherits common layout keys plus single-value lookups (`lookup_model`/`lookup_field`, `lookup_table`/`lookup_key`, `lookup_tpl`, or inline `options`). `conv: "time_from_seconds"` converts stored seconds to `HH:mm:ss`.
+- Vue Show uses the `lookup_tpl` label for known values, including fields defined only in `show_fields`. It displays the stored value when the selector has no matching label.
 - Common sample:
 ```json
 {

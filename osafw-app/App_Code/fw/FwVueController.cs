@@ -501,6 +501,16 @@ public class FwVueController : FwDynamicController
             {
                 lookups_by_field[field_name] = fw.model(model_name).listSelectOptions(def);
             }
+            else if (mode != "edit" && dtype == "plaintext" && model_name.Length == 0
+                && def["lookup_tpl"] is string lookup_tpl && lookup_tpl.Length > 0)
+            {
+                var value = item[field_name].toStr();
+                var label = FormUtils.selectTplName(lookup_tpl, value, fw.route.controller_path.ToLowerInvariant());
+                if (label.Length > 0)
+                {
+                    lookups_by_field[field_name] = new FwList { DB.h("id", value, "iname", label) };
+                }
+            }
             else if (dtype == "subtable" || dtype == "subtable_edit")
             {
                 var sub_model = fw.model(def["model"].toStr());
