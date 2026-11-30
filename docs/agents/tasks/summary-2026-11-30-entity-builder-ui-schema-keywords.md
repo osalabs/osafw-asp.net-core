@@ -1,0 +1,5 @@
+# Keep Entity Builder UI options separate from schema declarations
+
+- The Entity Builder reads field UI options after the schema declaration. A label containing words such as `PRIMARY`, `UNIQUE`, or `NULL` leaves the actual column and indexes as declared. The parser finds the UI suffix outside parenthesized parameters and quoted default values. Table-level index directives apply at the start of their own lines.
+- The initial `ParseField_UiLabelsDoNotChangeSchemaAttributes` regression reproduced unintended schema flags (run `085c72d709984d1c8bc64bdd578f18fd`, 1/4). Follow-up `ParseEntities_KeepsSchemaAndUiSeparateWhenDefaultsAreQuoted` runs reproduced the quoted and nested argument boundary cases (runs `de042c26e3594d7ab9c1ce308a467971` and `6ec20cf63d9c4eb1ac7380b9e14c372a`).
+- The final Fast selection for `DevEntityBuilderTests` and `DevCodeGenTests` passed all 30 tests (run `f4b8b0dd53fe42d584b6ce200702904d`). Parser regressions used entity metadata in memory. Broader generator fixtures used disposable temporary files. No schema or database writes were performed.

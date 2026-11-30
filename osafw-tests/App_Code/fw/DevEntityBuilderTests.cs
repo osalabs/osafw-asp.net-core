@@ -1,6 +1,8 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -80,6 +82,58 @@ public class DevEntityBuilderTests
             Assert.IsTrue(DevEntityBuilder.isFwTableName(table), table);
 
         Assert.IsFalse(DevEntityBuilder.isFwTableName("customer_orders"));
+    }
+
+    [TestMethod]
+    [DataRow("customer_name varchar(30) UI:label(Primary NULL or Unique)", "Primary NULL or Unique", 0, false, false, "")]
+    [DataRow("customer_name varchar(30) NULL UNIQUE PRIMARY UI:label(Customer)", "Customer", 1, true, true, null)]
+    [DataRow("contact_date date NOT NULL UI:label(Unique primary date)", "Unique primary date", 0, false, false, null)]
+    [DataRow("details varchar(30) DEFAULT('Think UI: later') UNIQUE UI:label(Primary contact)", "Primary contact", 0, true, false, "'Think UI: later'")]
+    [DataRow("customer_name varchar(30)UI:label(Customer)", "Customer", 0, false, false, "")]
+    public void ParseField_UiLabelsDoNotChangeSchemaAttributes(string declaration, string label, int nullable, bool isUnique, bool isPrimary, string? defaultValue)
+    {
+        var field = InvokeParseField(declaration, "");
+
+        Assert.AreEqual(nullable, field["is_nullable"]);
+        Assert.AreEqual(isUnique, field["unique"]);
+        Assert.AreEqual(isPrimary, field["is_primary"]);
+        Assert.AreEqual(defaultValue, field.GetValueOrDefault("default"));
+        var ui = (Dictionary<string, object?>)field["ui"]!;
+        Assert.AreEqual(label, ui["label"]);
+    }
+
+    [TestMethod]
+    public void ParseEntities_KeepsSchemaAndUiSeparateWhenDefaultsAreQuoted()
+    {
+        const string DECLARATIONS = """
+            Customers nostd
+            details varchar(30) DEFAULT('Think ''twice'' ( UI: later') UI:label(Primary NULL or Unique)
+            reference varchar(30) DEFAULT(N'Think ) INDEX (outside) UI: later') UNIQUE UI:label(Reference)
+            nested varchar(30) DEFAULT(CONCAT('a',N')) UI: later')) UNIQUE UI:label(Combined)
+            owner varchar(30) DEFAULT(Bob's) UI:label(Unique owner)
+            key_field int NOT NULL
+            PRIMARY (key_field)
+            """;
+        using var fw = TestHelpers.CreateFw();
+        var parse = typeof(DevEntityBuilder).GetMethod("ParseEntities", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var entity = ((FwList)parse.Invoke(null, [DECLARATIONS, fw])!)[0];
+
+        var fields = (List<Dictionary<string, object?>>)entity["fields"]!;
+        Assert.HasCount(5, fields);
+        Assert.AreEqual(0, fields[0]["is_nullable"]);
+        var details = (Dictionary<string, object?>)fields[0]["ui"]!;
+        var reference = (Dictionary<string, object?>)fields[1]["ui"]!;
+        var nested = (Dictionary<string, object?>)fields[2]["ui"]!;
+        var owner = (Dictionary<string, object?>)fields[3]["ui"]!;
+        Assert.AreEqual("Primary NULL or Unique", details["label"]);
+        Assert.AreEqual("Reference", reference["label"]);
+        Assert.AreEqual("Combined", nested["label"]);
+        Assert.AreEqual("Unique owner", owner["label"]);
+        Assert.AreEqual("Bob's", fields[3]["default"]);
+
+        var indexes = (Dictionary<string, string>)entity["indexes"]!;
+        CollectionAssert.AreEquivalent(new[] { "reference", "nested", "key_field" }, indexes.Values.ToArray());
+        Assert.AreEqual("key_field", indexes["PK"]);
     }
 
     private static Dictionary<string, object?> InvokeParseField(string line, string comment)
