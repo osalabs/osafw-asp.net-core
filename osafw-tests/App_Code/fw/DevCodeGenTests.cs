@@ -298,6 +298,48 @@ public class DevCodeGenTests
     }
 
     [TestMethod]
+    [DataRow(true, " pattern=\"[A-Z]+\" data-noautosave=\"1\" data-testid=\"reference\"")]
+    [DataRow(false, " data-noautosave=\"1\" data-testid=\"reference\"")]
+    public void UpdateControllerConfig_PreservesAllControlAttributes(bool includePattern, string expected)
+    {
+        using var fw = TestHelpers.CreateFw();
+        var reference = Field("reference", "varchar", 30, isNullable: true);
+        var ui = new FwDict { ["data-noautosave"] = "1", ["data-testid"] = "reference" };
+        if (includePattern)
+            ui["pattern"] = "[A-Z]+";
+        reference["ui"] = ui;
+        var config = new FwDict();
+        var entity = new FwDict
+        {
+            ["model_name"] = "GeneratedReferences",
+            ["table"] = "generated_references",
+            ["is_fw"] = true,
+            ["controller"] = new FwDict
+            {
+                ["url"] = "/Admin/GeneratedReferences",
+                ["title"] = "Generated References",
+                ["type"] = "dynamic"
+            },
+            ["fields"] = new FwList
+            {
+                Field("id", "int", 0, isNullable: false, isIdentity: true),
+                reference
+            },
+            ["foreign_keys"] = new FwList()
+        };
+
+        InvokeUpdateControllerConfig(fw, entity, config);
+
+        var field = FindField((FwList)config["showform_fields"]!, "reference");
+        Assert.AreEqual(expected, field["attrs_control"]);
+
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var html = parser.parse_page("", "common/form/showform/one_fieldsel.html", field);
+        StringAssert.Contains(html, "name=\"item[reference]\"");
+        StringAssert.Contains(html, expected);
+    }
+
+    [TestMethod]
     public void BuildLookupInsertSql_ChecksForExistingIcode()
     {
         var fw = TestHelpers.CreateFw();
