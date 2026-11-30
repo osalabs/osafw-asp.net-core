@@ -243,6 +243,57 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("edit", "Office ::: 17 ::: 42", true, 42)]
+    [DataRow("view", "Office ::: East ::: 43", true, 43)]
+    [DataRow("view", "Warehouse ::: 68", true, 68)]
+    [DataRow("edit", "Custom ::: 9 ::: 2147483648", true, 9)]
+    [DataRow("view", "Custom ::: 9 ::: 42X", true, 9)]
+    [DataRow("edit", "Office ::: 17 ::: 42", false, 17)]
+    [DataRow("view", "Typed search", false, 0)]
+    public async Task QuickSearchUsesFinalRecordIdOnlyForStockSelections(string screen, string value, bool isSelected, int expectedId)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, $"<{screen}-header v-if='fwStore.base_url'></{screen}-header>", isRealAutocomplete: true);
+        page.SetDefaultTimeout(5000);
+        await page.RouteAsync(new Regex(@"^https://vue-tests\.invalid/Admin/Test/\(QuickSearch\)\?q="), async route =>
+        {
+            string[] options = isSelected ? [value] : [];
+            await route.FulfillAsync(new() { ContentType = "application/json", Body = Utils.jsonEncode(options) });
+        });
+        await page.EvaluateAsync("""
+            () => {
+                testStore.base_url = '/Admin/Test';
+                window.quickSearchActions = [];
+                window.quickSearchFilter = '';
+                testStore.openEditScreen = async id => quickSearchActions.push({ screen: 'edit', id });
+                testStore.openViewScreen = async id => quickSearchActions.push({ screen: 'view', id });
+                testStore.openListScreen = async () => quickSearchActions.push({ screen: 'list', id: 0 });
+                testStore.setFilters = values => { window.quickSearchFilter = values.s; };
+            }
+            """);
+
+        var input = page.GetByRole(AriaRole.Textbox, new() { Name = "Search by ID or name" });
+        if (isSelected)
+        {
+            await input.FillAsync(value.Split(' ')[0]);
+            await page.GetByRole(AriaRole.Option, new() { Name = value, Exact = true }).ClickAsync();
+        }
+        else
+        {
+            await input.FillAsync(value);
+            await input.PressAsync("Enter");
+        }
+
+        await page.WaitForFunctionAsync("() => quickSearchActions.length > 0");
+        Assert.HasCount(1, await page.EvaluateAsync<int[]>("() => quickSearchActions.map(action => action.id)"));
+        Assert.AreEqual(expectedId, await page.EvaluateAsync<int>("() => quickSearchActions[0].id"));
+        Assert.AreEqual(expectedId > 0 ? screen : "list", await page.EvaluateAsync<string>("() => quickSearchActions[0].screen"));
+        if (expectedId == 0)
+            Assert.AreEqual(value, await page.EvaluateAsync<string>("() => quickSearchFilter"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task BulkActionsAppearOnlyWithSelection()
     {
         var browser = await Browser();
@@ -271,7 +322,7 @@ public class VueInteractionBrowserTests
             .Replace("<~/common/icons/x>", "<span aria-hidden=\"true\">&#215;</span>"); // Preserve nested icon hit targeting without loading fonts.
     }
 
-    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false)
+    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false, bool isRealAutocomplete = false)
     {
         var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets");
         if (!File.Exists(Path.Combine(assets, "lib/vue/vue.esm-browser.js"))) Assert.Inconclusive("Restore frontend libraries, or set FW_BROWSER_ASSETS_ROOT to a restored assets directory.");
@@ -283,7 +334,7 @@ public class VueInteractionBrowserTests
             var relative = uri.AbsolutePath.TrimStart('/');
             if (relative == "") { await route.FulfillAsync(new() { ContentType = "text/html", Body = "<html><head></head><body></body></html>" }); return; }
             if (!relative.StartsWith("lib/") && relative != "js/apputils.js" && relative != "js/vue-interactions.js" && relative != "css/site.css") { await route.AbortAsync(); return; }
-            var assetRoot = relative is "js/vue-interactions.js" or "css/site.css" ? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets") : assets;
+            var assetRoot = relative.StartsWith("lib/") ? assets : Path.Combine(RepoRoot, "osafw-app/wwwroot/assets");
             var file = Path.GetFullPath(Path.Combine(assetRoot, relative));
             if (!file.StartsWith(Path.GetFullPath(assetRoot) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) { await route.AbortAsync(); return; }
             await route.FulfillAsync(new() { ContentType = relative.EndsWith(".css") ? "text/css" : "text/javascript", Body = await File.ReadAllTextAsync(file) });
@@ -302,6 +353,7 @@ public class VueInteractionBrowserTests
         var imports = """
             <script type="importmap">{"imports":{
                 "vue":"/lib/vue/vue.esm-browser.js","pinia":"/lib/pinia/pinia.esm-browser.js",
+                "bootstrap-simple-autocomplete":"/lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.mjs",
                 "Multiselect":"/lib/vueform-multiselect/dist/multiselect.js","vue-demi":"/lib/vue-demi/lib/index.mjs","@vue/devtools-api":"/lib/vue-devtools-api/dist/index.js",
                 "@vue/devtools-shared":"/lib/vue-devtools-shared/dist/index.js","@vue/devtools-kit":"/lib/vue-devtools-kit/dist/index.js",
                 "perfect-debounce":"/lib/perfect-debounce/dist/index.mjs","hookable":"/lib/hookable/dist/index.mjs","birpc":"/lib/birpc/dist/index.mjs"
@@ -337,12 +389,17 @@ public class VueInteractionBrowserTests
             fwApp.config.globalProperties.AppUtils = AppUtils;
             fwApp.config.warnHandler = message => testErrors.push('Vue warning: ' + message);
             fwApp.config.errorHandler = error => testErrors.push('Vue error: ' + (error?.message ?? String(error)));
-            fwApp.component('autocomplete', { props: ['modelValue'], emits: ['update:modelValue'], template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)">` });
             for (const name of ['list-column-filter', 'list-cell-ro', 'list-cell-input', 'list-cell-date-combo', 'list-cell-select', 'list-cell-checkbox', 'att-select', 'list-pagination', 'list-btn-userlists', 'list-customize-columns'])
                 fwApp.component(name, { template: '<span></span>' });
             </script>
             """;
-        var components = "";
+        var components = isRealAutocomplete
+            ? Template("autocomplete.html")
+            : """
+                <script type="module">
+                fwApp.component('autocomplete', { props: ['modelValue'], emits: ['update:modelValue'], template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)">` });
+                </script>
+                """;
         if (isRealListCells)
         {
             setup = setup.Replace("'list-cell-ro', 'list-cell-input', ", "").Replace("'list-cell-checkbox', ", "");

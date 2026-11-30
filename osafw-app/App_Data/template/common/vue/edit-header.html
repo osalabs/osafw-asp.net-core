@@ -13,7 +13,7 @@
                               style="width: 220px;"
                               :url="fwStore.base_url + '/(QuickSearch)?q='"
                               aria-label="`Search by ID or name`" placeholder="`Search by ID or name...`"
-                              @select="goQuickSearch"
+                              @select="goQuickSearch($event, true)"
                               @enter="goQuickSearch"></autocomplete>
                 <template v-if="current_id">
                     <a @click.prevent="onNext(true)" href="#" class="btn btn-link"><~/common/icons/arrow-left-circle>`Prev`</a>
@@ -113,11 +113,11 @@
             }
         },
         methods: {
-            async goQuickSearch(value) {
+            async goQuickSearch(value, isSelected = false) {
                 if (!value) {
                     return;
                 }
-                const id = AppUtils.idFromAutocomplete(value);
+                const id = AppUtils.idFromAutocomplete(value, isSelected);
                 this.quickSearch = '';
                 if (id > 0) {
                     await this.fwStore.openEditScreen(id);
