@@ -1,10 +1,13 @@
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace osafw.Tests
@@ -115,6 +118,78 @@ namespace osafw.Tests
             {
                 if (File.Exists(filePath))
                     File.Delete(filePath);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void ExportNativeExcel_DownloadRemovesTemporaryWorkbook(bool isSendFailure)
+        {
+            var directory = Directory.CreateTempSubdirectory("fw-xlsx-download-");
+            var previous = new[] { "TMP", "TEMP", "TMPDIR" }.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+            try
+            {
+                foreach (var name in previous.Keys)
+                    Environment.SetEnvironmentVariable(name, directory.FullName);
+
+                Assert.AreEqual(directory.FullName, Path.TrimEndingDirectorySeparator(Path.GetTempPath()));
+
+                using var body = new MemoryStream();
+                var failure = isSendFailure ? new IOException("Simulated interrupted download") : null;
+                var response = new WorkbookDownloadResponse(body, failure);
+                var context = TestHelpers.CreateHttpContext();
+                context.Features.Set<IHttpResponseBodyFeature>(response);
+                using var scope = new FwTestScope(_ => new RejectingDb(), context: context);
+
+                void Download() => ConvUtils.exportNativeExcel(scope.Fw, ["Name"], ["name"],
+                    [new FwDict { ["name"] = "Alpha" }], "Report download");
+
+                if (failure == null)
+                {
+                    Download();
+
+                    Assert.AreEqual("attachment; filename=\"Report download.xlsx\"", context.Response.Headers["Content-Disposition"].ToString());
+                    body.Position = 0;
+                    using var workbook = SpreadsheetDocument.Open(body, false);
+                    var sheet = workbook.WorkbookPart?.WorksheetParts.Single().Worksheet;
+                    Assert.IsNotNull(sheet);
+                    var cells = sheet.Descendants<Cell>().Select(cell => cell.CellValue!.Text).ToArray();
+                    CollectionAssert.AreEqual(new[] { "Name", "Alpha" }, cells);
+                }
+                else
+                {
+                    var error = Assert.ThrowsExactly<AggregateException>(Download);
+                    Assert.AreSame(failure, error.InnerException);
+                }
+
+                Assert.IsNotNull(response.WorkbookPath);
+                Assert.AreEqual(directory.FullName, Path.GetDirectoryName(response.WorkbookPath));
+                Assert.IsFalse(File.Exists(response.WorkbookPath), "The temporary workbook should be removed after sending.");
+            }
+            finally
+            {
+                foreach (var (name, value) in previous)
+                    Environment.SetEnvironmentVariable(name, value);
+
+                directory.Delete(recursive: true);
+            }
+        }
+
+        private sealed class WorkbookDownloadResponse(Stream body, IOException? failure) : StreamResponseBodyFeature(body)
+        {
+            public string? WorkbookPath { get; private set; }
+
+            public override async Task SendFileAsync(string path, long offset, long? count, CancellationToken cancellationToken)
+            {
+                WorkbookPath = path;
+                Assert.IsTrue(File.Exists(path), "The workbook must exist when the response opens it.");
+
+                if (failure != null)
+                    throw failure;
+
+                await base.SendFileAsync(path, offset, count, cancellationToken).ConfigureAwait(false);
+                Assert.IsTrue(File.Exists(path), "The workbook must remain available until the send completes.");
             }
         }
 
