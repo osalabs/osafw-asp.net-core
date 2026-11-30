@@ -164,6 +164,21 @@ namespace osafw.Tests
         }
 
         [TestMethod()]
+        [DataRow("common/list/filters/date_range.html")]
+        [DataRow("common/vue/list-column-filter.html")]
+        public void DateRangeFilters_RenderAccessibleNames(string template)
+        {
+            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+            var state = new FwDict { ["filter"] = new FwDict { ["field"] = "ordered_on" } };
+
+            var html = parser.parse_page("", template, state);
+
+            StringAssert.Contains(html, "<select aria-label=\"Date range mode\"");
+            StringAssert.Contains(html, "<input type=\"date\" aria-label=\"From date\"");
+            StringAssert.Contains(html, "<input type=\"date\" aria-label=\"To date\"");
+        }
+
+        [TestMethod()]
         public void parse_page_recursive_template_renders_until_depth_limit_and_logs_warning()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), $"parsepage-recursion-tests-{Guid.NewGuid():N}");
