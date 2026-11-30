@@ -790,7 +790,8 @@
                 {
                     "field": "ftime",
                     "label": "Time",
-                    "type": "time"
+                    "type": "time",
+                    "step": 1
                 },
                 {
                     "type": "fieldset_end"

@@ -124,7 +124,7 @@ const AppUtils = {
         return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     },
 
-    formatTime(value) {
+    formatTime(value, withSeconds = false) {
         if (value === null || value === undefined || value === '') return '';
         const normalized = typeof value === 'number' ? value : Number.parseInt(value, 10);
         if (!Number.isFinite(normalized)) {
@@ -134,10 +134,12 @@ const AppUtils = {
         const safeSeconds = Math.max(0, normalized);
         const hours = Math.floor(safeSeconds / 3600);
         const minutes = Math.floor((safeSeconds - hours * 3600) / 60);
-        return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
+        const time = String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
+        const seconds = Math.floor(safeSeconds % 60);
+        return withSeconds && seconds > 0 ? time + ':' + String(seconds).padStart(2, '0') : time;
     },
 
-    timeToSeconds(value) {
+    timeToSeconds(value, withSeconds = false) {
         if (value === null || value === undefined || value === '') return 0;
         if (typeof value === 'number') return value;
         const str = String(value).trim();
@@ -147,7 +149,8 @@ const AppUtils = {
         if (parts.length < 2) return 0;
         const hours = Number.parseInt(parts[0], 10);
         const minutes = Number.parseInt(parts[1], 10);
-        if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return 0;
-        return Math.max(0, hours * 3600 + minutes * 60);
+        const seconds = withSeconds && parts.length > 2 ? Number.parseInt(parts[2], 10) : 0;
+        if (!Number.isFinite(hours) || !Number.isFinite(minutes) || !Number.isFinite(seconds)) return 0;
+        return Math.max(0, hours * 3600 + minutes * 60 + seconds);
     },
 };

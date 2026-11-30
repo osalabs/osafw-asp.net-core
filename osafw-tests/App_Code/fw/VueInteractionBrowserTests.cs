@@ -3,6 +3,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
@@ -283,7 +284,7 @@ public class VueInteractionBrowserTests
             var relative = uri.AbsolutePath.TrimStart('/');
             if (relative == "") { await route.FulfillAsync(new() { ContentType = "text/html", Body = "<html><head></head><body></body></html>" }); return; }
             if (!relative.StartsWith("lib/") && relative != "js/apputils.js" && relative != "js/vue-interactions.js" && relative != "css/site.css") { await route.AbortAsync(); return; }
-            var assetRoot = relative is "js/vue-interactions.js" or "css/site.css" ? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets") : assets;
+            var assetRoot = relative is "js/apputils.js" or "js/vue-interactions.js" or "css/site.css" ? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets") : assets;
             var file = Path.GetFullPath(Path.Combine(assetRoot, relative));
             if (!file.StartsWith(Path.GetFullPath(assetRoot) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) { await route.AbortAsync(); return; }
             await route.FulfillAsync(new() { ContentType = relative.EndsWith(".css") ? "text/css" : "text/javascript", Body = await File.ReadAllTextAsync(file) });
@@ -746,6 +747,68 @@ public class VueInteractionBrowserTests
         var previous = await page.EvaluateAsync<string>("() => JSON.stringify(testStore.columnWidths())");
         Assert.IsFalse(await page.EvaluateAsync<bool>("() => testStore.saveColumnWidths({title:80,notes:90,unknown:120})"));
         Assert.AreEqual(previous, await page.EvaluateAsync<string>("() => JSON.stringify(testStore.columnWidths())"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("demo", 45296, "12:34:56", null, "12:34:56", 45296)]
+    [DataRow("1", 45296, "12:34:56", "12:34:57", "12:34:57", 45297)]
+    [DataRow("30", 45270, "12:34:30", null, "12:34:30", 45270)]
+    [DataRow("any", 45296, "12:34:56", "12:34:57.123", "12:34:57", 45297)]
+    [DataRow("", 45296, "12:34", "12:35", "12:35", 45300)]
+    [DataRow("300", 45000, "12:30", "12:35", "12:35", 45300)]
+    public async Task NativeTimeForm_RendersAndSavesAtTheConfiguredPrecision(
+        string step, int storedSeconds, string renderedTime, string? editedTime, string savedTime, int expectedSeconds)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<edit-form></edit-form>");
+        var demoConfig = (FwDict)Utils.jsonDecodeOrThrow(TemplatePath("admin/demosvue/config.json"))!;
+        var timeDef = ((List<object?>)demoConfig["showform_fields_details"]!).OfType<FwDict>().Single(def => def["field"].toStr() == "ftime");
+        if (step != "demo")
+        {
+            timeDef.Remove("step");
+            if (step.Length > 0)
+                timeDef["step"] = step;
+        }
+
+        await page.EvaluateAsync("""
+            ({timeDef, storedSeconds}) => {
+                testStore.current_screen = 'edit';
+                testStore.current_id = 7;
+                testStore.form_tabs = [{tab:'details', label:'Details'}];
+                testStore.showform_fields_tabs = {details:[timeDef, {field:'title', type:'input', label:'Title'}]};
+                testStore.edit_data = {id:7, i:{id:7, title:'Before', ftime:storedSeconds}};
+                window.timePosts = [];
+                testStore.api.post = async (id, payload) => {
+                    timePosts.push({id, payload});
+                    return {id};
+                };
+            }
+            """, new { timeDef, storedSeconds });
+
+        var time = page.Locator("[data-fw-field='ftime'] input[type='time']");
+        string initialValue = await time.InputValueAsync();
+        Assert.IsTrue(await time.EvaluateAsync<bool>("input => input.checkValidity()"));
+        var title = page.GetByRole(AriaRole.Textbox, new() { Name = "Title", Exact = true });
+        await title.FillAsync("After");
+        if (editedTime is not null)
+            await time.FillAsync(editedTime);
+
+        await page.Locator("#FEdit").EvaluateAsync("form => form.requestSubmit()");
+        await page.WaitForFunctionAsync("() => timePosts.length > 0 && testStore.savedStatus === true");
+        Assert.AreEqual(7, await page.EvaluateAsync<int>("() => timePosts.at(-1).id"));
+        Assert.AreEqual("After", await page.EvaluateAsync<string>("() => timePosts.at(-1).payload.item.title"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => Number.isInteger(timePosts.at(-1).payload.item.ftime)"));
+        Assert.AreEqual(expectedSeconds, await page.EvaluateAsync<int>("() => timePosts.at(-1).payload.item.ftime"));
+        Assert.AreEqual(renderedTime, initialValue);
+        await Assertions.Expect(time).ToHaveValueAsync(savedTime);
+        Assert.AreEqual(step == "demo" ? "1" : step.Length > 0 ? step : null, await time.GetAttributeAsync("step"));
+        if (step == "demo")
+        {
+            Assert.AreEqual("12:34", await page.EvaluateAsync<string>("() => AppUtils.formatTime(45296)"));
+            Assert.AreEqual(45240, await page.EvaluateAsync<int>("() => AppUtils.timeToSeconds('12:34:56')"));
+        }
+
         await AssertNoClientErrors(page);
     }
 

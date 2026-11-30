@@ -494,10 +494,14 @@
             },
             timeValue: {
                 get() {
-                    return AppUtils.formatTime(this.value);
+                    const step = String(this.def.step ?? '');
+                    const stepSeconds = Number(step);
+                    const withSeconds = step.toLowerCase() === 'any'
+                        || (Number.isFinite(stepSeconds) && stepSeconds > 0 && stepSeconds % 60 !== 0);
+                    return AppUtils.formatTime(this.value, withSeconds);
                 },
                 set(new_value) {
-                    this.$emit('update-form-field', { field: this.def.field, value: AppUtils.timeToSeconds(new_value) });
+                    this.$emit('update-form-field', { field: this.def.field, value: AppUtils.timeToSeconds(new_value, true) });
                 }
             },
             multi_rows() {
