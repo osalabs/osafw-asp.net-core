@@ -213,6 +213,105 @@ public class UsabilityBrowserTests
     }
 
     [TestMethod]
+    public async Task ClassicAutocompleteFilter_KeepsACommaLabelAsOneDraftAndAppliedChoice()
+    {
+        const string selected = "Sample, North ::: 27";
+        const string other = "Other ::: 42";
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        string renderFilter(string applied = "", string display = "") =>
+            parser.parse_page("", "common/list/filters/multi_select.html", new FwDict
+            {
+                ["filter"] = new FwDict
+                {
+                    ["type"] = "autocomplete",
+                    ["field"] = "lookup_id",
+                    ["label"] = "Category",
+                    ["autocomplete_url"] = "/lookup?q=",
+                    ["search_value"] = applied,
+                    ["values_csv"] = display,
+                },
+            });
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync();
+        await page.RouteAsync("**/*", async route =>
+        {
+            var url = new Uri(route.Request.Url);
+            if (url.Host != "column-filter.test")
+            {
+                await route.AbortAsync();
+                return;
+            }
+
+            switch (url.AbsolutePath)
+            {
+                case "/":
+                    await route.FulfillAsync(new() { ContentType = "text/html", Body = "<!doctype html>" });
+                    break;
+                case "/lookup":
+                    await route.FulfillAsync(new() { ContentType = "application/json", Body = Utils.jsonEncode(new ObjList { selected }) });
+                    break;
+                case "/assets/lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.js":
+                    var vendor = Path.Combine(assets, "lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.js");
+                    await route.FulfillAsync(new() { ContentType = "application/javascript", Body = File.ReadAllText(vendor) });
+                    break;
+                default:
+                    await route.AbortAsync();
+                    break;
+            }
+        });
+        await page.GotoAsync("https://column-filter.test/");
+        await page.SetContentAsync("<form data-list-filter><input type='hidden' name='f[is_search]'>" + renderFilter() + "</form>");
+        await page.AddStyleTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/js/bootstrap.bundle.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
+        await page.EvaluateAsync("""
+            () => {
+                window.submissions = [];
+                $('form[data-list-filter]').on('submit', e => {
+                    e.preventDefault();
+                    submissions.push($('[data-column-filter-json]').val());
+                });
+                fw.setup_handlers();
+            }
+            """);
+        await page.WaitForSelectorAsync("[data-autocomplete-initialized='1']", new() { State = WaitForSelectorState.Attached });
+
+        var open = page.Locator(".fw-column-filter-summary");
+        var input = page.Locator("[data-column-filter-values-text]");
+        var hidden = page.Locator("input[name='search[lookup_id]']");
+        var apply = page.Locator("[data-column-filter-apply]");
+        await open.ClickAsync();
+        await input.FillAsync("Sample");
+        await page.GetByRole(AriaRole.Option, new() { Name = selected, Exact = true }).ClickAsync();
+        Assert.AreEqual(selected, await input.InputValueAsync());
+        Assert.AreEqual("", await hidden.InputValueAsync());
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("submissions.length"));
+
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { selected }, await page.EvaluateAsync<string[]>("JSON.parse(submissions[0]).values"));
+
+        var saved = Utils.jsonEncode(new FwDict { ["type"] = "autocomplete", ["values"] = new ObjList { selected, other } });
+        await page.EvaluateAsync("markup => document.querySelector('.fw-column-filter').outerHTML = markup", renderFilter(saved, selected + "," + other));
+        await page.EvaluateAsync("() => fw.initAutocompleteInputs(document)");
+        await open.ClickAsync();
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { selected, other }, await page.EvaluateAsync<string[]>("JSON.parse(submissions[1]).values"));
+
+        await input.FillAsync("31, 42");
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { "31", "42" }, await page.EvaluateAsync<string[]>("JSON.parse(submissions[2]).values"));
+
+        await page.Locator("[data-column-filter-clear]").ClickAsync();
+        Assert.AreEqual("", await input.InputValueAsync());
+        Assert.AreEqual("", await page.EvaluateAsync<string>("submissions[3]"));
+    }
+
+    [TestMethod]
     public async Task ClassicBulkActionsFollowCheckboxesAndHistoryRestoration()
     {
         using var playwright = await Playwright.CreateAsync();
