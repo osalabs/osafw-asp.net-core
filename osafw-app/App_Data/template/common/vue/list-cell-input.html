@@ -118,6 +118,11 @@
                     if (this.inputType === 'datetime-local') {
                         return AppUtils.formatDateTimeLocalInput(value);
                     }
+                    if (this.inputType === 'number' && typeof value === 'string'
+                        && /^-?\d+,\d+(?:e[+-]?\d+)?$/i.test(value)) {
+                        // Keep the original row value for Escape and the save path.
+                        return value.replace(',', '.');
+                    }
                     return value;
                 },
                 set(newValue) {
