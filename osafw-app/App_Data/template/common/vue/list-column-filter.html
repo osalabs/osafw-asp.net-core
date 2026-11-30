@@ -333,7 +333,10 @@
                 }
 
                 if (this.filterType === 'autocomplete') {
-                    const values = this.valuesText.split(',').map(v => v.trim()).filter(v => v.length);
+                    // Selected and restored options may contain commas in their labels.
+                    const values = this.valuesText === this.values.join(',')
+                        ? this.values
+                        : this.valuesText.split(',').map(v => v.trim()).filter(v => v.length);
                     return values.length ? { type: 'autocomplete', values: values } : null;
                 }
 
@@ -362,7 +365,10 @@
                 return null;
             },
             setAutocompleteValue(value) {
-                this.valuesText = value || this.valuesText;
+                if (!value) return;
+
+                this.values = [value];
+                this.valuesText = value;
             },
             quick(mode) {
                 const to = new Date();
