@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Globalization;
 
 namespace osafw.Tests;
 
@@ -179,6 +180,51 @@ public class FwDynamicControllerTests
         Assert.AreEqual(8, item["select_day"]);
         Assert.AreEqual(6, item["select_mon"]);
         Assert.AreEqual(2025, item["select_year"]);
+    }
+
+    [TestMethod]
+    [DataRow("ar-SA")]
+    [DataRow("th-TH")]
+    public void ShowForm_DateCombosRenderStoredSqlDatesAsGregorian(string cultureName)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            using var fw = TestHelpers.CreateFw();
+            var controller = new TestDynamicController([])
+            {
+                StoredItem = new FwDict
+                {
+                    ["id"] = 7,
+                    ["start_on"] = "2023-07-25",
+                    ["legacy_on"] = new System.DateTime(2025, 11, 5).ToString("d"),
+                    ["invalid_on"] = "2023-02-29"
+                }
+            };
+            controller.init(fw);
+            controller.loadControllerConfig(new FwDict
+            {
+                ["is_dynamic_showform"] = true,
+                ["showform_fields"] = new FwList
+                {
+                    new FwDict { ["field"] = "start_on", ["type"] = "date_combo" },
+                    new FwDict { ["field"] = "legacy_on", ["type"] = "date_combo" },
+                    new FwDict { ["field"] = "invalid_on", ["type"] = "date_combo" }
+                }
+            });
+
+            var state = controller.ShowFormAction(7)!;
+            var fields = (FwList)state["fields"]!;
+            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+            AssertDateCombo(parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[0]), "start_on", ["25", "7", "2023"]);
+            AssertDateCombo(parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[1]), "legacy_on", ["5", "11", "2025"]);
+            AssertDateCombo(parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[2]), "invalid_on", ["", "", ""]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
     }
 
     [TestMethod]

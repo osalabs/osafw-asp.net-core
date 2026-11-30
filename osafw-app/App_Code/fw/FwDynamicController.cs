@@ -6,6 +6,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -1437,16 +1438,33 @@ public partial class FwDynamicController : FwController
 
                     // Keep all submitted parts together, even when a user cleared a component.
                     var has_parts = item.ContainsKey(day) || item.ContainsKey(month) || item.ContainsKey(year);
-                    FwDict parts = has_parts ? item : [];
-                    if (has_parts || FormUtils.comboForDate(item[field].toStr(), parts, field))
+                    var selected_day = item[day];
+                    var selected_month = item[month];
+                    var selected_year = item[year];
+                    if (!has_parts)
                     {
-                        def["i"] = new FwDict(item, item.Comparer)
-                        {
-                            ["select_day"] = parts[day],
-                            ["select_mon"] = parts[month],
-                            ["select_year"] = parts[year]
-                        };
+                        var stored_value = item[field];
+                        var text = stored_value.toStr();
+                        // The DB DATE wire format uses the Gregorian calendar.
+                        var is_sql_date = stored_value is string && text.Length == 10 && DateUtils.isDateSQL(text);
+                        DateTime date;
+                        var is_parsed = is_sql_date
+                            ? DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
+                            : DateTime.TryParse(text, out date);
+                        if (!is_parsed)
+                            continue;
+
+                        selected_day = date.Day;
+                        selected_month = date.Month;
+                        selected_year = date.Year;
                     }
+
+                    def["i"] = new FwDict(item, item.Comparer)
+                    {
+                        ["select_day"] = selected_day,
+                        ["select_mon"] = selected_month,
+                        ["select_year"] = selected_year
+                    };
                 }
             }
 
