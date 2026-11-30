@@ -365,15 +365,26 @@
                 this.valuesText = value || this.valuesText;
             },
             quick(mode) {
-                const to = new Date();
-                const from = new Date(to.getTime());
-                if (mode === 'week') from.setDate(to.getDate() - 6);
-                if (mode === '30') from.setDate(to.getDate() - 29);
+                const today = this.formatDate(new Date(), this.filter.quick_timezone);
+                const from = new Date(today + 'T00:00:00Z');
+                if (mode === 'week') from.setUTCDate(from.getUTCDate() - 6);
+                if (mode === '30') from.setUTCDate(from.getUTCDate() - 29);
                 this.blankOp = '';
-                this.from = this.formatDate(from);
-                this.to = this.formatDate(to);
+                this.from = from.toISOString().slice(0, 10);
+                this.to = today;
             },
-            formatDate(d) {
+            formatDate(d, timeZone) {
+                if (timeZone) {
+                    try {
+                        const parts = new Intl.DateTimeFormat('en', {
+                            timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+                        }).formatToParts(d);
+                        const { year, month, day } = Object.fromEntries(parts.map(part => [part.type, part.value]));
+                        return year + '-' + month + '-' + day;
+                    } catch {
+                        return d.toISOString().slice(0, 10);
+                    }
+                }
                 const month = String(d.getMonth() + 1).padStart(2, '0');
                 const day = String(d.getDate()).padStart(2, '0');
                 return d.getFullYear() + '-' + month + '-' + day;
