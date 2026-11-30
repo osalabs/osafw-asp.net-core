@@ -6,6 +6,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -21,6 +22,7 @@ public partial class FwDynamicController : FwController
     // Preserve creation context for the existing virtual post-save hook after an insert assigns its id.
     private bool is_new_model_save;
 
+    private static readonly string[] NATIVE_NUMBER_ATTRIBUTES = ["value", "min", "max", "step"];
     protected static readonly string[] DEF_TYPES_STRUCTURE = ["row", "row_end", "col", "col_end", "header", "fieldset", "fieldset_end"];
 
     public override void init(FW fw)
@@ -204,7 +206,21 @@ public partial class FwDynamicController : FwController
             if (config["form_tabs"] is IList form_tabs && form_tabs.Count > 1)
                 ps["form_tabs"] = new FwList(form_tabs);
 
-            ps["fields"] = prepareShowFormFields(item, ps);
+            var fields = prepareShowFormFields(item, ps);
+            if (fw.isOffline || !fw.isJsonExpected())
+            {
+                var submitted = isGet() ? null : reqh("item");
+                for (var index = 0; index < fields.Count; index++)
+                {
+                    var def = fields[index];
+                    if (def["type"].toStr() != "number" || def["is_edit_readonly_active"].toBool())
+                        continue;
+
+                    var is_stored_value = id > 0 && submitted?.ContainsKey(def["field"].toStr()) != true;
+                    fields[index] = formatNativeNumberField(def, is_stored_value);
+                }
+            }
+            ps["fields"] = fields;
         }
 
         // TODO
@@ -507,7 +523,8 @@ public partial class FwDynamicController : FwController
                         addFormError(field, "WRONG");
                         result = false;
                     }
-                    if (val.ContainsKey("isfloat") && !Utils.isEmpty(field_value) && !Utils.isFloat(field_value))
+                    if (val.ContainsKey("isfloat") && !Utils.isEmpty(field_value) && !Utils.isFloat(field_value)
+                        && (type != "number" || !tryParseNativeNumberFormValue(field, field_value, out _)))
                     {
                         addFormError(field, "WRONG");
                         result = false;
@@ -1434,6 +1451,39 @@ public partial class FwDynamicController : FwController
         return fields;
     }
 
+    private FwDict formatNativeNumberField(FwDict def, bool is_stored_value)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var separator = culture.NumberFormat.NumberDecimalSeparator;
+        FwDict result = def;
+        foreach (string attribute in NATIVE_NUMBER_ATTRIBUTES)
+        {
+            var raw = def[attribute];
+            string? formatted = null;
+            if (raw is decimal or double or float)
+                formatted = ((IFormattable)raw).ToString(null, CultureInfo.InvariantCulture);
+            else if (attribute == "value" && is_stored_value && raw is string text
+                && separator != "." && text.Contains(separator, StringComparison.Ordinal))
+            {
+                // Untyped database rows stringify numeric values using the current culture.
+                var storage_type = model0.getDB().schemaFieldType(model0.table_name, def["field"].toStr());
+                if (storage_type == "decimal" && decimal.TryParse(text, NumberStyles.Float, culture, out var amount))
+                    formatted = amount.ToString(CultureInfo.InvariantCulture);
+                else if (storage_type == "float" && double.TryParse(text, NumberStyles.Float, culture, out var number) && double.IsFinite(number))
+                    formatted = number.ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (formatted == null || formatted == raw.toStr())
+                continue;
+
+            if (ReferenceEquals(result, def))
+                result = new FwDict(def, def.Comparer);
+
+            result[attribute] = formatted;
+        }
+        return result;
+    }
+
     /// <summary>
     /// Pretty-prints valid JSON values for read-only Dynamic fields while leaving invalid text unchanged.
     /// </summary>
@@ -1597,16 +1647,31 @@ public partial class FwDynamicController : FwController
                 if (!string.IsNullOrEmpty(normalized))
                     fields[field] = normalized;
             }
-            else if (type == "number")
+            else if (type == "number" && fields[field] is string text && tryParseNativeNumberFormValue(field, text, out var number))
             {
-                // no need to do this as DB knows if field nullable and convert empty string to NULL
-                //if (Utils.qh(save_fields_nullable).ContainsKey(field) && string.IsNullOrEmpty(fields[field].toStr()))
-                //    // if field nullable and empty - pass NULL
-                //    fields[field] = null;
-                //else
-                //    fields[field] = fields[field].toFloat();// number - convert to number (if field empty or non-number - it will become 0)
+                fields[field] = number;
             }
         }
+    }
+
+    // Only the exact native form entry has the browser's invariant number contract.
+    private bool tryParseNativeNumberFormValue(string field, string text, out object? number)
+    {
+        number = null;
+        if (text.AsSpan().IndexOfAny('.', 'e', 'E') < 0
+            || fw.request?.HasFormContentType != true
+            || !fw.request.Form.TryGetValue($"item[{field}]", out var submitted)
+            || submitted.Count != 1 || submitted[0] != text)
+            return false;
+
+        var storage_type = model0.getDB().schemaFieldType(model0.table_name, field);
+        if (storage_type == "decimal" && decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var amount))
+            number = amount;
+        else if (storage_type == "float" && float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var approximate)
+            && float.IsFinite(approximate))
+            number = approximate;
+
+        return number != null;
     }
 
     // auto-process fields AFTER record saved to db

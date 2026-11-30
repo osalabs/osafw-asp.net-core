@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Globalization;
 
 namespace osafw.Tests;
 
@@ -75,6 +76,50 @@ public class FwDynamicControllerTests
 
         Assert.AreEqual(5, result["id"]);
         Assert.AreEqual("/dynamic/5/edit", result["_redirect"]);
+    }
+
+    [TestMethod]
+    [DataRow("fr-FR")]
+    [DataRow("de-DE")]
+    public void ClassicNativeNumber_RendersInvariantValueAndConstraints(string locale)
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(locale);
+            using var fw = TestHelpers.CreateFw();
+            var controller = new TestDynamicController([]);
+            controller.init(fw);
+            var number = new FwDict { ["field"] = "reading", ["type"] = "number", ["min"] = 0.25m, ["max"] = 2.5d, ["step"] = 0.125f };
+            controller.loadControllerConfig(new FwDict
+            {
+                ["is_dynamic_showform"] = true,
+                ["form_new_defaults"] = new FwDict { ["reading"] = 1.2345m, ["display"] = 1.2345m, ["literal"] = "1.25" },
+                ["showform_fields"] = new FwList
+                {
+                    number,
+                    new FwDict { ["field"] = "display", ["type"] = "input" },
+                    new FwDict { ["field"] = "literal", ["type"] = "number", ["step"] = "any" }
+                }
+            });
+            var fields = (FwList)controller.ShowFormAction()!["fields"]!;
+            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot(), IsLangUpdate = false });
+            string html = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[0]);
+
+            StringAssert.Contains(html, "value=\"1.2345\"");
+            StringAssert.Contains(html, "min=\"0.25\"");
+            StringAssert.Contains(html, "max=\"2.5\"");
+            StringAssert.Contains(html, "step=\"0.125\"");
+            Assert.AreEqual(0.25m, number["min"]);
+            StringAssert.Contains(parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[1]), "value=\"1,2345\"");
+            string literalHtml = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[2]);
+            StringAssert.Contains(literalHtml, "step=\"any\"");
+            StringAssert.Contains(literalHtml, "value=\"1.25\"");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     [TestMethod]
