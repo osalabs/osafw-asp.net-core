@@ -1197,12 +1197,11 @@ window.fw={
         <input class="d-none" type="file" multiple >
     </div>
   */
-  setup_file_drop_area: function (){
-    document.querySelectorAll('.fw-file-drop-area').forEach(dropArea => {
+  setup_file_drop_area: function (scope = document){
+    scope.querySelectorAll('.fw-file-drop-area').forEach(dropArea => {
         const fileInput = dropArea.querySelector('input[type="file"]');
-        if (fileInput === null) return;
-
         const fakeBtn = dropArea.querySelector('.fake-btn');
+        if (fileInput === null || fakeBtn === null) return;
 
         fakeBtn.onclick = () => fileInput.click();
         //fileInput.onchange = () => {

@@ -105,6 +105,69 @@ public class UsabilityBrowserTests
     }
 
     [TestMethod]
+    public async Task RemoteClassicModal_InitializesTheStockAttachmentChooserAndDropArea()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var page = await browser.NewPageAsync();
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var fields = new FwDict
+        {
+            ["i"] = new FwDict { ["id"] = 7 },
+            ["att_upload_url"] = "/fixture-upload",
+            ["att_post_prefix"] = "photos"
+        };
+        string attachment = parser.parse_page("", "common/form/showform/att_files.html", fields);
+        await page.RouteAsync("**/*", route => route.AbortAsync());
+        await page.RouteAsync("https://modal.test/", route => route.FulfillAsync(new()
+        {
+            ContentType = "text/html",
+            Body = """<a class="on-fw-modal" href="/fixture-form">Open form</a>"""
+        }));
+        await page.RouteAsync("https://modal.test/fixture-form*", route => route.FulfillAsync(new()
+        {
+            ContentType = "text/html",
+            Body = """<div class="modal-body"><form><input name="XSS" type="hidden" value="fixture-token">""" + attachment + "</form></div>"
+        }));
+        int uploads = 0;
+        await page.RouteAsync("https://modal.test/fixture-upload", route =>
+        {
+            int id = System.Threading.Interlocked.Increment(ref uploads);
+            string name = id == 1 ? "chosen.txt" : "dropped.txt";
+            return route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = $$"""{"id":{{id}},"iname":"{{name}}","url":"/{{name}}"}"""
+            });
+        });
+        await page.GotoAsync("https://modal.test/");
+        await page.AddStyleTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/js/bootstrap.bundle.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
+        await page.EvaluateAsync("() => { fw.setup_file_drop_area(); fw.setup_att_files_upload(); }");
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw-modal.js") });
+
+        await page.GetByRole(AriaRole.Link, new() { Name = "Open form" }).ClickAsync();
+        var area = page.Locator(".fw-modal .fw-file-drop-area");
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => area.Locator(".fake-btn").ClickAsync(), new() { Timeout = 5000 });
+        await chooser.SetFilesAsync(new FilePayload { Name = "chosen.txt", MimeType = "text/plain", Buffer = new byte[] { 1 } });
+        await page.GetByRole(AriaRole.Link, new() { Name = "chosen.txt" }).WaitForAsync();
+        await area.EvaluateAsync("""
+            area => {
+                const transfer = new DataTransfer();
+                transfer.items.add(new File(['draft'], 'dropped.txt'));
+                area.dispatchEvent(new DragEvent('drop', {dataTransfer: transfer, bubbles: true, cancelable: true}));
+            }
+            """);
+        await page.GetByRole(AriaRole.Link, new() { Name = "dropped.txt" }).WaitForAsync();
+
+        Assert.AreEqual(2, uploads);
+    }
+
+    [TestMethod]
     public async Task SaveResponse_DoesNotAcknowledgeNewerEditsIncludingManualControls()
     {
         using var playwright = await Playwright.CreateAsync();
