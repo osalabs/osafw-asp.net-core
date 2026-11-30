@@ -510,16 +510,19 @@ public class Utils
     /// <summary>
     /// Stream rows from an Excel/CSV file and invoke a callback for each row.
     /// </summary>
-    /// <param name="fw">FW instance (logger, etc.)</param>
-    /// <param name="rowCallback">
-    ///     Your delegate that receives <c>(sheetName, rowFields)</c>.  
-    ///     Return <c>false</c> to stop the import prematurely.
-    /// </param>
     /// <param name="filePath">Path to .xlsx, .xls, or .csv file.</param>
+    /// <param name="rowCallback">
+    ///     Your delegate that receives <c>(sheetName, rowFields)</c>.
+    ///     Return <c>false</c> to stop the import.
+    /// </param>
     /// <param name="isHeaderRow">
-    ///     If <c>true</c> the first row becomes the column list;
-    ///     otherwise the columns are called F0, F1, …
-    /// </param>  
+    ///     If <c>true</c>, the first row supplies column names and null values use positional names.
+    ///     Use <c>false</c> to read every row by position with names <c>F0</c>, <c>F1</c>, and so on.
+    /// </param>
+    /// <exception cref="FormatException">
+    ///     Resolved header names repeat in a sheet. Validation occurs before callbacks for that sheet.
+    ///     Callbacks for earlier sheets may already have run.
+    /// </exception>
     public static void ImportSpreadsheet(string filePath, Func<string, FwDict, bool> rowCallback, bool isHeaderRow = true)
     {
 #if isExcelDataReader
@@ -542,9 +545,17 @@ public class Utils
                 if (isHeaderRow && headers == null)
                 {
                     headers = new StrList(reader.FieldCount);
+                    var seenHeaders = new HashSet<string>(StringComparer.Ordinal);
                     for (int i = 0; i < reader.FieldCount; i++)
-                        headers.Add(reader.GetValue(i)?.ToString() ?? $"F{i}");
-                    continue;                  // move to first data row
+                    {
+                        string header = reader.GetValue(i)?.ToString() ?? $"F{i}";
+                        if (!seenHeaders.Add(header))
+                            throw new FormatException($"Sheet '{sheetName}' repeats a column header at column {i + 1}.");
+
+                        headers.Add(header);
+                    }
+
+                    continue;
                 }
 
                 var row = new FwDict(reader.FieldCount);

@@ -324,12 +324,14 @@ namespace osafw.Tests
             var path = Path.Combine(Path.GetTempPath(), "osafw-import-" + Guid.NewGuid().ToString("N") + ".csv");
             try
             {
-                File.WriteAllText(path, "iname,quantity\r\nsample,3\r\nsecond,5\r\n", new UTF8Encoding(false));
+                File.WriteAllText(path, "iname,quantity,Iname,\r\nsample,3,Åsa,first\r\nsecond,5,Łukasz,last\r\n", new UTF8Encoding(false));
                 var rows = new List<FwDict>();
                 Utils.ImportSpreadsheet(path, (_, row) => { rows.Add(row); return true; });
                 Assert.HasCount(2, rows);
                 Assert.AreEqual("sample", rows[0]["iname"]);
                 Assert.AreEqual(3, rows[0]["quantity"].toInt());
+                Assert.AreEqual("Åsa", rows[0]["Iname"]);
+                Assert.AreEqual("first", rows[0][""]);
 
                 var calls = 0;
                 Utils.ImportSpreadsheet(path, (_, _) => { calls++; return false; });
@@ -343,6 +345,35 @@ namespace osafw.Tests
             Assert.ThrowsExactly<NotSupportedException>(() => Utils.ImportSpreadsheet("missing.csv", (_, _) => true));
 #endif
         }
+
+#if isExcelDataReader
+        [TestMethod]
+        [DataRow("Name,Notes,Notes")]
+        [DataRow("Name,,")]
+        [DataRow("Name,F2")]
+        public void ImportSpreadsheet_RejectsDuplicateResolvedHeadersBeforeReadingRows(string headers)
+        {
+            var path = Path.Combine(Path.GetTempPath(), "osafw-import-" + Guid.NewGuid().ToString("N") + ".csv");
+            try
+            {
+                File.WriteAllText(path, headers + "\r\nAlice,left,right\r\n", new UTF8Encoding(false));
+
+                int calls = 0;
+                Assert.ThrowsExactly<FormatException>(() => Utils.ImportSpreadsheet(path, (_, _) => { calls++; return true; }));
+                Assert.AreEqual(0, calls);
+
+                var positionalRows = new List<FwDict>();
+                Utils.ImportSpreadsheet(path, (_, row) => { positionalRows.Add(row); return true; }, isHeaderRow: false);
+                Assert.HasCount(2, positionalRows);
+                Assert.AreEqual("left", positionalRows[1]["F1"]);
+                Assert.AreEqual("right", positionalRows[1]["F2"]);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+#endif
 
         [TestMethod()]
         public void toCSVRowTest()
