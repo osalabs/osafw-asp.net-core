@@ -124,6 +124,13 @@ const AppUtils = {
         return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     },
 
+    timeStepIncludesSeconds(step) {
+        const stepValue = String(step ?? '');
+        const stepSeconds = Number(stepValue);
+        return stepValue.toLowerCase() === 'any'
+            || (Number.isFinite(stepSeconds) && stepSeconds > 0 && stepSeconds % 60 !== 0);
+    },
+
     formatTime(value, withSeconds = false) {
         if (value === null || value === undefined || value === '') return '';
         const normalized = typeof value === 'number' ? value : Number.parseInt(value, 10);

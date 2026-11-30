@@ -813,6 +813,57 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("demo", 45296, "12:34:56", "12:34:57", 45297)]
+    [DataRow("any", 45296, "12:34:56", "12:34:57.123", 45297)]
+    [DataRow("", 45296, "12:34", "12:35", 45300)]
+    [DataRow("300", 45000, "12:30", "12:35", 45300)]
+    public async Task NativeTimeCell_PatchesSecondsAtTheConfiguredPrecision(
+        string step, int storedSeconds, string renderedTime, string editedTime, int expectedSeconds)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>", isRealListCells: true);
+        var demoConfig = (FwDict)Utils.jsonDecodeOrThrow(TemplatePath("admin/demosvue/config.json"))!;
+        var timeDef = ((List<object?>)demoConfig["showform_fields_details"]!).OfType<FwDict>().Single(def => def["field"].toStr() == "ftime");
+        if (step.Length == 0)
+            timeDef.Remove("step");
+        else if (step != "demo")
+            timeDef["step"] = step;
+
+        await page.EvaluateAsync("""
+            ({timeDef, storedSeconds}) => {
+                testStore.is_list_edit = true;
+                testStore.capabilities = {edit: true};
+                testStore.list_rows = [{id: '7', ftime: storedSeconds}];
+                testStore.list_headers = [{field_name: 'ftime', field_name_visible: 'Time'}];
+                testStore.form_tabs = [{tab: 'details', label: 'Details'}];
+                testStore.showform_fields_tabs = {details: [timeDef]};
+                testStore.showform_fields = [];
+                testStore.applyDefaultsAfterLoad({showform_fields: testStore.showform_fields});
+                testStore.count = 1;
+                window.timePatches = [];
+                testStore.api.patch = async (id, payload) => { timePatches.push({id, payload}); };
+            }
+            """, new { timeDef, storedSeconds });
+
+        var time = page.Locator("td[data-fw-column='ftime'] input[type='time']");
+        var initialValue = await time.InputValueAsync();
+        Assert.AreEqual(step == "demo" ? "1" : step.Length > 0 ? step : null, await time.GetAttributeAsync("step"));
+        Assert.IsTrue(await time.EvaluateAsync<bool>("input => input.checkValidity()"));
+        Assert.AreEqual(storedSeconds, await page.EvaluateAsync<int>("() => testStore.list_rows[0].ftime"));
+        await time.PressAsync("Enter");
+        await page.WaitForFunctionAsync("() => timePatches.length === 1");
+        Assert.AreEqual(storedSeconds, await page.EvaluateAsync<int>("() => timePatches[0].payload.item.ftime"));
+
+        await time.FillAsync(editedTime);
+        await page.WaitForFunctionAsync("() => timePatches.length === 2");
+        Assert.AreEqual("7", await page.EvaluateAsync<string>("() => timePatches[1].id"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => Number.isInteger(timePatches[1].payload.item.ftime)"));
+        Assert.AreEqual(expectedSeconds, await page.EvaluateAsync<int>("() => timePatches[1].payload.item.ftime"));
+        Assert.AreEqual(renderedTime, initialValue);
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task ValidationRevealsTabAndFieldsetAndReadonlyOnEditFieldsStayReadOnly()
     {
         var browser = await Browser();

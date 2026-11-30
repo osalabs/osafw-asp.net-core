@@ -1427,7 +1427,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
   "label": "Start Time"
 }
 ```
-In Vue edit forms, set a native step such as `1` to display and enter seconds. The default input displays hours and minutes. Saves use whole seconds.
+In Vue edit forms and editable list cells, set a native step such as `1` to display and enter seconds. The default input displays hours and minutes. Saves use whole seconds.
 
 - Full sample for second-based storage:
 ```json
