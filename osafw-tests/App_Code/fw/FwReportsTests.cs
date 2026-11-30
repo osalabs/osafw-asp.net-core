@@ -1,5 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Globalization;
 using System.IO;
 
 namespace osafw.Tests;
@@ -374,6 +375,38 @@ public class FwReportsTests
             DateUtils.TIME_FORMAT_12);
 
         Assert.AreEqual(new DateTime(2026, 6, 17, 0, 0, 0), values["@to_datetime"]);
+    }
+
+    [TestMethod]
+    public void CustomReportSqlParams_AcceptsScientificNotationForNumber()
+    {
+        var model = new FwReports();
+        var defs = FwReports.parseParamDefinitions(
+            "select @amount",
+            """[{"name":"amount","type":"number"}]""");
+        var previousCulture = CultureInfo.CurrentCulture;
+        var culture = CultureInfo.GetCultureInfo("fr-FR");
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+
+            object? Bind(string value) => model.buildSqlParams(
+                defs, new FwDict { ["amount"] = value }, DateUtils.DATE_FORMAT_MDY)["@amount"];
+
+            Assert.AreEqual(1.25m, Bind("1.25"));
+            Assert.AreEqual(1234.5m, Bind("1,234.50"));
+            Assert.AreEqual(1234.5m, Bind(1234.5m.ToString("N2", culture)));
+            Assert.ThrowsExactly<UserException>(() => Bind("1e99"));
+            Assert.ThrowsExactly<UserException>(() => Bind("1e"));
+            Assert.ThrowsExactly<UserException>(() => Bind("1,25e2"));
+
+            Assert.AreEqual(0.01m, Bind("1e-2"));
+            Assert.AreEqual(125m, Bind("1.25E+2"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     [TestMethod]
