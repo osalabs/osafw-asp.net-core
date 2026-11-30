@@ -281,7 +281,7 @@ public class FwVueController : FwDynamicController
             var lookup_tpl = def["lookup_tpl"].toStr();
             if (lookup_tpl.Length > 0 && !lookups.ContainsKey(lookup_tpl))
             {
-                lookups[lookup_tpl] = FormUtils.selectTplOptions(lookup_tpl);
+                lookups[lookup_tpl] = FormUtils.selectTplOptions(lookup_tpl, fw.route.controller_path.ToLowerInvariant());
             }
         }
 
@@ -500,6 +500,16 @@ public class FwVueController : FwDynamicController
             else if (mode == "edit" && (dtype == "select" || dtype == "radio") && model_name.Length > 0)
             {
                 lookups_by_field[field_name] = fw.model(model_name).listSelectOptions(def);
+            }
+            else if (mode != "edit" && dtype == "plaintext" && model_name.Length == 0
+                && def["lookup_tpl"] is string lookup_tpl && lookup_tpl.Length > 0)
+            {
+                var value = item[field_name].toStr();
+                var label = FormUtils.selectTplName(lookup_tpl, value, fw.route.controller_path.ToLowerInvariant());
+                if (label.Length > 0)
+                {
+                    lookups_by_field[field_name] = new FwList { DB.h("id", value, "iname", label) };
+                }
             }
             else if (dtype == "subtable" || dtype == "subtable_edit")
             {
