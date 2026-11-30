@@ -755,6 +755,11 @@
                 this.is_dragover = false;
                 const files = e.dataTransfer?.files;
                 if (!files || !files.length) return;
+                if (!this.$refs.fileInput?.multiple && files.length > 1) {
+                    Toast('`Please drop one file at a time.`', { theme: 'text-bg-warning' });
+                    return;
+                }
+
                 await this.uploadFiles(files);
             },
             async uploadFiles(files) {

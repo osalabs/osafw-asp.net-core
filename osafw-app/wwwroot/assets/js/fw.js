@@ -1222,7 +1222,12 @@ window.fw={
         });
 
         dropArea.ondrop = (e) => {
-            let files = e.dataTransfer.files;
+            const files = e.dataTransfer.files;
+            if (!fileInput.multiple && files.length > 1) {
+                fw.error('Please drop one file at a time.');
+                return;
+            }
+
             fileInput.files = files;
             fileInput.dispatchEvent(new Event('change', { bubbles: true }))
         };
