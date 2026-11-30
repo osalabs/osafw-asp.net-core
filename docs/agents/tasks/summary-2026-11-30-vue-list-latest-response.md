@@ -1,0 +1,5 @@
+# Keep the latest Vue list request in control
+
+- The stock Vue list loader now applies rows, filter state, loading completion, and errors only for the latest request. A scheduled filter change also invalidates an older request during the debounce. When a new filter supersedes a full metadata refresh, the new request retains its full scope and sends the changed criteria. An ordinary full refresh with unchanged criteria still reads the server session.
+- Three focused Chromium cases failed on the baseline (run `be0d61fc45db4beb937698e8d49c6b8c`) and all five cases passed with the fix (run `ad2ee027555c4fccb74d16fcea8d63ab`). The tests use the real Pinia store with controlled offline responses and check reversed completion, stale failures, the debounce gap, and the two full-refresh cases.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Browser -Filter 'TestCategory=VueBrowser'` passed all 89 cases with zero build warnings or errors (run `de33977a7e9940d1b3494099b836ee76`). Browser testing used offline responses.
