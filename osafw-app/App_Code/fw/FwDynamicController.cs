@@ -1350,8 +1350,23 @@ public partial class FwDynamicController : FwController
 
                     if (dtype == "select" || dtype == "radio")
                     {
-                        // lookup select
-                        def["select_options"] = lookup_model.listSelectOptions(def);
+                        var select_options = lookup_model.listSelectOptions(def);
+                        if (dtype == "radio")
+                        {
+                            var radio_options = new FwList(select_options.Count);
+                            foreach (var row in select_options)
+                            {
+                                // Radio rendering needs field-local values even when the model shares option rows.
+                                var radio_option = new FwDict(row, row.Comparer);
+                                radio_option.TryAdd("field", def["field"]);
+                                radio_option.TryAdd("value", item[field]);
+                                radio_option.TryAdd("is_inline", def["is_inline"]);
+                                radio_options.Add(radio_option);
+                            }
+                            select_options = radio_options;
+                        }
+
+                        def["select_options"] = select_options;
                         def["value"] = item[field];
                     }
                     else

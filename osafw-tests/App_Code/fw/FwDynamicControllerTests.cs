@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace osafw.Tests;
@@ -10,6 +11,14 @@ public class FwDynamicControllerTests
         public TestModel()
         {
             table_name = "test_records";
+        }
+    }
+
+    private sealed class SharedRadioOptionsModel(FwList options) : FwModel
+    {
+        public override FwList listSelectOptions(FwDict? def = null, object? selected_id = null, bool valueFromIname = false, FwDict? baseWhere = null, string? inameSql = null)
+        {
+            return options;
         }
     }
 
@@ -113,6 +122,51 @@ public class FwDynamicControllerTests
                 Assert.IsFalse(passwordHtml.Contains("hidden-secret"));
                 Assert.IsFalse(passwordHtml.Contains("<input"));
             }
+        }
+    }
+
+    [TestMethod]
+    public void PrepareShowFormFields_RendersModelRadioFieldsWithIndependentSelections()
+    {
+        var fw = TestHelpers.CreateFw();
+        var controller = new TestDynamicController(new StrList());
+        controller.init(fw);
+        var sharedOptions = new FwList
+        {
+            new FwDict { ["id"] = "1", ["iname"] = "Standard" },
+            new FwDict { ["id"] = "2", ["iname"] = "Express & tracked" }
+        };
+        TestHelpers.RegisterModel(fw, new SharedRadioOptionsModel(sharedOptions));
+        controller.loadControllerConfig(new FwDict
+        {
+            ["showform_fields"] = new FwList
+            {
+                new FwDict { ["type"] = "radio", ["field"] = "delivery", ["lookup_model"] = nameof(SharedRadioOptionsModel), ["is_inline"] = true },
+                new FwDict { ["type"] = "radio", ["field"] = "returns", ["lookup_model"] = nameof(SharedRadioOptionsModel) }
+            }
+        });
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var fields = controller.prepareShowFormFields(new FwDict { ["id"] = 7, ["delivery"] = 2, ["returns"] = 1 }, []);
+
+        var delivery = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[0]);
+        var returns = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[1]);
+
+        StringAssert.Contains(delivery, "name=\"item[delivery]\"");
+        StringAssert.Contains(returns, "name=\"item[returns]\"");
+        StringAssert.Contains(delivery, "for=\"delivery$1\"");
+        StringAssert.Contains(returns, "for=\"returns$0\"");
+        StringAssert.Contains(delivery, "Express &amp; tracked");
+        StringAssert.Contains(delivery, "form-check-inline");
+        Assert.IsFalse(returns.Contains("form-check-inline"));
+        StringAssert.Matches(delivery, new Regex("value=\"2\"\\s+checked=\"checked\""));
+        StringAssert.Matches(returns, new Regex("value=\"1\"\\s+checked=\"checked\""));
+        Assert.AreEqual(1, Regex.Matches(delivery, "checked=\"checked\"").Count);
+        Assert.AreEqual(1, Regex.Matches(returns, "checked=\"checked\"").Count);
+        foreach (var option in sharedOptions)
+        {
+            Assert.IsFalse(option.ContainsKey("field"));
+            Assert.IsFalse(option.ContainsKey("value"));
+            Assert.IsFalse(option.ContainsKey("is_inline"));
         }
     }
 
