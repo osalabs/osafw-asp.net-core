@@ -1,6 +1,9 @@
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Linq;
 
 namespace osafw.Tests;
 
@@ -510,6 +513,75 @@ public class FwReportsTests
         Assert.AreEqual("alpha", firstRow["name"]);
         Assert.IsNotNull(filter);
         Assert.AreEqual("ready", filter["status"]);
+    }
+
+    [TestMethod]
+    public void CreateFile_Xlsx_WritesWorkbookWithoutSendingItToTheResponse()
+    {
+        var directory = Directory.CreateTempSubdirectory("fw-report-xlsx-");
+        var previous = new[] { "TMP", "TEMP", "TMPDIR" }.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+        try
+        {
+            foreach (var name in previous.Keys)
+                Environment.SetEnvironmentVariable(name, directory.FullName);
+
+            Assert.AreEqual(directory.FullName, Path.TrimEndingDirectorySeparator(Path.GetTempPath()));
+
+            var context = TestHelpers.CreateHttpContext();
+            using var body = new MemoryStream();
+            context.Response.Body = body;
+            using var scope = new FwTestScope(_ => new XlsxReportDb(), context: context);
+            scope.Fw.Session("access_level", Users.ACL_SITEADMIN.ToString());
+
+            var path = FwReportsBase.createFile(scope.Fw, "xlsx_test", "xlsx");
+
+            Assert.AreEqual(0L, body.Length, "File creation must leave the response body empty.");
+            Assert.IsFalse(context.Response.Headers.ContainsKey("Content-Disposition"));
+            Assert.AreEqual(".xlsx", Path.GetExtension(path));
+            Assert.IsTrue(File.Exists(path));
+
+            using (var workbook = SpreadsheetDocument.Open(path, false))
+            {
+                var sheet = workbook.WorkbookPart?.WorksheetParts.Single().Worksheet;
+                Assert.IsNotNull(sheet);
+                var cells = sheet.Descendants<Cell>().Select(cell => cell.CellValue!.Text).ToArray();
+                CollectionAssert.AreEqual(new[] { "result", "Report marker" }, cells);
+            }
+
+            var download = FwReportsBase.createInstance(scope.Fw, "xlsx_test", new FwDict { ["format"] = "xlsx" });
+            download.setFilters();
+            download.getData();
+            download.render();
+
+            Assert.IsGreaterThan(0L, body.Length);
+            Assert.AreEqual("attachment; filename=\"Report download.xlsx\"", context.Response.Headers["Content-Disposition"].ToString());
+        }
+        finally
+        {
+            foreach (var (name, value) in previous)
+                Environment.SetEnvironmentVariable(name, value);
+
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private sealed class XlsxReportDb : RejectingDb
+    {
+        public override DBRow row(string table, FwDict where, string order_by = "")
+        {
+            Assert.AreEqual("fwreports", table);
+            Assert.AreEqual("xlsx_test", where["icode"]);
+            return new DBRow(DB.h("id", 42, "status", FwModel.STATUS_ACTIVE, "icode", "xlsx_test",
+                "iname", "XLSX test", "access_level", Users.ACL_SITEADMIN,
+                "sql_template", "select 'Report marker' as result",
+                "render_options_json", """{"xls_filename":"Report download"}"""));
+        }
+
+        public override DBList arrayp(string sql, FwDict? @params, int limit)
+        {
+            StringAssert.Contains(sql, "'Report marker' as result");
+            return [new DBRow(DB.h("result", "Report marker"))];
+        }
     }
 
     [TestMethod]
