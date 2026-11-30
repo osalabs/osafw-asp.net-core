@@ -761,6 +761,16 @@ public partial class FwDynamicController
 
     private static bool tryGetListColumnFilterNumber(object? raw, out decimal value)
     {
+        switch (raw)
+        {
+            case decimal number:
+                value = number;
+                return true;
+            case long integer:
+                value = integer;
+                return true;
+        }
+
         value = 0;
         var str = raw.toStr().Trim();
         return str.Length > 0 && decimal.TryParse(str, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
