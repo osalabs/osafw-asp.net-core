@@ -24,7 +24,7 @@
         $date.data('fw-calendar-inited', true);
 
         $date
-          .datepicker({ format: dateFormat, autoclose: autoClose })
+          .datepicker({ format: dateFormat, autoclose: autoClose, preserveTime: $date.hasClass('datetime') })
           .on('changeDate.fwCalendar', function (e) {
             if (e.viewMode == 'years' || e.viewMode == 'months') return; //do not trigger change yet, while user selecting year/month
             $(this).find('input').trigger('change');
