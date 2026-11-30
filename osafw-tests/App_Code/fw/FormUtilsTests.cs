@@ -600,6 +600,12 @@ namespace osafw.Tests
             StringAssert.StartsWith(asc.Trim(), "[nm]");
             StringAssert.EndsWith(desc.Trim(), "asc");
             StringAssert.Contains(desc, "[created]");
+
+            sortmap["mixed"] = "created DESC, id ASC, status";
+            Assert.AreEqual("[created] DESC, [id] ASC, [status]",
+                FormUtils.sqlOrderBy(db, "mixed", "asc", sortmap).TrimEnd());
+            Assert.AreEqual("[created] asc, [id] desc, [status] desc",
+                FormUtils.sqlOrderBy(db, "mixed", "desc", sortmap));
         }
     }
 }
