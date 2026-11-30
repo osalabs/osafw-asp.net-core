@@ -728,6 +728,7 @@
                     "field": "fyesno",
                     "label": "Yes or No",
                     "type": "yesno",
+                    "is_list_yesno": true,
                     "is_inline": true,
                     "class_contents": "col d-flex align-items-center"
                 },

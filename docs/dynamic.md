@@ -1256,13 +1256,15 @@ Remote modals focus the first visible form control after content loads. Use `dat
 #### type: yesno
 - Template: `/common/form/showform/yesno.html`.
 - Options: `is_inline`, plus layout keys.
+- Vue read-only list cells can opt into localized Yes/No labels with `is_list_yesno: true` on the corresponding `showform_fields` definition. This option applies only to explicit `type: "yesno"` fields; it is disabled by default. Boolean values, numeric `0`/`1`, and strings `"0"`/`"1"`/`"false"`/`"true"` receive labels, with case-insensitive Boolean strings (including SQL Server `"True"`/`"False"`). Null/empty values remain blank, and other persisted values remain visible as stored. Custom list cells, editable list checkboxes, raw row/API values, and exports keep their existing behavior.
 - Common sample:
 ```json
 {
   "type": "yesno",
   "field": "is_active",
   "label": "Active",
-  "is_inline": true
+  "is_inline": true,
+  "is_list_yesno": true
 }
 ```
 - Full sample with hint:

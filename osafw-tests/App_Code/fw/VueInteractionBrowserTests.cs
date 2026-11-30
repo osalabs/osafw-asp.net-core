@@ -256,6 +256,63 @@ public class VueInteractionBrowserTests
         await AssertNoClientErrors(page);
     }
 
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task ReadOnlyYesNoListCellsRequireOptInAndPreserveOtherValues()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<table><tbody><list-table-row v-for='row in fwStore.list_rows' :key='row.id' :row='row'></list-table-row></tbody></table>", isRealListCells: true);
+        await page.EvaluateAsync("""
+            async () => {
+                const values = [0, '0', false, 'false', 1, '1', true, 'true', '', null, 'other', 2, 'True', 'False', 'TRUE', 'FALSE', ' 1 '];
+                const fields = [
+                    {field:'enabled',type:'yesno',is_list_yesno:true},
+                    {field:'ordinary',type:'yesno'},
+                    {field:'disabled',type:'yesno',is_list_yesno:false},
+                    {field:'numeric',type:'number',is_list_yesno:true},
+                    {field:'custom',type:'yesno',is_list_yesno:true}
+                ];
+                window.originalRows = values.map((value, index) => ({id:String(index + 1), enabled:value, ordinary:value, disabled:value, numeric:value, custom:value}));
+                testStore.uioptions.list.table.rowButtons = false;
+                testStore.api.get = async () => ({
+                    showform_fields: fields,
+                    list_headers: fields.map(def => ({field_name:def.field,field_name_visible:def.field})),
+                    list_rows: structuredClone(originalRows),
+                    view_list_custom: {custom:true}
+                });
+                testStore.cellFormatter = row => 'custom:' + String(row.custom ?? '');
+                await testStore.loadIndex();
+            }
+            """);
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.list_headers[0].is_list_yesno === true && testStore.list_headers[0].input_type === 'yesno'"),
+            "Normal list loading must carry form metadata to the read-only row.");
+        await Assertions.Expect(page.Locator("td[data-fw-column='enabled']").First).ToHaveTextAsync("No");
+        CollectionAssert.AreEqual(new[] { "No", "No", "No", "No", "Yes", "Yes", "Yes", "Yes", "", "", "other", "2", "Yes", "No", "Yes", "No", " 1 " },
+            new List<string>(await page.Locator("td[data-fw-column='enabled'] .ro").AllTextContentsAsync()));
+        foreach (var field in new[] { "ordinary", "disabled", "numeric" })
+        {
+            var rawValues = await page.Locator("td[data-fw-column='" + field + "'] .ro").AllTextContentsAsync();
+            CollectionAssert.AreEqual(new[] { "0", "0", "false", "false", "1", "1", "true", "true", "", "", "other", "2", "True", "False", "TRUE", "FALSE", " 1 " }, new List<string>(rawValues));
+        }
+        await Assertions.Expect(page.Locator("td[data-fw-column='custom']").First).ToHaveTextAsync("custom:0");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => JSON.stringify(testStore.list_rows) === JSON.stringify(originalRows)"), "List formatting must preserve raw row values.");
+
+        await page.EvaluateAsync("""
+            () => {
+                testStore.canAction = () => true;
+                testStore.saveCell = () => {};
+                testStore.is_list_edit = true;
+            }
+            """);
+        var checkbox = page.Locator("#cell-1-enabled");
+        await checkbox.CheckAsync();
+        Assert.AreEqual("1", await page.EvaluateAsync<string>("() => testStore.list_rows[0].enabled"));
+        await checkbox.UncheckAsync();
+        Assert.AreEqual("0", await page.EvaluateAsync<string>("() => testStore.list_rows[0].enabled"));
+        await page.EvaluateAsync("() => testStore.is_list_edit = false");
+        await Assertions.Expect(page.Locator("td[data-fw-column='enabled']").First).ToHaveTextAsync("No");
+        await AssertNoClientErrors(page);
+    }
+
     private static string RepoRoot => TestHelpers.RepoRoot();
 
     private static string Template(string name)
@@ -347,7 +404,7 @@ public class VueInteractionBrowserTests
         {
             setup = setup.Replace("'list-cell-ro', 'list-cell-input', ", "").Replace("'list-cell-checkbox', ", "");
             foreach (var name in new[] { "list-cell-ro.html", "list-cell-input.html", "list-cell-checkbox.html" })
-                components += Regex.Replace(Template(name), @"<~[^>]+>", "");
+                components += parser.parse_string(Regex.Replace(Template(name), @"<~[^>]+>", ""), []);
         }
         foreach (var name in new[] { "list-table-header.html", "list-row-btn.html", "list-table-row.html", "list-table.html", "list-edit-pane.html", "form-control-help-block.html", "form-one-control.html", "form-one-group.html", "form-one-form-row.html", "form-one-row.html", "form-one-col.html", "form-one-fieldset.html", "form-one-def.html", "edit-header.html", "edit-form.html", "list-header.html", "view-header.html", "list-btn-multi.html" })
         {

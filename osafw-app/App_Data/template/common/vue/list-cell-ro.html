@@ -35,6 +35,16 @@
 
                 const type = this.col.input_type || this.col.type;
 
+                if (type === 'yesno' && this.col.is_list_yesno === true) {
+                    const normalizedValue = typeof v === 'string' ? v.toLowerCase() : v;
+                    if (normalizedValue === true || normalizedValue === 1 || normalizedValue === '1' || normalizedValue === 'true') {
+                        return '`Yes`';
+                    }
+                    if (normalizedValue === false || normalizedValue === 0 || normalizedValue === '0' || normalizedValue === 'false') {
+                        return '`No`';
+                    }
+                }
+
                 // Explicit types from headers
                 if (type === 'date' || type === 'date_popup') {
                     return AppUtils.formatDate(v, this.fwStore.global);
