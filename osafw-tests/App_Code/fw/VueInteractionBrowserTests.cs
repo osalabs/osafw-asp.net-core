@@ -256,6 +256,23 @@ public class VueInteractionBrowserTests
         await AssertNoClientErrors(page);
     }
 
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task VuePagination_ExposesAccessibleControlsAndTheCurrentPage()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <list-pagination :pager="[{pagenum:1,pagenum_show:2,is_cur_page:1,is_show_prev:true,pagenum_prev:0,is_show_next:true,pagenum_next:2},
+                                     {pagenum:2,pagenum_show:3}]" :pagesize="20"></list-pagination>
+            """);
+
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Previous Page", Exact = true }).CountAsync());
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Next Page", Exact = true }).CountAsync());
+        Assert.AreEqual("20", await page.GetByRole(AriaRole.Combobox, new() { Name = "Page Size", Exact = true }).InputValueAsync());
+        Assert.AreEqual(1, await page.Locator("a[aria-current=page]").CountAsync());
+        Assert.AreEqual("2", await page.Locator("a[aria-current=page]").InnerTextAsync());
+        await AssertNoClientErrors(page);
+    }
+
     private static string RepoRoot => TestHelpers.RepoRoot();
 
     private static string Template(string name)
@@ -338,7 +355,7 @@ public class VueInteractionBrowserTests
             fwApp.config.warnHandler = message => testErrors.push('Vue warning: ' + message);
             fwApp.config.errorHandler = error => testErrors.push('Vue error: ' + (error?.message ?? String(error)));
             fwApp.component('autocomplete', { props: ['modelValue'], emits: ['update:modelValue'], template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)">` });
-            for (const name of ['list-column-filter', 'list-cell-ro', 'list-cell-input', 'list-cell-date-combo', 'list-cell-select', 'list-cell-checkbox', 'att-select', 'list-pagination', 'list-btn-userlists', 'list-customize-columns'])
+            for (const name of ['list-column-filter', 'list-cell-ro', 'list-cell-input', 'list-cell-date-combo', 'list-cell-select', 'list-cell-checkbox', 'att-select', 'list-btn-userlists', 'list-customize-columns'])
                 fwApp.component(name, { template: '<span></span>' });
             </script>
             """;
@@ -357,6 +374,7 @@ public class VueInteractionBrowserTests
             components += component;
         }
         components += Regex.Replace(TemplatePath("admin/demosvue/index/vue/subtable_demos_items.html"), @"<~[^>]+>", "");
+        components += parser.parse_page("", "common/vue/list-pagination.html", []);
         foreach (var name in new[] { "list-filters.html", "list-filters-table-btn.html" })
             components += Regex.Replace(Template(name), @"<~[^>]+>", "").Replace("`Hide filters`", "Hide filters").Replace("`Show filters`", "Show filters");
         await page.SetContentAsync(diagnostics + imports + "<script type='text/x-template' id='test-root-template'>" + markup + "</script><div id='app'></div>" + setup + components + "<script type='module'>fwApp.mount('#app'); window.testReady=true;</script>");

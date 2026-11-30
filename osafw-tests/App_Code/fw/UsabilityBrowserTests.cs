@@ -196,6 +196,29 @@ public class UsabilityBrowserTests
         }
     }
     [TestMethod]
+    [DataRow("pagination.html")]
+    [DataRow("pagination_always.html")]
+    public async Task ClassicPagination_ExposesAccessibleControlsAndTheCurrentPage(string template)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var page = await browser.NewPageAsync();
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var state = new FwDict
+        {
+            ["pager"] = FormUtils.getPager(60, 1, 20),
+            ["f"] = new FwDict { ["pagesize"] = 20 }
+        };
+        await page.SetContentAsync(parser.parse_page("", "common/list/" + template, state));
+
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Previous Page", Exact = true }).CountAsync());
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Next Page", Exact = true }).CountAsync());
+        Assert.AreEqual("20", await page.GetByRole(AriaRole.Combobox, new() { Name = "Page Size", Exact = true }).InputValueAsync());
+        Assert.AreEqual(1, await page.Locator("a[aria-current=page]").CountAsync());
+        Assert.AreEqual("2", await page.Locator("a[aria-current=page]").InnerTextAsync());
+    }
+
+    [TestMethod]
     public async Task CompactFiltersFitAt320Pixels()
     {
         var root = TestHelpers.RepoRoot();
