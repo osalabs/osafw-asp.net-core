@@ -40,6 +40,57 @@ public class UsabilityBrowserTests
     }
 
     [TestMethod]
+    [DataRow("<p><strong>formatted</strong></p>")]
+    [DataRow("<html><head><title>Clipboard</title></head><body><p><strong>formatted</strong></p></body></html>")]
+    public async Task MarkdownPaste_ConvertsFormattedClipboardHtmlAtTheCursor(string html)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var page = await browser.NewPageAsync();
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions
+        {
+            TemplatesRoot = TestHelpers.TemplateRoot(),
+            GlobalsGetter = () => new FwDict { ["ASSETS_URL"] = "/assets" }
+        });
+
+        await page.RouteAsync("**/*", route => route.AbortAsync());
+        await page.RouteAsync("https://markdown.test/assets/lib/**", async route =>
+        {
+            string relative = new Uri(route.Request.Url).AbsolutePath["/assets/".Length..];
+            string type = relative.EndsWith(".css", StringComparison.Ordinal) ? "text/css" : "text/javascript";
+            await route.FulfillAsync(new() { ContentType = type, Body = await File.ReadAllTextAsync(Path.Combine(assets, relative)) });
+        });
+        await page.RouteAsync("https://markdown.test/", route => route.FulfillAsync(new()
+        {
+            ContentType = "text/html",
+            Body = """<textarea id="markdown" class="markdown">Before old after</textarea>"""
+        }));
+        await page.GotoAsync("https://markdown.test/");
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
+        string editor = parser.parse_page("", "common/markdown_editor.html", []);
+        await page.Locator("body").EvaluateAsync("(body, markup) => $(body).append(markup)", editor);
+        await page.WaitForFunctionAsync("$('#markdown').data('fw-md-inited') === true");
+
+        var markdown = page.Locator("#markdown");
+        await markdown.FocusAsync();
+        bool handled = await markdown.EvaluateAsync<bool>("""
+            (field, html) => {
+                field.setSelectionRange(7, 10);
+                const clipboard = new DataTransfer();
+                clipboard.setData('text/html', html);
+                const paste = new ClipboardEvent('paste', {clipboardData: clipboard, cancelable: true, bubbles: true});
+                return !field.dispatchEvent(paste);
+            }
+            """, html);
+
+        Assert.AreEqual("Before **formatted** after", await markdown.InputValueAsync());
+        Assert.IsTrue(handled);
+    }
+
+    [TestMethod]
     public async Task Cancel_WaitsForBlurQueueAndRequestThenLeavesWithoutStaleWarning()
     {
         using var playwright = await Playwright.CreateAsync();
