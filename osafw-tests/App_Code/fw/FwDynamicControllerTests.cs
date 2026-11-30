@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace osafw.Tests;
@@ -151,5 +152,63 @@ public class FwDynamicControllerTests
         Assert.AreEqual("{bad", ((FwDict)showFields[1])["value"]);
         StringAssert.Contains(((FwDict)showFormFields[0])["value"].toStr(), "\"b\": 2");
         Assert.AreEqual("{bad", ((FwDict)showFormFields[1])["value"]);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ClassicRadioControls_RenderOnlyConfiguredInputAttributes(bool hasControlAttributes)
+    {
+        using var scope = FwConfig.beginScope();
+        var fw = TestHelpers.CreateFw();
+        string templateRoot = TestHelpers.TemplateRoot();
+        FwConfig.GetCurrentSettings()["template"] = templateRoot;
+        var controller = new TestDynamicController(new StrList());
+        controller.init(fw);
+
+        var field = new FwDict
+        {
+            ["type"] = "radio",
+            ["field"] = "delivery",
+            ["lookup_tpl"] = "/common/sel/yn.sel",
+            ["is_inline"] = true
+        };
+        if (hasControlAttributes)
+        {
+            field["class_control"] = "me-2 delivery-option";
+            field["attrs_control"] = "data-channel=\"mail\" aria-describedby=\"delivery-help\"";
+        }
+        controller.loadControllerConfig(new FwDict { ["showform_fields"] = new FwList { field } });
+        var item = new FwDict
+        {
+            ["id"] = 7,
+            ["delivery"] = 1,
+            ["class_control"] = "record-only",
+            ["attrs_control"] = "data-source=\"record\""
+        };
+        var fields = controller.prepareShowFormFields(item, []);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = templateRoot });
+
+        var html = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[0]);
+        var radios = Regex.Matches(html, "<input type=\"radio\"[^>]*>");
+
+        Assert.AreEqual(2, radios.Count);
+        foreach (Match radio in radios)
+        {
+            StringAssert.Contains(radio.Value, "name=\"item[delivery]\"");
+            StringAssert.Contains(radio.Value, "class=\"form-check-input");
+            Assert.AreEqual(hasControlAttributes, radio.Value.Contains("class=\"form-check-input me-2 delivery-option\""));
+            Assert.AreEqual(hasControlAttributes, radio.Value.Contains("data-channel=\"mail\""));
+            Assert.AreEqual(hasControlAttributes, radio.Value.Contains("aria-describedby=\"delivery-help\""));
+        }
+        StringAssert.Contains(radios[0].Value, "id=\"delivery$0\"");
+        StringAssert.Contains(radios[0].Value, "value=\"0\"");
+        Assert.IsFalse(radios[0].Value.Contains("checked=\"checked\""));
+        StringAssert.Contains(radios[1].Value, "id=\"delivery$1\"");
+        StringAssert.Contains(radios[1].Value, "value=\"1\"");
+        StringAssert.Contains(radios[1].Value, "checked=\"checked\"");
+        StringAssert.Contains(html, "form-check-inline");
+        Assert.IsFalse(html.Contains("record-only"));
+        Assert.IsFalse(html.Contains("data-source="));
     }
 }
