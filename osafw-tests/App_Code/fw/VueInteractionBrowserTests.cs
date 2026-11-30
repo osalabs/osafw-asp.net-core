@@ -211,6 +211,68 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task NumberEditRendersCommaDecimalsWithoutChangingSaveValues()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<edit-form></edit-form>");
+        await page.EvaluateAsync("""
+            async () => {
+                testStore.base_url = '/AdminDemosVue';
+                testStore.showform_fields = [
+                    {field:'amount', type:'number', label:'Amount', min:0, max:2, step:0.25},
+                    {field:'exponent', type:'number', label:'Exponent', step:'any'},
+                    {field:'invariant', type:'number', label:'Invariant', step:'any'},
+                    {field:'grouped', type:'number', label:'Grouped', step:'any'},
+                    {field:'text', type:'input', label:'Text'},
+                    {field:'readonly', type:'number', label:'Read-only amount', is_edit_readonly:true}
+                ];
+                testStore.api.get = async (id, options) => {
+                    if (id !== 7 || options.query.mode !== 'edit') throw new Error('Expected the edit request');
+                    return {id, i:{
+                        id, amount:'1,25', exponent:'-1,234567890123456789e-2', invariant:'0.100000000000000000001',
+                        grouped:'1.234,56', text:'1,25', readonly:'1,25'
+                    }};
+                };
+                window.postedItems = [];
+                testStore.api.post = async (id, request) => {
+                    postedItems.push(JSON.parse(JSON.stringify(request)).item);
+                    return {id};
+                };
+                await testStore.openEditScreen(7);
+            }
+            """);
+
+        var amount = page.GetByRole(AriaRole.Spinbutton, new() { Name = "Amount", Exact = true });
+        Assert.AreEqual("1.25", await amount.InputValueAsync());
+        Assert.AreEqual("0", await amount.GetAttributeAsync("min"));
+        Assert.AreEqual("2", await amount.GetAttributeAsync("max"));
+        Assert.AreEqual("0.25", await amount.GetAttributeAsync("step"));
+        Assert.IsTrue(await amount.EvaluateAsync<bool>("input => input.validity.valid"));
+        Assert.AreEqual("-1.234567890123456789e-2", await page.GetByLabel("Exponent", new() { Exact = true }).InputValueAsync());
+        Assert.AreEqual("0.100000000000000000001", await page.GetByLabel("Invariant", new() { Exact = true }).InputValueAsync());
+        Assert.AreEqual("", await page.GetByLabel("Grouped", new() { Exact = true }).InputValueAsync());
+        Assert.AreEqual("1,25", await page.GetByLabel("Text", new() { Exact = true }).InputValueAsync());
+        Assert.AreEqual("1,25", await page.Locator("[data-fw-field='readonly'] .fw-edit-readonly").InnerTextAsync());
+
+        await page.EvaluateAsync("() => testStore.saveEditData()");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("""
+            () => postedItems[0].amount === '1,25' && postedItems[0].exponent === '-1,234567890123456789e-2'
+                && postedItems[0].invariant === '0.100000000000000000001' && postedItems[0].text === '1,25'
+            """), "Rendering must preserve the original strings in the untouched save payload.");
+
+        await amount.FillAsync("1.50");
+        await amount.PressAsync("Tab");
+        await page.WaitForFunctionAsync("() => postedItems.length >= 2");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => postedItems[1].amount === 1.5"));
+
+        await amount.FillAsync("");
+        await amount.PressAsync("Tab");
+        await page.WaitForFunctionAsync("() => postedItems.length >= 3");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => postedItems[2].amount === ''"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task RecordTitlesFollowCurrentRecordAndPreserveFallbackTitles()
     {
         var browser = await Browser();

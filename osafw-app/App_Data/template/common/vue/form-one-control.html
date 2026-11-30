@@ -470,7 +470,17 @@
             },
             inputValue: {
                 get() {
-                    return this.def.type === 'datetime_local' ? AppUtils.formatDateTimeLocalInput(this.value) : this.value;
+                    const value = this.value;
+                    if (this.def.type === 'datetime_local') {
+                        return AppUtils.formatDateTimeLocalInput(value);
+                    }
+                    if (this.def.type === 'number' && this.fwStore.current_screen !== 'view'
+                        && typeof value === 'string' && /^-?\d+,\d+(?:e[+-]?\d+)?$/i.test(value)) {
+                        // Untyped database rows can contain a culture-specific decimal separator.
+                        // Keep the original value in the form and adapt only what the native input displays.
+                        return value.replace(',', '.');
+                    }
+                    return value;
                 },
                 set(new_value) {
                     this.value = new_value;
