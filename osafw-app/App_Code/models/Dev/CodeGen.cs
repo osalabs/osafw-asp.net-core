@@ -1851,6 +1851,7 @@ END" + Environment.NewLine;
                         break;
                     }
 
+                case "checkbox":
                 case "switch":
                     {
                         def["value"] = tag + ">";
