@@ -1757,13 +1757,13 @@ END" + Environment.NewLine;
         foreach (string attr in "pattern multiple".Split())
         {
             if (ui.TryGetValue(attr, out object? ac))
-                sff["attrs_control"] = sff["attrs_control"] ?? "" + " " + attr + "=\"" + ac + "\"";
+                sff["attrs_control"] = (sff["attrs_control"] ?? "") + " " + attr + "=\"" + ac + "\"";
         }
         //data-* attributes
         foreach (string ui_key in ui.Keys)
         {
             if (ui_key.StartsWith("data-"))
-                sff["attrs_control"] = sff["attrs_control"] ?? "" + " " + ui_key + "=\"" + ui[ui_key] + "\"";
+                sff["attrs_control"] = (sff["attrs_control"] ?? "") + " " + ui_key + "=\"" + ui[ui_key] + "\"";
         }
 
         //label and class overrides for both form and show form
