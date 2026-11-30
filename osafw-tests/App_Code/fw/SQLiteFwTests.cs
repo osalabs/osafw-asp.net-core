@@ -5,6 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Globalization;
 using System.IO;
 
 namespace osafw.Tests;
@@ -74,6 +75,74 @@ public class SQLiteFwTests
         var connection = database.getConnection();
         scope.Fw.Dispose();
         Assert.AreEqual(ConnectionState.Closed, connection.State);
+    }
+
+    private sealed class ClassicDatePopupController : FwDynamicController
+    {
+        public override void init(FW fw)
+        {
+            base.init(fw);
+            model0 = fw.model<SqliteNotes>();
+            base_url = "/Admin/Notes";
+        }
+    }
+
+    [TestMethod]
+    [DataRow("en-US", "DATE", "02/29/2024", "2024-02-29 00:00:00")]
+    [DataRow("ar-SA", "DATE", "02/29/2024", "2024-02-29 00:00:00")]
+    [DataRow("th-TH", "DATE", "02/29/2024", "2024-02-29 00:00:00")]
+    [DataRow("ar-SA", "DATE", "", "<null>")]
+    [DataRow("en-US", "DATETIME", "02/29/2024", "2024-02-29 00:00:00")]
+    public void ClassicDatePopup_SaveActionPreservesTheSelectedCalendarDate(
+        string culture, string columnType, string submittedDate, string expected)
+    {
+        using var file = new SqliteFile();
+        using var database = file.CreateDb("archive");
+        var context = TestHelpers.CreateHttpContext();
+        context.Request.Method = "POST";
+        context.Request.Headers.Accept = "application/json";
+        using var scope = new FwTestScope(name => name is "main" or "archive" ? database : new RejectingDb(name), context: context);
+        var fw = scope.Fw;
+        database.exec($"CREATE TABLE notes (id INTEGER PRIMARY KEY, iname TEXT NOT NULL, planned_date {columnType}, upd_users_id INTEGER)");
+        database.exec("INSERT INTO notes (id, iname, planned_date) VALUES (7, 'Fixture note', '2000-01-01')");
+        database.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, iname TEXT NOT NULL, is_readonly INTEGER NOT NULL)");
+        database.insert("users", DB.h("id", 1, "iname", "Fixture editor", "is_readonly", 0));
+        fw.Session("user_id", "1");
+        fw.G["date_format"] = DateUtils.DATE_FORMAT_MDY;
+        fw.G["timezone"] = "Eastern Standard Time";
+        fw.route.method = "POST";
+
+        var controller = new ClassicDatePopupController();
+        controller.init(fw);
+        controller.loadControllerConfig(new FwDict
+        {
+            ["is_dynamic_showform"] = true,
+            ["save_fields"] = "planned_date",
+            ["showform_fields"] = new FwList
+            {
+                new FwDict
+                {
+                    ["field"] = "planned_date",
+                    ["type"] = "date_popup"
+                }
+            }
+        });
+        fw.FORM["item"] = new FwDict { ["planned_date"] = submittedDate };
+
+        var previousCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            var saved = controller.SaveAction(7);
+            Assert.AreEqual(true, ((FwDict)saved!["_json"]!)["success"]);
+
+            var persisted = database.valuep("SELECT COALESCE(strftime('%Y-%m-%d %H:%M:%S', planned_date), '<null>') FROM notes WHERE id = 7");
+            Assert.AreEqual(expected, persisted);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     [TestMethod]
