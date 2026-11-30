@@ -435,24 +435,49 @@ public partial class FwDynamicController : FwController
 
     protected virtual bool validateRequiredDynamic(int id, FwDict item)
     {
-        var result = true;
-        if (string.IsNullOrEmpty(this.required_fields) && is_dynamic_showform)
+        if (!is_dynamic_showform)
+            return this.validateRequired(id, item, this.required_fields);
+
+        FwList fields = getConfigShowFormFieldsByTab("showform_fields");
+        var is_explicit = !string.IsNullOrEmpty(this.required_fields);
+        string[] required_names;
+        if (is_explicit)
         {
-            // if required_fields not defined - fill from showform_fields
-            FwList fields = getConfigShowFormFieldsByTab("showform_fields");
-            StrList req = [];
+            required_names = Utils.qw(this.required_fields);
+        }
+        else
+        {
+            StrList required = [];
             foreach (FwDict def in fields)
             {
                 if (def["required"].toBool())
-                    req.Add(def["field"].toStr());
+                    required.Add(def["field"].toStr());
             }
 
-            if (req.Count > 0)
-                result = this.validateRequired(id, item, req.ToArray());
+            if (required.Count == 0)
+                return true;
+
+            required_names = required.ToArray();
         }
-        else
-            result = this.validateRequired(id, item, this.required_fields);
-        return result;
+
+        // The classic form posts components. Expose the combined value only to required validation.
+        FwDict? validation_item = null;
+        foreach (FwDict def in fields)
+        {
+            var field = def["field"].toStr();
+            if (def["type"].toStr() != "date_combo" || !required_names.Contains(field))
+                continue;
+
+            if (!item.ContainsKey(field + "_day") && !item.ContainsKey(field + "_mon") && !item.ContainsKey(field + "_year"))
+                continue;
+
+            validation_item ??= new FwDict(item, item.Comparer);
+            validation_item[field] = FormUtils.dateForCombo(item, field);
+        }
+
+        if (is_explicit)
+            return this.validateRequired(id, validation_item ?? item, this.required_fields);
+        return this.validateRequired(id, validation_item ?? item, required_names);
     }
 
     // simple validation via showform_fields
