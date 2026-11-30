@@ -1,0 +1,7 @@
+# Classic Dynamic native time seconds
+
+- Preserved stored seconds through the classic Dynamic native time input when the configured step supports seconds.
+- The classic Dynamic Demo Details tab enables a one-second step for its seeded values. Fields with the standard minute step keep their minute display. Native time strings with seconds save at whole-second precision. A form refresh retains the submitted minute or second value without reinterpreting it as a stored integer.
+- The regression uses the shipped Details field definition, classic ShowFormAction, stock ParsePage control, and SaveAction with a disposable SQLite model. The four second-bearing cases in the original seven-case run persisted incorrect values. Seven of eight cases failed when the redisplay check was added to the first candidate. All eight passed with the complete fix.
+- `pwsh -NoProfile -File scripts/test.ps1 -Filter 'FullyQualifiedName~ClassicDynamicNativeTime_RendersAndSavesAtTheConfiguredPrecision'` passed all eight cases. `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast` passed all 1,144 tests with the SQLite profile. `dotnet build osafw-app/osafw-app.csproj --nologo` passed with zero warnings and errors.
+- An offline Chromium probe verified native validity for emitted minute and second values and compatible edits. It used the rendered input shapes. Live SQL Server and a deployed browser form were outside the verification.
