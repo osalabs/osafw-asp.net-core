@@ -10,9 +10,9 @@ namespace osafw.Tests;
 [TestClass, TestCategory("Browser")]
 public class UsabilityBrowserTests
 {
-    private static async Task<IPage> FormPage(IBrowser browser)
+    private static async Task<IPage> FormPage(IBrowser browser, BrowserNewPageOptions? options = null)
     {
-        var page = await browser.NewPageAsync();
+        var page = await browser.NewPageAsync(options);
         await page.RouteAsync("https://audit.test/**", route => route.FulfillAsync(new() { ContentType = "text/html", Body = """
             <form id="edit" data-check-changes data-autosave>
               <input id="title" name="title"><textarea id="manual" name="manual" data-noautosave></textarea>
@@ -166,6 +166,55 @@ public class UsabilityBrowserTests
         Assert.AreEqual(2, await page.EvaluateAsync<int>("sorts.length"));
         await header.GetByText("Title", new() { Exact = true }).ClickAsync();
         Assert.AreEqual("descending", await header.GetAttributeAsync("aria-sort"));
+    }
+
+    [TestMethod]
+    [DataRow("America/Chicago", "UTC", "2026-11-30T00:30:00Z", "2026-11-30", "2026-11-24", "2026-11-01")]
+    [DataRow("America/Los_Angeles", "America/Chicago", "2026-07-01T05:30:00Z", "2026-07-01", "2026-06-25", "2026-06-02")]
+    [DataRow("America/Chicago", null, "2026-11-30T00:30:00Z", "2026-11-29", "2026-11-23", "2026-10-31")]
+    [DataRow("America/Chicago", "Invalid/Profile", "2026-11-30T00:30:00Z", "2026-11-30", "2026-11-24", "2026-11-01")]
+    public async Task ClassicDateShortcuts_UseProfileCalendarAndApplyAbsoluteDraft(string browserZone, string? profileZone,
+        string instant, string today, string weekFrom, string monthFrom)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await FormPage(browser, new() { Offline = true, TimezoneId = browserZone });
+        await page.Clock.SetFixedTimeAsync(instant);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var markup = parser.parse_page("", "common/list/filters/date_range.html", new FwDict
+        {
+            ["filter"] = new FwDict { ["field"] = "event_utc", ["quick_timezone"] = profileZone },
+        });
+        await page.EvaluateAsync("""
+            markup => {
+                document.body.insertAdjacentHTML('beforeend', '<form id="date-filter" data-list-filter><input name="f[is_search]" value="0"></form>'
+                    + '<table class="list" data-filter="#date-filter"><thead><tr class="search"><th>' + markup + '</th></tr></thead></table>');
+                fw.setup_handlers();
+                window.appliedDates = [];
+                $('#date-filter').on('submit', function (event) {
+                    event.preventDefault();
+                    appliedDates.push($(this).find('input[name="search[event_utc]"]').val());
+                });
+            }
+            """, markup);
+
+        var from = page.Locator("[data-column-filter-from]");
+        var to = page.Locator("[data-column-filter-to]");
+        foreach (var (label, start) in new[] { ("Today", today), ("Week", weekFrom), ("30", monthFrom) })
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = label, Exact = true }).ClickAsync();
+            Assert.AreEqual(start, await from.InputValueAsync());
+            Assert.AreEqual(today, await to.InputValueAsync());
+        }
+
+        await from.FillAsync(weekFrom);
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("appliedDates.length"));
+        await page.Locator("[data-column-filter-apply]").ClickAsync();
+        var payload = Utils.jsonDecodeDict(await page.EvaluateAsync<string>("appliedDates[0]"))!;
+        Assert.HasCount(3, payload);
+        Assert.AreEqual("date_range", payload["type"]);
+        Assert.AreEqual(weekFrom, payload["from"]);
+        Assert.AreEqual(today, payload["to"]);
     }
 
     [TestMethod]

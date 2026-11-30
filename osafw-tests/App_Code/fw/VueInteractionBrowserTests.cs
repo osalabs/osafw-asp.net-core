@@ -70,6 +70,51 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("America/Chicago", "UTC", "2026-11-30T00:30:00Z", "2026-11-30", "2026-11-24", "2026-11-01")]
+    [DataRow("America/Los_Angeles", "America/Chicago", "2026-07-01T05:30:00Z", "2026-07-01", "2026-06-25", "2026-06-02")]
+    [DataRow("America/Chicago", null, "2026-11-30T00:30:00Z", "2026-11-29", "2026-11-23", "2026-10-31")]
+    [DataRow("America/Chicago", "Invalid/Profile", "2026-11-30T00:30:00Z", "2026-11-30", "2026-11-24", "2026-11-01")]
+    public async Task VueDateShortcuts_UseProfileCalendarAndApplyAbsoluteDraft(string browserZone, string? profileZone,
+        string instant, string today, string weekFrom, string monthFrom)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-column-filter v-if='fwStore.list_headers.length' :header='fwStore.list_headers[0]'></list-column-filter>",
+            timezoneId: browserZone, isRealColumnFilter: true);
+        await page.Clock.SetFixedTimeAsync(instant);
+        await page.AddScriptTagAsync(new() { Url = "/lib/bootstrap/js/bootstrap.bundle.min.js" });
+        await page.EvaluateAsync("""
+            profileZone => {
+                testStore.is_initial_load = false;
+                testStore.list_headers = [{field_name: 'event_utc', field_name_visible: 'Event', search_value: '',
+                    filter: {type: 'date_range', quick_timezone: profileZone}}];
+                window.appliedDates = [];
+                testStore.api.get = async (_, options) => { appliedDates.push(options.query['search[event_utc]']); return {}; };
+            }
+            """, profileZone);
+        await page.Locator(".fw-column-filter-summary").ClickAsync();
+
+        var dates = page.Locator(".fw-column-filter-menu input[type='date']");
+        foreach (var (label, start) in new[] { ("Today", today), ("Week", weekFrom), ("30", monthFrom) })
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = label, Exact = true }).ClickAsync();
+            Assert.AreEqual(start, await dates.Nth(0).InputValueAsync());
+            Assert.AreEqual(today, await dates.Nth(1).InputValueAsync());
+        }
+
+        await dates.Nth(0).FillAsync(weekFrom);
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("appliedDates.length"));
+        Assert.AreEqual("", await page.EvaluateAsync<string>("testStore.list_headers[0].search_value"));
+        await page.Locator("[data-column-filter-apply]").ClickAsync();
+        await page.WaitForFunctionAsync("appliedDates.length === 1");
+        var payload = Utils.jsonDecodeDict(await page.EvaluateAsync<string>("appliedDates[0]"))!;
+        Assert.HasCount(3, payload);
+        Assert.AreEqual("date_range", payload["type"]);
+        Assert.AreEqual(weekFrom, payload["from"]);
+        Assert.AreEqual(today, payload["to"]);
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task SortHeadersSupportKeyboardWithoutCapturingResizeControls()
     {
         var browser = await Browser();
@@ -271,11 +316,12 @@ public class VueInteractionBrowserTests
             .Replace("<~/common/icons/x>", "<span aria-hidden=\"true\">&#215;</span>"); // Preserve nested icon hit targeting without loading fonts.
     }
 
-    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false)
+    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false,
+        string? timezoneId = null, bool isRealColumnFilter = false)
     {
         var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets");
         if (!File.Exists(Path.Combine(assets, "lib/vue/vue.esm-browser.js"))) Assert.Inconclusive("Restore frontend libraries, or set FW_BROWSER_ASSETS_ROOT to a restored assets directory.");
-        var context = await browser.NewContextAsync(new() { Offline = true });
+        var context = await browser.NewContextAsync(new() { Offline = true, TimezoneId = timezoneId });
         await context.RouteAsync("**/*", async route =>
         {
             var uri = new Uri(route.Request.Url);
@@ -343,6 +389,11 @@ public class VueInteractionBrowserTests
             </script>
             """;
         var components = "";
+        if (isRealColumnFilter)
+        {
+            setup = setup.Replace("'list-column-filter', ", "");
+            components += parser.parse_string(Regex.Replace(Template("list-column-filter"), @"<~[^>]+>", ""), []);
+        }
         if (isRealListCells)
         {
             setup = setup.Replace("'list-cell-ro', 'list-cell-input', ", "").Replace("'list-cell-checkbox', ", "");
