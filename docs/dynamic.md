@@ -1356,6 +1356,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 - Template: `/common/form/showform/date_combo.html`.
 - Options: `class_control` (applies to all three selects), plus layout keys.
 - Save behavior: normalizes the combined value to SQL `YYYY-MM-DD`.
+- In Vue inline editing, the cell keeps incomplete or invalid date parts until the date can be saved. Selecting a blank part can clear a saved optional date.
 - Common sample:
 ```json
 {
