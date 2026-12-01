@@ -4,6 +4,11 @@
   "defaultDestination": "wwwroot/assets/lib",
   "libraries": [
     {
+      "library": "html2canvas@1.4.1",
+      "destination": "wwwroot/assets/lib/html2canvas",
+      "files": ["html2canvas.min.js"]
+    },
+    {
       "library": "bootstrap@5.3.6",
       "destination": "wwwroot/assets/lib/bootstrap",
       "files": [

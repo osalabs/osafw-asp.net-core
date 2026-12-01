@@ -1,6 +1,11 @@
 <hr>
 <~logged_menu if="SESSION[user_id]" inline>
 <div class="sidebar-user-menu">
+  <~app_feedback if="GLOBAL[is_app_feedback_visible]" inline>
+    <button type="button" class="btn btn-outline-secondary btn-sm mb-2 fw-feedback-trigger" data-app-feedback-open aria-haspopup="dialog" disabled>
+      <span aria-hidden="true"><~/common/icons/bug></span> `Feedback`
+    </button>
+  </~app_feedback>
   <div class="dropdown">
     <a href="#" class="d-flex align-items-center nav-link text-decoration-none dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
       <~/layout/user_avatar if="SESSION[user_avatar_link]">

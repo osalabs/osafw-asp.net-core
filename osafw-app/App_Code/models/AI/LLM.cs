@@ -1,10 +1,12 @@
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using OpenAI;
+using OpenAI.Audio;
 using OpenAI.Embeddings;
 using OpenAI.Responses;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -99,6 +101,14 @@ public class LLM : FwModel
         {
             throw new ApplicationException("Failed to generate embedding from OpenAI.", ex);
         }
+    }
+
+    /// <summary>Transcribes a caller-validated audio stream using the same configured OpenAI credentials.</summary>
+    public async Task<string> transcribeAudioAsync(Stream audio, string filename, string model, CancellationToken cancellationToken)
+    {
+        AudioClient client = openAiClient().GetAudioClient(model);
+        var result = await client.TranscribeAudioAsync(audio, filename, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return result.Value.Text;
     }
 
     public string responseText(string model, string system_prompt, string user_prompt)

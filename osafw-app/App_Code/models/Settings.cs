@@ -46,6 +46,8 @@ public class Settings : FwSettings
             return;
 
         isGlobalsLoaded = true;
+        fw.G["is_app_feedback_visible"] = fw.isLogged && fw.userAccessLevel >= Users.ACL_MEMBER
+            && fw.config("APP_FEEDBACK_ENABLED").toBool();
         try
         {
             fw.G["SITE_NAME"] = read("SITE_NAME");

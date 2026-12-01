@@ -1,0 +1,48 @@
+<dialog class="fw-feedback" id="fw-app-feedback"
+        aria-labelledby="fw-feedback-title" aria-describedby="fw-feedback-help"
+        data-url="<~ROOT_URL>/AppFeedback" data-xss="<~SESSION[XSS]>">
+  <header class="fw-feedback-header">
+    <div>
+      <h2 id="fw-feedback-title">`Send feedback`</h2>
+      <p id="fw-feedback-help">`Mark the page and describe what you want to change or fix.`</p>
+    </div>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-feedback="cancel">`Cancel`</button>
+  </header>
+
+  <div class="fw-feedback-body">
+    <section class="fw-feedback-preview" aria-label="`Screenshot annotation`">
+      <div class="fw-feedback-tools" role="group" aria-label="`Annotation tools`">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-tool="pen" aria-pressed="true"><span aria-hidden="true"><~/common/icons/pencil-fill></span> `Pen`</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-tool="circle" aria-pressed="false">`Circle`</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-tool="text" aria-pressed="false">`Text`</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-tool="redact" aria-pressed="false">`Redact`</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-feedback="undo">`Undo`</button>
+        <button type="button" class="btn btn-link btn-sm" data-feedback="remove">`Remove screenshot`</button>
+        <input class="form-control form-control-sm" type="text" data-feedback="annotation" maxlength="160"
+               placeholder="`Type a label, then click the screenshot`" aria-label="`Screenshot label`" hidden>
+      </div>
+      <div class="fw-feedback-stage">
+        <canvas data-feedback="canvas" hidden aria-label="`Screenshot with your annotations`"></canvas>
+        <p data-feedback="capture-status" role="status"></p>
+      </div>
+    </section>
+
+    <section class="fw-feedback-compose" aria-label="`Feedback conversation`">
+      <div class="fw-feedback-history" data-feedback="history" role="log" aria-label="`Conversation`" hidden></div>
+      <label for="fw-feedback-message" class="form-label">`Describe the issue or idea`</label>
+      <textarea id="fw-feedback-message" class="form-control" data-feedback="message" rows="5" maxlength="2400"
+                placeholder="`What should change?`" autofocus></textarea>
+      <div class="fw-feedback-actions">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-feedback="mic" aria-pressed="false"><i class="bi bi-mic" aria-hidden="true"></i> <span data-feedback="mic-label">`Start mic`</span></button>
+        <button type="button" class="btn btn-link btn-sm" data-feedback="discard-audio" hidden>`Discard audio`</button>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-feedback="ask">`Ask AI`</button>
+      </div>
+      <p class="fw-feedback-privacy">`The mic starts when allowed. OpenAI processes voice and helps draft the report. Review the screenshot and redact private information before submitting.`</p>
+      <p class="fw-feedback-status" data-feedback="status" role="status" aria-live="polite"></p>
+      <button type="button" class="btn btn-primary" data-feedback="submit">`Submit feedback`</button>
+    </section>
+  </div>
+</dialog>
+<link rel="stylesheet" href="<~GLOBAL[ASSETS_URL]>/css/app-feedback.css?v<~GLOBAL[SITE_VERSION]>">
+<script src="<~GLOBAL[ASSETS_URL]>/lib/html2canvas/html2canvas.min.js" defer></script>
+<script src="<~GLOBAL[ASSETS_URL]>/js/app-feedback.js?v<~GLOBAL[SITE_VERSION]>" defer></script>

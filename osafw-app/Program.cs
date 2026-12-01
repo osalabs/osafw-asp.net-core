@@ -271,6 +271,20 @@ public static class Program
                 return;
             }
 
+            if (request.Path.StartsWithSegments(AppFeedbackController.ROUTE_PREFIX, StringComparison.OrdinalIgnoreCase))
+            {
+                FwSettings.markSensitiveRequest();
+                var sizeLimit = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+                if (sizeLimit is { IsReadOnly: false })
+                    sizeLimit.MaxRequestBodySize = AppFeedbackController.MAX_REQUEST_BYTES;
+
+                if (request.ContentLength > AppFeedbackController.MAX_REQUEST_BYTES)
+                {
+                    response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                    return;
+                }
+            }
+
             // Call the FW "core" pipeline
             FW.run(context, app.Configuration);
         });

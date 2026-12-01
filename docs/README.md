@@ -17,6 +17,8 @@ Open only the canonical documentation needed for the task. This map identifies t
 - [design_system.html](design_system.html): Bootstrap-based UI conventions, themes, tokens, and components.
 - [layout.md](layout.md): list/view/edit rationale, shared layout structure, CRUD headers, and theming extension points.
 - [dashboard.md](dashboard.md): dashboard pane types and extension patterns.
+- [feedback.md](feedback.md) explains the in-app feedback composer, OpenAI settings, and receiver contract.
+
 - [assistant.md](assistant.md): optional read-only RAG assistant, configuration, indexing, retrieval, and vector backends.
 - [deploy.md](deploy.md): Windows/IIS deployment prerequisites, scripts, verification, and recovery.
 - [reports.md](reports.md): hardcoded and Site Admin-managed reports.
