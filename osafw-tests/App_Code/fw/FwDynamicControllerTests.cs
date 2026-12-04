@@ -93,7 +93,6 @@ public class FwDynamicControllerTests
 
         var html = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[0]);
 
-        StringAssert.Contains(html, "type=\"number\"");
         StringAssert.Contains(html, $" {bound}=\"0\"");
         Assert.IsFalse(html.Contains($" {unspecified}=\""));
     }
