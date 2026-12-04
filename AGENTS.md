@@ -59,7 +59,7 @@
 - Authorize attachments before linking, serving, or issuing S3 redirects. Block or force-download active content and retain safe image-decode limits.
 - Gate dev/admin tools, generated SQL/files, assistant calls, and schema writes by environment, allowlists, resource authorization, and sensitive-telemetry redaction. Parameterize SQL values and model constants through `DB`; use model `qTable()` identifiers and the indented clause/condition formatting in `docs/db.md#sql-readability`.
 
-- Retain tests for identifiable regression risks, not assignment round trips or incidental wording; follow `docs/agents/verification.md` for test selection, temporary probes, and automatic profiles.
+- Retain tests for distinct regression risks. Use focused renders for routine template text and markup, and avoid repeat tests for covered ParsePage behavior or direct assignments. Follow [verification.md](docs/agents/verification.md) for test selection, temporary probes, and profiles.
 
 ## Compatibility and closeout
 
