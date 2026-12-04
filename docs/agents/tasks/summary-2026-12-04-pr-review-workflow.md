@@ -1,0 +1,14 @@
+# PR review workflow pilot
+
+## Outcome
+
+Prepared a review-only pilot for individual PRs and batches. The target repository supplies its policy, independent technical review follows the existing router, and publishing, approving, merging and release retain separate authority. Copied apps preserve their versioned policy. The initial limits are five runtime files and 120 added plus removed runtime lines.
+
+## Verification
+
+- Ran `Get-PrReviewFacts.ps1` against merged PRs #403, #377 and #308. Checked exact runtime, test and documentation counts for #403, a protected path for #377, and both limits plus SQL and new C# signals for #308.
+- Checked a divergent head against its Git merge base, an empty diff, and rejection of a non-commit-ID argument. Confirmed the protected-path case under Windows PowerShell 5.1.
+- Checked a binary change in `f0fa01f4` and both paths of a rename in `783000a2`. Binary line counts were null and the removed path retained its deletion signal.
+- A disposable policy copy on the #403 diff confirmed an app-owned protected path, equality and one-line-over behavior at the configured limit, and rejection of an absolute path. The tool also rejected a tree object in place of a commit.
+- Independent technical review used the agent-workflow overlay. The instruction-pack validator, ten-file text format check and `git diff --check` passed.
+- The pilot is local and uncommitted. No live backlog dispositions, approvals or merges were exercised.

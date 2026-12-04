@@ -15,6 +15,7 @@
 | Non-trivial request validation, execution, permissions, summaries | [workflow.md](docs/agents/workflow.md) |
 | Build, tests, providers, worktrees, cleanup | [verification.md](docs/agents/verification.md) |
 | Runtime, schema, template, script, test, runtime-config, or risky shared-workflow review | [review-routing.md](docs/agents/review-routing.md), then [code_reviewer.md](docs/agents/code_reviewer.md) and triggered overlays |
+| PR review, batch triage, merge eligibility and decision recording | [pr-review.md](docs/agents/pr-review.md) |
 | Stable architecture / terms | [domain.md](docs/agents/domain.md), [glossary.md](docs/agents/glossary.md) |
 | Optional IDE/MCP capabilities | [mcp.md](docs/agents/mcp.md) |
 | A useful FPF question at any stage | [fpf.md](docs/agents/fpf.md); read the selected edition's `USING-FPF.md` before relying on methods |

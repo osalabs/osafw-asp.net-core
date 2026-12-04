@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "limits": {
+    "maxRuntimeFiles": 5,
+    "maxRuntimeChangedLines": 120
+  },
+  "documentationPaths": [
+    "docs/",
+    "README.md",
+    "AGENTS.md",
+    "CLAUDE.md"
+  ],
+  "testPaths": [
+    "osafw-tests/"
+  ],
+  "ownerPaths": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".github/",
+    ".codex/",
+    ".gitattributes",
+    ".gitmodules",
+    "docs/agents/pr-review-policy.json",
+    "docs/agents/pr-review.md",
+    "docs/agents/review-routing.md",
+    "docs/agents/code_reviewer.md",
+    "docs/agents/workflow.md",
+    "docs/agents/verification.md",
+    "docs/agents/instruction-pack.json",
+    "docs/agents/reviewers/",
+    "docs/agents/tools/",
+    "docs/prompts/",
+    "scripts/",
+    "osafw-app/Program.cs",
+    "osafw-app/osafw-app.csproj",
+    "osafw-tests/osafw-tests.csproj"
+  ],
+  "eligibleChanges": [
+    "Documentation corrections and test maintenance with identifiable retained coverage.",
+    "Localized presentation, accessibility or template fixes that preserve actions, form inputs and page-state contracts.",
+    "Small fixes in an existing model, controller or utility that restore intended behavior with focused evidence.",
+    "An ordinary non-unique index or optional non-key column with compatible defaults, verified upgrade and fresh schema, and acceptable provider-specific deployment impact."
+  ],
+  "ownerDecisions": [
+    "Security, access, secrets, sensitive data, destructive operations or changes in business policy.",
+    "A new table, relationship, key or constraint, destructive DDL, backfill, required migration ordering, or uncertain locking or deployment impact.",
+    "New architectural boundaries such as services, interfaces, base classes, helper types or partials. An explicitly requested conventional table model or screen controller can use existing patterns, but its schema, access and feature scope still need assessment.",
+    "Breaking or widening public, copied-application, routing, config, scaffold or persistence contracts.",
+    "Substantial removal of existing behavior or regression coverage, broad rewrites, dependencies, builds, releases or changes to agent controls. Assess large test or documentation removals even when runtime counts are small."
+  ]
+}
