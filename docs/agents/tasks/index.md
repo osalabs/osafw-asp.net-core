@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-classic-autocomplete-configured-placeholder.md` - Honors the configured placeholder in Classic autocomplete.
 - `summary-2026-11-30-list-date-filter-accessible-labels.md` - Give Classic and Vue date filters accessible names and document when to retain template tests.
 - `summary-2026-11-30-framework-development-intent.md` - Made framework intent discoverable from AGENTS.md and documented how modules reuse CRUD, lookup maintenance, and shared screens.
 - `summary-2026-11-21-session-revocation.md` - Cached recently inactive users for session cleanup and restricted web table recreation to Development and Site Admin access.
