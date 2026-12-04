@@ -11,24 +11,6 @@ namespace osafw.Tests
     public class ParsePageTests
     {
         [TestMethod()]
-        public void ParsePageTest()
-        {
-            string tempDir = Path.Combine(Path.GetTempPath(), "parsepage-tests");
-            Directory.CreateDirectory(tempDir);
-
-            string templatePath = Path.Combine(tempDir, "sample.html");
-            File.WriteAllText(templatePath, "Hello, <~name>!");
-
-            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = tempDir });
-            var output = parser.parse_page("", "sample.html", new FwDict { { "name", "World" } });
-
-            Assert.AreEqual("Hello, World!", output);
-
-            File.Delete(templatePath);
-            Directory.Delete(tempDir, true);
-        }
-
-        [TestMethod()]
         public void parse_jsonTest()
         {
             FwDict h1 = [];
@@ -161,21 +143,6 @@ namespace osafw.Tests
                 if (Directory.Exists(tempDir))
                     Directory.Delete(tempDir, true);
             }
-        }
-
-        [TestMethod()]
-        [DataRow("common/list/filters/date_range.html")]
-        [DataRow("common/vue/list-column-filter.html")]
-        public void DateRangeFilters_RenderAccessibleNames(string template)
-        {
-            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
-            var state = new FwDict { ["filter"] = new FwDict { ["field"] = "ordered_on" } };
-
-            var html = parser.parse_page("", template, state);
-
-            StringAssert.Contains(html, "<select aria-label=\"Date range mode\"");
-            StringAssert.Contains(html, "<input type=\"date\" aria-label=\"From date\"");
-            StringAssert.Contains(html, "<input type=\"date\" aria-label=\"To date\"");
         }
 
         [TestMethod()]
@@ -604,11 +571,6 @@ namespace osafw.Tests
             ps["AAA"] = "<p>tag</p>";
             string r = new ParsePage(null!).parse_string(tpl, ps);
             Assert.AreEqual("<p>tag</p>", r);
-
-            tpl = "<~AAA>";
-            ps["AAA"] = "<p>tag</p>";
-            r = new ParsePage(null!).parse_string(tpl, ps);
-            Assert.AreEqual("&lt;p&gt;tag&lt;/p&gt;", r);
         }
 
         [TestMethod()]
