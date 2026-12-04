@@ -97,7 +97,7 @@ Short summary how to deploy without VS publish (from clone git repo):
 ```
 
 ### REST mappings
-Controllers automatically directly mapped to URLs, so developer doesn't need to write routing rules:
+FW maps URLs to controller actions by convention.
 
   - `GET /Controller` - list view `IndexAction()`
   - `GET /Controller/ID` - one record view `ShowAction()`
@@ -105,59 +105,59 @@ Controllers automatically directly mapped to URLs, so developer doesn't need to 
   - `GET /Controller/ID/edit` - one record edit form `ShowFormAction()`
   - `GET /Controller/ID/delete` - one record delete confirmation form `ShowDeleteAction()`
   - `POST /Controller` - insert new record `SaveAction()`
-  - `PUT /Controller` - update multiple records `SaveMultiAction()`
-  - `POST/PUT /Controller/ID` - update record `SaveAction()`
+  - `PUT /Controller` or `PATCH /Controller` - update multiple records `SaveMultiAction()`
+  - `POST /Controller/ID`, `PUT /Controller/ID`, or `PATCH /Controller/ID` - update record `SaveAction()`
   - `DELETE /Controller/ID` - delete record `DeleteAction()`
   - `GET/POST /Controller/(Something)[/ID]` - call for arbitrary action from the controller `SomethingAction()`
 
-For example `GET /Products` will call `ProductsController.IndexAction()`
-And this will cause rendering templates from `/App_Data/templates/products/index`
+A `GET /Products` request calls `ProductsController.IndexAction()`. If the action returns page state, ParsePage uses `osafw-app/App_Data/template/products/index/` as its default template directory.
 
 ### Request Flow
 
-highlighted as bold is where you could place your code.
+`FW.run()` initializes the request, dispatches it, and runs the end-of-request hook. Extend the flow through the existing hooks and actions.
 
-- `FW.run()`
-  - **`FwHooks.initRequest()`** - place code here which need to be run on request start
-- `fw.dispatch()` - performs REST urls matching and calls controller/action, if no controller found calls `HomeController.NotFoundAction()`, if no requested action found in controller - calls controller action defined in contoller's `route_default_action` (either "index" or "show")
-  - `fw._auth()`  - check if user can access requested controller/action, also performs basic CSRF validation
-  - `fw.call_controller()`
-    - **`SomeController.init()`** - place code here which need to be run every time request comes to this controller
-    - **`SomeController.SomeAction()`** - your code for particular action
-      - **`SomeModel.someMethod()`** - controllers may call model's methods, place most of your business logic in models
-- `fw.Finalize()`
+- `fw.initRequest()` calls **`FwHooks.initRequest()`** for request-wide setup.
+- `fw.dispatch()` resolves the route and calls `fw.callRoute()`, which applies route access checks, initializes the controller, and invokes the action through `fw.callController()`.
+  - Use **`SomeController.init()`** for controller-wide setup.
+  - Use **`SomeController.SomeAction()`** to coordinate the request and invoke **`SomeModel.someMethod()`** for business rules and data access.
+- `fw.endRequest()` calls **`FwHooks.finalizeRequest()`**.
 
-#### Examples:
+If FW cannot find a controller, it uses `HomeController.NotFoundAction()`. For a missing action, FW checks the controller's `route_default_action` before falling back to a static template.
+
+Custom actions that change state call `enforcePost()` before side effects. See [Framework architecture and conventions](docs/architecture.md#follow-a-request-through-the-framework).
+
+#### Examples
+
 - GET /Admin/Users
   - `FwHooks.initRequest()`
-  - `AdminUsers.init()`
-  - `AdminUsers.IndexAction()`
+  - `AdminUsersController.init()`
+  - `AdminUsersController.IndexAction()`
   - then ParsePage parses templates from `/template/admin/users/index/`
 
 - GET /Admin/Users/123/edit
   - `FwHooks.initRequest()`
-  - `AdminUsers.init()`
-  - `AdminUsers.ShowFormAction(123)`
+  - `AdminUsersController.init()`
+  - `AdminUsersController.ShowFormAction(123)`
     - `Users.one(123)`
   - then ParsePage parses templates from `/template/admin/users/showform/`
 
 - POST /Admin/Users/123
   - `FwHooks.initRequest()`
-  - `AdminUsers.init()`
-  - `AdminUsers.SaveAction(123)`
+  - `AdminUsersController.init()`
+  - `AdminUsersController.SaveAction(123)`
     - `Users.update(123)`
-  - `fw.redirect("/Admin/Users/123/edit")` //redirect back to edit screen after db updated
+  - `afterSave()` handles the response after the update
 
-- GET /Admin/Users/(Custom)/123?param1=1&param2=ABC - controller's custom action (non-standard REST)
+- GET /Admin/Users/(Custom)/123?param1=1&param2=ABC - assuming the app defines a `CustomAction`
   - `FwHooks.initRequest()`
-  - `AdminUsers.init()`
-  - `AdminUsers.CustomAction(123)` - here you can get params using `reqi("param1") -> 1` and `reqs("params") -> "ABC"`
+  - `AdminUsersController.init()`
+  - `AdminUsersController.CustomAction(123)` - here you can get params using `reqi("param1") -> 1` and `reqs("param2") -> "ABC"`
   - then ParsePage parses templates from `/template/admin/users/custom/` unless you redirect somewhere else
 
 - POST /Admin/Users/(Custom)/123 with posted params `param1=1` and `param2=ABC`
   - `FwHooks.initRequest()`
-  - `AdminUsers.init()`
-  - `AdminUsers.CustomAction(123)` - here you can still get params using `reqi("param1") -> 1` and `reqs("params") -> "ABC"`
+  - `AdminUsersController.init()`
+  - `AdminUsersController.CustomAction(123)` - here you can still get params using `reqi("param1") -> 1` and `reqs("param2") -> "ABC"`
   - then ParsePage parses templates from `/template/admin/users/custom/` unless you redirect somewhere else
 
 #### Flow in IndexAction
