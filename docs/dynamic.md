@@ -844,6 +844,7 @@ Dynamic and Vue button configs still use icon CSS class strings such as `"bi bi-
 
 #### type: select
 - Template: `/common/form/showform/select.html`.
+- Developer Tools **Extract** preserves file-backed `lookup_tpl` options and the current record's selection in the generated static form, including `multiple`. Template-root paths start with `/`; bare and `./` paths remain relative to the controller template directory. Automatic extraction accepts ordinary ASCII letters, digits, `_`, `-`, and dots within path components ending in `.sel`, with a simple identifier field name. Traversal segments and template syntax are excluded. Other sources and unsupported path/field forms retain the manual `select_TODO` placeholder.
 - Options:
   - Data sources: `lookup_model` (+ `lookup_params`), `lookup_tpl`, or inline `options` dictionary.
   - Blank options: `is_option0` (value `0`), `is_option_empty` (empty value), `option0_title`.
