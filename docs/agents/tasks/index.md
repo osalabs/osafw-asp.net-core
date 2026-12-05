@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-scaffold-sqlite-lookup-update.md` - Generated replayable SQLite lookup registration scripts for new and existing virtual lookups.
 - `summary-2026-11-30-deploy-task-keep-drive-root.md` - Preserves absolute drive and UNC roots in deployment task setup.
 - `summary-2026-11-30-pagination-accessible-labels.md` - Named standard classic and Vue pagination controls and exposed the current page to assistive technology.
 - `summary-2026-11-30-responsive-pagination-wrap.md` - Wrapped classic and Vue pagination on narrow screens with Bootstrap and verified the eleven-page window in Chromium.
