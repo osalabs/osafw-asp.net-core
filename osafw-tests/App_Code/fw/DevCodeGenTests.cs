@@ -150,6 +150,53 @@ public class DevCodeGenTests
     }
 
     [TestMethod]
+    public void UpdateControllerConfig_UsesSignedInt32BoundsForOrdinaryIntFields()
+    {
+        var fw = TestHelpers.CreateFw();
+        var bounded = Field("bounded_change", "int", 0, isNullable: false);
+        bounded["ui"] = new FwDict { ["min"] = -10, ["max"] = 20 };
+        var wide = Field("wide_count", "int", 0, isNullable: false);
+        wide["fw_subtype"] = "bigint";
+        var config = new FwDict();
+        var entity = new FwDict
+        {
+            ["model_name"] = "GeneratedCounts",
+            ["table"] = "generated_counts",
+            ["is_fw"] = true,
+            ["controller"] = new FwDict
+            {
+                ["url"] = "/Admin/GeneratedCounts",
+                ["title"] = "Generated Counts",
+                ["type"] = "dynamic"
+            },
+            ["fields"] = new FwList
+            {
+                Field("id", "int", 0, isNullable: false, isIdentity: true),
+                Field("net_change", "int", 0, isNullable: false),
+                bounded,
+                wide
+            },
+            ["foreign_keys"] = new FwList()
+        };
+
+        InvokeUpdateControllerConfig(fw, entity, config);
+
+        var fields = (FwList)config["showform_fields"]!;
+        var signedField = FindField(fields, "net_change");
+        Assert.AreEqual("number", signedField["type"]);
+        Assert.AreEqual(int.MinValue, signedField["min"]);
+        Assert.AreEqual(int.MaxValue, signedField["max"]);
+
+        var explicitField = FindField(fields, "bounded_change");
+        Assert.AreEqual(-10, explicitField["min"]);
+        Assert.AreEqual(20, explicitField["max"]);
+
+        var wideField = FindField(fields, "wide_count");
+        Assert.AreEqual(0, wideField["min"]);
+        Assert.AreEqual(999999, wideField["max"]);
+    }
+
+    [TestMethod]
     public void UpdateControllerConfig_RemovesCopiedDemoTabFields()
     {
         var fw = TestHelpers.CreateFw();

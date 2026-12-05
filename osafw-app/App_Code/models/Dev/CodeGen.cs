@@ -995,9 +995,9 @@ END" + Environment.NewLine;
                         sff["class_contents"] = "col-md-4";
                         if (!(sys_fields.ContainsKey(fld_name) || fld_name.EndsWith("_id")))
                         {
-                            //for number non-ids - add min/max
-                            sff["min"] = 0;
-                            sff["max"] = 999999;
+                            bool is_int32 = fld["fw_subtype"].toStr() == "int";
+                            sff["min"] = is_int32 ? int.MinValue : 0;
+                            sff["max"] = is_int32 ? int.MaxValue : 999999;
                         }
                     }
                 }
