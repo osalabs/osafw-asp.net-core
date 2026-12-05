@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-attachment-preserve-inactive-category.md` - Preserved the saved inactive upload category when editing attachment metadata.
 - `summary-2026-11-30-vue-inline-select-empty-option-title.md` - Shows configured blank-option labels in Vue inline selects.
 - `summary-2026-11-30-xlsx-download-temp-cleanup.md` - Remove each browser-owned XLSX workbook after its response send.
 - `summary-2026-11-30-vue-inline-enter-single-save.md` - Prevents duplicate Vue inline saves when Enter moves focus.
