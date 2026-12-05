@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-xlsx-download-temp-cleanup.md` - Remove each browser-owned XLSX workbook after its response send.
 - `summary-2026-11-30-vue-inline-enter-single-save.md` - Prevents duplicate Vue inline saves when Enter moves focus.
 - `summary-2026-11-30-classic-save-named-view-require-title.md` - Requires a title when saving a new Classic column view.
 - `summary-2026-11-30-report-optional-lookup-clear.md` - Lets optional custom report lookups clear to All.
