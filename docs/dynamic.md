@@ -24,6 +24,7 @@ Common config keys include:
 - `related_field_name` – related id field
 - `list_view` – table or SQL used for listing
 - `is_dynamic_index` – enable dynamic list with `view_list_defaults` and `view_list_map`
+- `view_list_map` – field-to-label map for the list and for CSV/XLS export headers. Use plain labels such as `Last, First`.
 - `is_dynamic_index_edit` – allow inline editing (`list_edit`, `edit_list_defaults`)
 - `view_list_custom` – fields visible by default
 - `list_calculated_fields` – virtual list fields and the source columns needed to calculate them
@@ -1418,7 +1419,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 
 #### type: time
 - Template: `/common/form/showform/time.html`.
-- Options: `min`, `max`, `step`, `required`, `class_control`, `attrs_control`. On save, values are converted to seconds; set `conv: "time_from_seconds"` in the Show configuration to display seconds as `HH:mm:ss`.
+- Supports `min`, `max`, `step`, `required`, `class_control`, and `attrs_control`. Values are saved in whole seconds. In classic ShowForm, use `conv: "time_from_seconds"` to format stored seconds. Set a native step such as `1` to preserve seconds on edit. The default native step is 60 seconds.
 - Common sample:
 ```json
 {
@@ -1427,6 +1428,8 @@ Remote modals focus the first visible form control after content loads. Use `dat
   "label": "Start Time"
 }
 ```
+In Vue edit forms and editable list cells, set a native step such as `1` to display and enter seconds. The default input displays hours and minutes. Saves use whole seconds.
+
 - Full sample for second-based storage:
 ```json
 {
@@ -1435,7 +1438,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
   "label": "Duration",
   "min": "00:00",
   "max": "12:00",
-  "step": "00:05",
+  "step": 300,
   "help_text": "Saved as seconds; pair with conv:\"time_from_seconds\" on Show"
 }
 ```

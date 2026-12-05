@@ -6,6 +6,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -1350,8 +1351,23 @@ public partial class FwDynamicController : FwController
 
                     if (dtype == "select" || dtype == "radio")
                     {
-                        // lookup select
-                        def["select_options"] = lookup_model.listSelectOptions(def);
+                        var select_options = lookup_model.listSelectOptions(def);
+                        if (dtype == "radio")
+                        {
+                            var radio_options = new FwList(select_options.Count);
+                            foreach (var row in select_options)
+                            {
+                                // Radio rendering needs field-local values even when the model shares option rows.
+                                var radio_option = new FwDict(row, row.Comparer);
+                                radio_option.TryAdd("field", def["field"]);
+                                radio_option.TryAdd("value", item[field]);
+                                radio_option.TryAdd("is_inline", def["is_inline"]);
+                                radio_options.Add(radio_option);
+                            }
+                            select_options = radio_options;
+                        }
+
+                        def["select_options"] = select_options;
                         def["value"] = item[field];
                     }
                     else
@@ -1415,15 +1431,31 @@ public partial class FwDynamicController : FwController
                             { "field", def["field"] },
                             { "value", item[field] }
                         });
+
+                    def["select_options"] = select_options;
+                    def["value"] = item[field];
                 }
                 else
                     def["value"] = item[field];
 
-                // convertors
-                if (def.ContainsKey("conv"))
+                // Native time text from a form refresh is already formatted.
+                var is_posted_time_text = dtype == "time" && !isGet()
+                    && def["value"] is string submitted_time && submitted_time.Contains(':');
+                if (def["conv"].toStr() == "time_from_seconds" && !is_posted_time_text)
                 {
-                    if (def["conv"].toStr() == "time_from_seconds")
-                        def["value"] = FormUtils.intToTimeStr(def["value"].toInt());
+                    var seconds = def["value"].toInt();
+                    var time = FormUtils.intToTimeStr(seconds);
+                    if (dtype == "time" && seconds > 0 && seconds < 86400 && seconds % 60 != 0)
+                    {
+                        var step = def["step"].toStr();
+                        var is_second_precision = step.Equals("any", StringComparison.OrdinalIgnoreCase)
+                            || (decimal.TryParse(step, NumberStyles.Float, CultureInfo.InvariantCulture, out var step_seconds)
+                                && step_seconds > 0 && step_seconds % 60 != 0);
+                        if (is_second_precision)
+                            time += ":" + (seconds % 60).ToString("D2", CultureInfo.InvariantCulture);
+                    }
+
+                    def["value"] = time;
                 }
 
                 if (dtype == "plaintext_json")
@@ -1567,10 +1599,10 @@ public partial class FwDynamicController : FwController
             }
             else if (type == "time")
             {
-                // Vue can already submit seconds for time fields; only parse when value is HH:MM.
+                // Vue can already submit numeric seconds. Native inputs submit a time string.
                 var rawValue = fields[field]?.toStr() ?? "";
                 if (rawValue.Contains(":"))
-                    fields[field] = FormUtils.timeStrToInt(rawValue); // ftime - convert from HH:MM to int (0-24h in seconds)
+                    fields[field] = FormUtils.timeStrToInt(rawValue);
             }
             else if (type == "date_combo")
             {
