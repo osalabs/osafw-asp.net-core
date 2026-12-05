@@ -16,3 +16,4 @@ Prepared a review-only pilot for individual PRs and batches. The target reposito
 - Later in the pilot the owner authorized the required-review bypass for PRs approved for merge in this chat and authorized publication of workflow feedback on the pilot branch. The reusable runbook describes the scope of such grants. Each repository and session needs its own authority.
 - Review of the #336 radio-group wrapper prompted a focused check for layout claims. The verification guide now calls for comparing geometry in the styled stock layout when alignment matters.
 - Review of #393 and #369 exposed a missed browser cache update. Implementation and review instructions now require a fresh site version for each merged change to browser-loaded framework JS or CSS.
+- The owner accepted decimal underflow to zero for report filters in #380. The runbook records the scope of accepted edge cases and how to choose focused verification for localized backend fixes.
