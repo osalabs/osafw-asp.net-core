@@ -332,7 +332,7 @@ public class VueInteractionBrowserTests
             .Replace("<~/common/icons/x>", "<span aria-hidden=\"true\">&#215;</span>"); // Preserve nested icon hit targeting without loading fonts.
     }
 
-    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false)
+    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false, bool isRealAutocompleteFilter = false)
     {
         var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets");
         if (!File.Exists(Path.Combine(assets, "lib/vue/vue.esm-browser.js"))) Assert.Inconclusive("Restore frontend libraries, or set FW_BROWSER_ASSETS_ROOT to a restored assets directory.");
@@ -365,9 +365,12 @@ public class VueInteractionBrowserTests
                 "vue":"/lib/vue/vue.esm-browser.js","pinia":"/lib/pinia/pinia.esm-browser.js",
                 "Multiselect":"/lib/vueform-multiselect/dist/multiselect.js","vue-demi":"/lib/vue-demi/lib/index.mjs","@vue/devtools-api":"/lib/vue-devtools-api/dist/index.js",
                 "@vue/devtools-shared":"/lib/vue-devtools-shared/dist/index.js","@vue/devtools-kit":"/lib/vue-devtools-kit/dist/index.js",
+                "bootstrap-simple-autocomplete":"/lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.mjs",
                 "perfect-debounce":"/lib/perfect-debounce/dist/index.mjs","hookable":"/lib/hookable/dist/index.mjs","birpc":"/lib/birpc/dist/index.mjs"
             }}</script><script src="/js/apputils.js"></script><link rel="stylesheet" href="/lib/bootstrap/css/bootstrap.min.css"><link rel="stylesheet" href="/css/site.css">
             """;
+        if (isRealAutocompleteFilter)
+            imports += """<script src="/lib/bootstrap/js/bootstrap.bundle.min.js"></script>""";
         var parser = new ParsePage(new ParsePageOptions
         {
             TemplatesRoot = Path.Combine(RepoRoot, "osafw-app/App_Data/template"),
@@ -384,6 +387,9 @@ public class VueInteractionBrowserTests
         var storeScript = Template("store.js").Replace("<~GLOBAL[ASSETS_URL]>", "").Replace("<~GLOBAL[SITE_VERSION]>", "test").Replace("<~validation_messages json noescape>",
             parser.parse_string("<~validation_messages json noescape>", new FwDict { ["validation_messages"] = validationMessages }));
 
+        var autocompleteStub = isRealAutocompleteFilter ? "" : """
+            fwApp.component('autocomplete', { props: ['modelValue'], emits: ['update:modelValue'], template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)">` });
+            """;
         var setup = """
             <script type="module">
             import { createApp } from 'vue'; import { defineStore, createPinia } from 'pinia';
@@ -398,12 +404,18 @@ public class VueInteractionBrowserTests
             fwApp.config.globalProperties.AppUtils = AppUtils;
             fwApp.config.warnHandler = message => testErrors.push('Vue warning: ' + message);
             fwApp.config.errorHandler = error => testErrors.push('Vue error: ' + (error?.message ?? String(error)));
-            fwApp.component('autocomplete', { props: ['modelValue'], emits: ['update:modelValue'], template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)">` });
+            """ + autocompleteStub + """
             for (const name of ['list-column-filter', 'list-cell-ro', 'list-cell-input', 'list-cell-date-combo', 'list-cell-select', 'list-cell-checkbox', 'att-select', 'list-btn-userlists', 'list-customize-columns'])
                 fwApp.component(name, { template: '<span></span>' });
             </script>
             """;
         var components = "";
+        if (isRealAutocompleteFilter)
+        {
+            setup = setup.Replace("'list-column-filter', ", "");
+            foreach (var name in new[] { "autocomplete.html", "list-column-filter.html" })
+                components += parser.parse_string(Regex.Replace(Template(name), @"<~[^>]+>", ""), []);
+        }
         if (isRealListCells)
         {
             setup = setup.Replace("'list-cell-ro', 'list-cell-input', ", "").Replace("'list-cell-checkbox', ", "");
@@ -538,6 +550,87 @@ public class VueInteractionBrowserTests
         Assert.AreEqual("email: 电子邮件无效", await page.Locator(".fw-validation-summary button").Nth(1).TextContentAsync());
         Assert.AreEqual("other: 无效值", await page.Locator(".fw-validation-summary button").Nth(2).TextContentAsync());
         Assert.AreEqual(0, await page.Locator("img").CountAsync());
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task AutocompleteColumnFilterPreservesSelectedLabelsWithCommas()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <list-column-filter v-if="fwStore.list_headers.length" :header="fwStore.list_headers[0]"></list-column-filter>
+            """, isRealAutocompleteFilter: true);
+        const string NORTH = "Sample, North ::: 27";
+        const string SOUTH = "Sample, South ::: 31";
+        await page.RouteAsync(new Regex(@"^https://vue-tests\.invalid/column-autocomplete\?q="), async route =>
+        {
+            await route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = new Uri(route.Request.Url).Query == "?q=Sample" ? Utils.jsonEncode(new[] { NORTH, SOUTH }) : "[]"
+            });
+        });
+        await page.EvaluateAsync("""
+            () => {
+                testStore.is_initial_load = false;
+                testStore.list_headers = [{
+                    field_name:'region', field_name_visible:'Region', search_value:'',
+                    filter:{type:'autocomplete', autocomplete_url:'/column-autocomplete?q='}
+                }];
+                window.filterRequests = [];
+                testStore.api.get = async (_, {query}) => { filterRequests.push(query); return {}; };
+            }
+            """);
+
+        var toggle = page.Locator(".fw-column-filter-summary");
+        var input = page.Locator("input[data-autocomplete]");
+        var apply = page.Locator("[data-column-filter-apply]");
+        Task<string[]> AppliedValues() =>
+            page.EvaluateAsync<string[]>("() => JSON.parse(testStore.list_headers[0].search_value).values");
+
+        await toggle.ClickAsync();
+        await input.FillAsync("Sample");
+        await page.GetByRole(AriaRole.Option, new() { Name = NORTH, Exact = true }).ClickAsync();
+        Assert.AreEqual(NORTH, await input.InputValueAsync());
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { NORTH }, await AppliedValues());
+        Assert.AreEqual("Sample, North", (await toggle.InnerTextAsync()).Trim());
+        await page.WaitForFunctionAsync("() => filterRequests.length === 1");
+        CollectionAssert.AreEqual(new[] { NORTH }, await page.EvaluateAsync<string[]>("() => JSON.parse(filterRequests[0]['search[region]']).values"));
+
+        await toggle.ClickAsync();
+        Assert.AreEqual(NORTH, await input.InputValueAsync());
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { NORTH }, await AppliedValues());
+
+        await page.EvaluateAsync("""
+            values => {
+                testStore.list_headers[0].search_value = JSON.stringify({type:'autocomplete', values});
+            }
+            """, new[] { NORTH, SOUTH });
+        await toggle.ClickAsync();
+        Assert.AreEqual(NORTH + "," + SOUTH, await input.InputValueAsync());
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { NORTH, SOUTH }, await AppliedValues());
+
+        await toggle.ClickAsync();
+        await input.FillAsync(" West, , East ");
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { "West", "East" }, await AppliedValues());
+
+        await toggle.ClickAsync();
+        await input.FillAsync("Sample");
+        await page.GetByRole(AriaRole.Option, new() { Name = SOUTH, Exact = true }).ClickAsync();
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { SOUTH }, await AppliedValues());
+        Assert.AreEqual("Sample, South", (await toggle.InnerTextAsync()).Trim());
+
+        await toggle.ClickAsync();
+        await page.Locator("[data-column-filter-clear]").ClickAsync();
+        Assert.AreEqual("", await page.EvaluateAsync<string>("() => testStore.list_headers[0].search_value"));
+        await page.WaitForFunctionAsync("() => filterRequests.length > 1 && !('search[region]' in filterRequests.at(-1))");
+        await toggle.ClickAsync();
+        Assert.AreEqual("", await input.InputValueAsync());
         await AssertNoClientErrors(page);
     }
 
