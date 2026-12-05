@@ -212,6 +212,49 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("radio")]
+    [DataRow("yesno")]
+    public async Task GeneratedRadioChoices_ArrowKeysSelectWithinOneField(string type)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <div v-if="fwStore.edit_data">
+                <div v-for="(form, index) in fwStore.edit_data.forms" :key="index" class="replica">
+                    <form-one-group :def="fwStore.showform_fields[0]" :form="form" :lookups="fwStore.lookups"
+                        @update-form-field="form.i[$event.field]=$event.value"></form-one-group>
+                </div>
+            </div>
+            """);
+        await page.EvaluateAsync("""
+            type => {
+                testStore.showform_fields=[{field:'delivery', type, label:'Delivery', lookup_model:'choices'}];
+                testStore.lookups={choices:[{id:0, iname:'No'},{id:1, iname:'Yes'}]};
+                testStore.edit_data={forms:[{i:{delivery:0}},{i:{delivery:1}}]};
+            }
+            """, type);
+
+        var groups = page.GetByRole(AriaRole.Group, new() { Name = "Delivery", Exact = true });
+        var firstNo = groups.Nth(0).GetByRole(AriaRole.Radio, new() { Name = "No", Exact = true });
+        var firstYes = groups.Nth(0).GetByRole(AriaRole.Radio, new() { Name = "Yes", Exact = true });
+        var secondYes = groups.Nth(1).GetByRole(AriaRole.Radio, new() { Name = "Yes", Exact = true });
+        await Assertions.Expect(firstNo).ToBeCheckedAsync();
+        await Assertions.Expect(secondYes).ToBeCheckedAsync();
+
+        await firstNo.FocusAsync();
+        await page.Keyboard.PressAsync("ArrowRight");
+
+        await Assertions.Expect(firstYes).ToBeFocusedAsync();
+        await Assertions.Expect(firstYes).ToBeCheckedAsync();
+        await Assertions.Expect(firstNo).Not.ToBeCheckedAsync();
+        await Assertions.Expect(secondYes).ToBeCheckedAsync();
+        CollectionAssert.AreEqual(new[] { 1, 1 }, await page.EvaluateAsync<int[]>("() => testStore.edit_data.forms.map(form => form.i.delivery)"));
+
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(secondYes).ToBeFocusedAsync();
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task RecordTitlesFollowCurrentRecordAndPreserveFallbackTitles()
     {
         var browser = await Browser();
