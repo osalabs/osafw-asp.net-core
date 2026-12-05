@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Playwright;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
@@ -10,162 +12,76 @@ namespace osafw.Tests;
 [TestClass, TestCategory("Browser")]
 public class UsabilityBrowserTests
 {
-    private static async Task<IPage> FormPage(IBrowser browser)
-    {
-        var page = await browser.NewPageAsync();
-        await page.RouteAsync("https://audit.test/**", route => route.FulfillAsync(new() { ContentType = "text/html", Body = """
-            <form id="edit" data-check-changes data-autosave>
-              <input id="title" name="title"><textarea id="manual" name="manual" data-noautosave></textarea>
-              <input id="options-filter" class="on-multi-search" data-noautosave><input id="named-filter" name="tags$search" class="on-multi-search" data-noautosave>
-              <span class="form-saved-status"></span>
-              <button type="button" class="on-cancel" data-href="#left">Cancel</button>
-            </form><button id="outside">Outside</button>
-            """ }));
-        await page.GotoAsync("https://audit.test/");
-        var root = TestHelpers.RepoRoot();
-        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
-        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
-        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
-        await page.EvaluateAsync("""
-            () => {
-                window.requests = []; window.confirmations = 0;
-                fw.confirm = () => { confirmations++; };
-                fw.error = () => {};
-                $.fn.ajaxSubmit = function(options) { requests.push({options, values: this.serialize()}); };
-                fw.setup_cancel_form_handlers();
-                fw.setup_autosave_form_handlers();
-            }
-            """);
-        return page;
-    }
-
     [TestMethod]
-    public async Task Cancel_WaitsForBlurQueueAndRequestThenLeavesWithoutStaleWarning()
+    public async Task ClassicQuickSearchMarksOnlyNativeSuggestionSubmission()
     {
-        using var playwright = await Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-        var page = await FormPage(browser);
-        await page.Locator("#title").FillAsync("changed");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
-        await page.WaitForFunctionAsync("requests.length === 1");
-        Assert.AreEqual(0, await page.EvaluateAsync<int>("confirmations"));
-        Assert.AreEqual("", await page.EvaluateAsync<string>("location.hash"));
-        await page.EvaluateAsync("requests[0].options.success({success:true})");
-        await page.WaitForFunctionAsync("location.hash === '#left'");
-        Assert.AreEqual(0, await page.EvaluateAsync<int>("confirmations"));
-        Assert.IsFalse(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
-    }
-
-    [TestMethod]
-    public async Task Cancel_FailedSaveAndManualOnlyEditsStillWarn()
-    {
-        using var playwright = await Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-        var page = await FormPage(browser);
-        await page.Locator("#title").FillAsync("changed");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
-        await page.WaitForFunctionAsync("requests.length === 1");
-        await page.EvaluateAsync("requests[0].options.error({status:500})");
-        await page.WaitForFunctionAsync("confirmations === 1");
-        Assert.AreEqual("", await page.EvaluateAsync<string>("location.hash"));
-        Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
-        Assert.IsTrue(await page.EvaluateAsync<bool>("!!$(window).triggerHandler('beforeunload')"));
-        await page.CloseAsync();
-
-        page = await FormPage(browser);
-        await page.Locator("#manual").FillAsync("manual change");
-        await page.Locator("#title").FocusAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
-        await page.WaitForFunctionAsync("confirmations === 1");
-        Assert.AreEqual(0, await page.EvaluateAsync<int>("requests.length"));
-        Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
-    }
-
-    [TestMethod]
-    public async Task OptionFiltersStayCleanAndEnhancedSelectChangesStillSave()
-    {
-        using var playwright = await Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-        var page = await FormPage(browser);
-        foreach (var selector in new[] { "#options-filter", "#named-filter" })
+        const string OPTION = "Office ::: 17 ::: 42";
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var markup = parser.parse_page("/admin/demosdynamic/showform", "main.html", new FwDict
         {
-            await page.Locator(selector).FillAsync("find option");
-            await page.Locator("#title").FocusAsync();
-            await page.Locator("#outside").ClickAsync();
-            Assert.IsFalse(await page.EvaluateAsync<bool>("$('#edit').data('is-changed') === true"));
-            Assert.IsTrue(await page.EvaluateAsync<bool>("!document.querySelector('#edit')._to_autosave"));
-        }
-        Assert.AreEqual(0, await page.EvaluateAsync<int>("requests.length"));
-        await page.EvaluateAsync("$('#edit').trigger('change', [document.querySelector('#manual')])");
-        Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
-        Assert.IsTrue(await page.EvaluateAsync<bool>("!document.querySelector('#edit')._to_autosave"));
-        await page.EvaluateAsync("$('#edit').trigger('change')");
-        await page.WaitForFunctionAsync("requests.length === 1");
-        Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
-    }
+            ["id"] = 7,
+            ["is_showform"] = true,
+            ["related_id"] = "8",
+            ["return_url"] = "/admin/parent",
+            ["return_title"] = "Parent"
+        });
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT")
+            ?? Path.Combine(TestHelpers.RepoRoot(), "osafw-app/wwwroot/assets");
 
-    [TestMethod]
-    public async Task SaveResponse_DoesNotAcknowledgeNewerEditsIncludingManualControls()
-    {
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-        foreach (var selector in new[] { "#title", "#manual" })
+        var context = await browser.NewContextAsync(new() { Offline = true });
+        await context.RouteAsync("**/*", async route =>
         {
-            var page = await FormPage(browser);
-            await page.Locator("#title").FillAsync("first");
-            await page.Locator("#outside").ClickAsync();
-            await page.WaitForFunctionAsync("requests.length === 1");
-            await page.Locator(selector).FillAsync("newer");
-            if (selector == "#manual")
+            var url = new Uri(route.Request.Url);
+            if (url.Host != "audit.test")
             {
-                await page.Locator("#title").FocusAsync();
-                await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+                await route.AbortAsync();
+                return;
             }
-            await page.EvaluateAsync("requests[0].options.success({success:true})");
-            Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"), selector);
-            Assert.IsTrue(await page.EvaluateAsync<bool>("!!$(window).triggerHandler('beforeunload')"), selector);
-            if (selector == "#title")
-            {
-                await page.Locator("#outside").ClickAsync();
-                await page.WaitForFunctionAsync("requests.length === 2");
-                StringAssert.Contains(await page.EvaluateAsync<string>("requests[1].values"), "title=newer");
-                await page.EvaluateAsync("requests[1].options.success({success:true})");
-                Assert.IsFalse(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
-            }
-            else
-            {
-                await page.WaitForFunctionAsync("confirmations === 1");
-                Assert.AreEqual(1, await page.EvaluateAsync<int>("requests.length"));
-            }
-            await page.CloseAsync();
-        }
-    }
 
-    [TestMethod]
-    public async Task SortHeaders_SupportEnterAndSpaceWithoutCapturingChildControls()
-    {
-        using var playwright = await Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-        var page = await FormPage(browser);
-        await page.EvaluateAsync("""
-            () => {
-                document.body.insertAdjacentHTML('beforeend', `<form id="filter" data-list-filter><input name="f[sortby]"><input name="f[sortdir]"></form>
-                    <table class="list" data-filter="#filter"><thead><tr data-sortby="title" data-sortdir="asc"><th data-sort="title"><div><span>Title</span></div><input id="nested"></th></tr></thead></table>`);
-                window.sorts = [];
-                $('#filter').on('submit', e => { e.preventDefault(); sorts.push($('#filter').serialize()); });
-                fw.make_table_list($('table.list'));
+            switch (url.GetComponents(UriComponents.Path, UriFormat.Unescaped))
+            {
+                case "edit":
+                    await route.FulfillAsync(new() { ContentType = "text/html", Body = markup });
+                    break;
+                case "Admin/DemosDynamic/(QuickSearch)":
+                    await route.FulfillAsync(new() { ContentType = "application/json", Body = Utils.jsonEncode(new[] { OPTION }) });
+                    break;
+                case "Admin/DemosDynamic/(Go)":
+                    await route.FulfillAsync(new() { Status = 204 });
+                    break;
+                default:
+                    await route.AbortAsync();
+                    break;
             }
-            """);
-        var header = page.Locator("th[data-sort]");
-        await header.FocusAsync();
-        await page.Keyboard.PressAsync("Enter");
-        await page.Keyboard.PressAsync("Space");
-        Assert.AreEqual(2, await page.EvaluateAsync<int>("sorts.length"));
-        Assert.AreEqual("descending", await header.GetAttributeAsync("aria-sort")); // A real submission reloads the server sort state.
-        await page.Locator("#nested").PressAsync("Space");
-        Assert.AreEqual(2, await page.EvaluateAsync<int>("sorts.length"));
-        await header.GetByText("Title", new() { Exact = true }).ClickAsync();
-        Assert.AreEqual("descending", await header.GetAttributeAsync("aria-sort"));
+        });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("https://audit.test/edit");
+        await page.AddStyleTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.js") });
+        await page.EvaluateAsync("() => { new BootstrapSimpleAutocomplete(document.querySelector('.on-fw-quick-search')); }");
+
+        var search = page.Locator(".on-fw-quick-search");
+        await search.FillAsync("Office");
+        var option = page.GetByRole(AriaRole.Option, new() { Name = OPTION, Exact = true });
+        var selected = await page.RunAndWaitForRequestAsync(
+            () => option.EvaluateAsync("item => item.click()"), response => new Uri(response.Url).AbsolutePath.EndsWith("/(Go)", StringComparison.Ordinal));
+        var selectionQuery = QueryHelpers.ParseQuery(new Uri(selected.Url).Query);
+        Assert.AreEqual(OPTION, selectionQuery["s"].ToString());
+        Assert.AreEqual("1", selectionQuery["is_quick_search_selection"].ToString());
+        Assert.AreEqual("1", selectionQuery["is_edit"].ToString());
+        Assert.AreEqual("8", selectionQuery["related_id"].ToString());
+        Assert.AreEqual("/admin/parent", selectionQuery["return_url"].ToString());
+        Assert.AreEqual("Parent", selectionQuery["return_title"].ToString());
+
+        // The 204 response keeps the original form mounted to exercise a later typed submit.
+        await page.EvaluateAsync("() => document.querySelector('.on-fw-quick-search').focus()");
+        var typed = await page.RunAndWaitForRequestAsync(
+            () => page.Keyboard.PressAsync("Enter"), response => new Uri(response.Url).AbsolutePath.EndsWith("/(Go)", StringComparison.Ordinal));
+        var typedQuery = QueryHelpers.ParseQuery(new Uri(typed.Url).Query);
+        Assert.AreEqual(OPTION, typedQuery["s"].ToString());
+        Assert.IsFalse(typedQuery.ContainsKey("is_quick_search_selection"));
     }
 
     [TestMethod]
@@ -284,6 +200,304 @@ public class UsabilityBrowserTests
         Assert.AreEqual($"{nextDate} {manualTime}", values[0]);
     }
 
+    private static async Task<IPage> FormPage(IBrowser browser, bool isOffline = false)
+    {
+        var page = await browser.NewPageAsync(new() { Offline = isOffline });
+        await page.RouteAsync("https://audit.test/**", route => route.FulfillAsync(new() { ContentType = "text/html", Body = """
+            <form id="edit" data-check-changes data-autosave>
+              <input id="title" name="title"><textarea id="manual" name="manual" data-noautosave></textarea>
+              <input id="options-filter" class="on-multi-search" data-noautosave><input id="named-filter" name="tags$search" class="on-multi-search" data-noautosave>
+              <span class="form-saved-status"></span>
+              <button type="button" class="on-cancel" data-href="#left">Cancel</button>
+            </form><button id="outside">Outside</button>
+            """ }));
+        await page.GotoAsync("https://audit.test/");
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
+        await page.EvaluateAsync("""
+            () => {
+                window.requests = []; window.confirmations = 0;
+                fw.confirm = () => { confirmations++; };
+                fw.error = () => {};
+                $.fn.ajaxSubmit = function(options) { requests.push({options, values: this.serialize()}); };
+                fw.setup_cancel_form_handlers();
+                fw.setup_autosave_form_handlers();
+            }
+            """);
+        return page;
+    }
+
+    [TestMethod]
+    public async Task Cancel_WaitsForBlurQueueAndRequestThenLeavesWithoutStaleWarning()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await FormPage(browser);
+        await page.Locator("#title").FillAsync("changed");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await page.WaitForFunctionAsync("requests.length === 1");
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("confirmations"));
+        Assert.AreEqual("", await page.EvaluateAsync<string>("location.hash"));
+        await page.EvaluateAsync("requests[0].options.success({success:true})");
+        await page.WaitForFunctionAsync("location.hash === '#left'");
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("confirmations"));
+        Assert.IsFalse(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
+    }
+
+    [TestMethod]
+    public async Task Cancel_FailedSaveAndManualOnlyEditsStillWarn()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await FormPage(browser);
+        await page.Locator("#title").FillAsync("changed");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await page.WaitForFunctionAsync("requests.length === 1");
+        await page.EvaluateAsync("requests[0].options.error({status:500})");
+        await page.WaitForFunctionAsync("confirmations === 1");
+        Assert.AreEqual("", await page.EvaluateAsync<string>("location.hash"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("!!$(window).triggerHandler('beforeunload')"));
+        await page.CloseAsync();
+
+        page = await FormPage(browser);
+        await page.Locator("#manual").FillAsync("manual change");
+        await page.Locator("#title").FocusAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await page.WaitForFunctionAsync("confirmations === 1");
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("requests.length"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
+    }
+
+    [TestMethod]
+    public async Task OptionFiltersStayCleanAndEnhancedSelectChangesStillSave()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await FormPage(browser);
+        foreach (var selector in new[] { "#options-filter", "#named-filter" })
+        {
+            await page.Locator(selector).FillAsync("find option");
+            await page.Locator("#title").FocusAsync();
+            await page.Locator("#outside").ClickAsync();
+            Assert.IsFalse(await page.EvaluateAsync<bool>("$('#edit').data('is-changed') === true"));
+            Assert.IsTrue(await page.EvaluateAsync<bool>("!document.querySelector('#edit')._to_autosave"));
+        }
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("requests.length"));
+        await page.EvaluateAsync("$('#edit').trigger('change', [document.querySelector('#manual')])");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("!document.querySelector('#edit')._to_autosave"));
+        await page.EvaluateAsync("$('#edit').trigger('change')");
+        await page.WaitForFunctionAsync("requests.length === 1");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
+    }
+
+    [TestMethod]
+    public async Task ClassicCheckboxListSearchMatchesQuotedNamesLiterally()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await FormPage(browser, isOffline: true);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot(), IsLangUpdate = false });
+
+        string RenderChoices(string field, string label) =>
+            parser.parse_page("", "common/form/showform/multi.html", new FwDict
+            {
+                ["field"] = field,
+                ["label"] = label,
+                ["multi_datarow"] = new FwList
+                {
+                    new() { ["id"] = 1, ["iname"] = "Acme \"Blue\"", ["field"] = field, ["is_checked"] = true },
+                    new() { ["id"] = 2, ["iname"] = "Acme Blue", ["field"] = field },
+                    new() { ["id"] = 3, ["iname"] = "Other choice", ["field"] = field },
+                },
+            });
+
+        await page.EvaluateAsync("""
+            markup => {
+                document.querySelector('#edit').insertAdjacentHTML('beforeend', markup);
+                fw.setup_handlers();
+            }
+            """, RenderChoices("choices", "Choices") + RenderChoices("other_choices", "Other choices"));
+
+        var search = page.GetByRole(AriaRole.Textbox, new() { Name = "Filter Choices", Exact = true });
+        var groups = page.Locator(".field-multi-value");
+        var primary = groups.Nth(0);
+        var secondary = groups.Nth(1);
+        var visibleLabels = primary.Locator(".form-check:visible label");
+
+        await search.PressSequentiallyAsync("aCmE \"Blue\"");
+        var quotedMatches = (await visibleLabels.AllTextContentsAsync()).ToArray();
+        Assert.AreEqual(3, await secondary.Locator(".form-check:visible").CountAsync());
+
+        await search.PressAsync("Control+a");
+        await search.PressSequentiallyAsync("aCmE");
+        CollectionAssert.AreEqual(new[] { "Acme \"Blue\"", "Acme Blue" }, (await visibleLabels.AllTextContentsAsync()).ToArray());
+        await search.PressSequentiallyAsync("  ");
+        Assert.AreEqual(0, await visibleLabels.CountAsync());
+
+        await search.PressAsync("Control+a");
+        await search.PressAsync("Backspace");
+        Assert.AreEqual(3, await visibleLabels.CountAsync());
+        Assert.IsTrue(await primary.GetByRole(AriaRole.Checkbox, new() { Name = "Acme \"Blue\"", Exact = true }).IsCheckedAsync());
+        await page.Locator("#outside").ClickAsync();
+        Assert.IsFalse(await page.EvaluateAsync<bool>("$('#edit').data('is-changed') === true"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("!document.querySelector('#edit')._to_autosave"));
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("requests.length"));
+        CollectionAssert.AreEqual(new[] { "Acme \"Blue\"" }, quotedMatches, string.Join(", ", quotedMatches));
+    }
+
+    [TestMethod]
+    public async Task SaveResponse_DoesNotAcknowledgeNewerEditsIncludingManualControls()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        foreach (var selector in new[] { "#title", "#manual" })
+        {
+            var page = await FormPage(browser);
+            await page.Locator("#title").FillAsync("first");
+            await page.Locator("#outside").ClickAsync();
+            await page.WaitForFunctionAsync("requests.length === 1");
+            await page.Locator(selector).FillAsync("newer");
+            if (selector == "#manual")
+            {
+                await page.Locator("#title").FocusAsync();
+                await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+            }
+            await page.EvaluateAsync("requests[0].options.success({success:true})");
+            Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"), selector);
+            Assert.IsTrue(await page.EvaluateAsync<bool>("!!$(window).triggerHandler('beforeunload')"), selector);
+            if (selector == "#title")
+            {
+                await page.Locator("#outside").ClickAsync();
+                await page.WaitForFunctionAsync("requests.length === 2");
+                StringAssert.Contains(await page.EvaluateAsync<string>("requests[1].values"), "title=newer");
+                await page.EvaluateAsync("requests[1].options.success({success:true})");
+                Assert.IsFalse(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
+            }
+            else
+            {
+                await page.WaitForFunctionAsync("confirmations === 1");
+                Assert.AreEqual(1, await page.EvaluateAsync<int>("requests.length"));
+            }
+            await page.CloseAsync();
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ClassicAttachmentDrop_RespectsTheFileSelectionLimit(bool multiple)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var page = await browser.NewPageAsync();
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var fields = new FwDict { ["i"] = new FwDict { ["id"] = 7 }, ["multiple"] = multiple ? 1 : 0 };
+        await page.RouteAsync("**/*", route => route.AbortAsync());
+        await page.SetContentAsync(parser.parse_page("", "common/form/showform/att_files.html", fields));
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
+        await page.EvaluateAsync("""
+            () => {
+                window.dropChanges = [];
+                window.dropErrors = [];
+                fw.error = message => dropErrors.push(message);
+                document.querySelector('input[type=file]').addEventListener('change', event => {
+                    dropChanges.push([...event.target.files].map(file => file.name));
+                });
+                fw.setup_file_drop_area();
+            }
+            """);
+
+        var area = page.Locator(".fw-file-drop-area");
+        const string drop = """
+            (area, names) => {
+                const transfer = new DataTransfer();
+                for (const name of names) transfer.items.add(new File(['draft'], name));
+                area.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+            }
+            """;
+        await area.EvaluateAsync(drop, new[] { "first.txt", "second.txt" });
+        if (multiple)
+        {
+            Assert.AreEqual("first.txt,second.txt", await page.EvaluateAsync<string>("dropChanges[0].join(',')"));
+            Assert.AreEqual(0, await page.EvaluateAsync<int>("dropErrors.length"));
+        }
+        else
+        {
+            Assert.AreEqual("Please drop one file at a time.", await page.EvaluateAsync<string>("dropErrors[0] ?? ''"));
+            Assert.AreEqual(0, await page.EvaluateAsync<int>("dropChanges.length"));
+            await area.EvaluateAsync(drop, new[] { "single.txt" });
+            Assert.AreEqual("single.txt", await page.EvaluateAsync<string>("dropChanges[0].join(',')"));
+        }
+    }
+
+    [TestMethod]
+    public async Task SortHeaders_SupportEnterAndSpaceWithoutCapturingChildControls()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await FormPage(browser);
+        await page.EvaluateAsync("""
+            () => {
+                document.body.insertAdjacentHTML('beforeend', `<form id="filter" data-list-filter><input name="f[sortby]"><input name="f[sortdir]"></form>
+                    <table class="list" data-filter="#filter"><thead><tr data-sortby="title" data-sortdir="asc"><th data-sort="title"><div><span>Title</span></div><input id="nested"></th></tr></thead></table>`);
+                window.sorts = [];
+                $('#filter').on('submit', e => { e.preventDefault(); sorts.push($('#filter').serialize()); });
+                fw.make_table_list($('table.list'));
+            }
+            """);
+        var header = page.Locator("th[data-sort]");
+        await header.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await page.Keyboard.PressAsync("Space");
+        Assert.AreEqual(2, await page.EvaluateAsync<int>("sorts.length"));
+        Assert.AreEqual("descending", await header.GetAttributeAsync("aria-sort")); // A real submission reloads the server sort state.
+        await page.Locator("#nested").PressAsync("Space");
+        Assert.AreEqual(2, await page.EvaluateAsync<int>("sorts.length"));
+        await header.GetByText("Title", new() { Exact = true }).ClickAsync();
+        Assert.AreEqual("descending", await header.GetAttributeAsync("aria-sort"));
+    }
+
+    [TestMethod]
+    [DataRow("radio", "Standard", "Express")]
+    [DataRow("yesno", "No", "Yes")]
+    public async Task ClassicRadioChoices_ExposeTheFieldNameAndStayKeyboardOperable(string type, string first, string second)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var page = await browser.NewPageAsync();
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var field = new FwDict
+        {
+            ["type"] = type,
+            ["label"] = "Shipping",
+            ["field"] = "shipping",
+            ["select_options"] = new FwList
+            {
+                new FwDict { ["id"] = 1, ["iname"] = first, ["field"] = "shipping", ["value"] = 1 },
+                new FwDict { ["id"] = 2, ["iname"] = second, ["field"] = "shipping", ["value"] = 1 }
+            }
+        };
+        string form = parser.parse_page("", "common/form/showform/one_fieldgroup.html", field);
+        await page.SetContentAsync(form);
+
+        var group = page.GetByRole(AriaRole.Radiogroup, new() { Name = "Shipping", Exact = true });
+        Assert.AreEqual(1, await group.CountAsync());
+        var start = group.GetByRole(AriaRole.Radio, new() { Name = first, Exact = true });
+        var next = group.GetByRole(AriaRole.Radio, new() { Name = second, Exact = true });
+        Assert.IsTrue(await start.IsCheckedAsync());
+        await start.FocusAsync();
+        await page.Keyboard.PressAsync("ArrowRight");
+        Assert.IsTrue(await next.IsCheckedAsync());
+        Assert.IsFalse(await start.IsCheckedAsync());
+    }
+
     [TestMethod]
     public async Task StandardFilters_FitNarrowScreensAndKeepDesktopResetText()
     {
@@ -312,6 +526,29 @@ public class UsabilityBrowserTests
         }
     }
     [TestMethod]
+    [DataRow("pagination.html")]
+    [DataRow("pagination_always.html")]
+    public async Task ClassicPagination_ExposesAccessibleControlsAndTheCurrentPage(string template)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var page = await browser.NewPageAsync();
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var state = new FwDict
+        {
+            ["pager"] = FormUtils.getPager(60, 1, 20),
+            ["f"] = new FwDict { ["pagesize"] = 20 }
+        };
+        await page.SetContentAsync(parser.parse_page("", "common/list/" + template, state));
+
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Previous Page", Exact = true }).CountAsync());
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Next Page", Exact = true }).CountAsync());
+        Assert.AreEqual("20", await page.GetByRole(AriaRole.Combobox, new() { Name = "Page Size", Exact = true }).InputValueAsync());
+        Assert.AreEqual(1, await page.Locator("a[aria-current=page]").CountAsync());
+        Assert.AreEqual("2", await page.Locator("a[aria-current=page]").InnerTextAsync());
+    }
+
+    [TestMethod]
     public async Task CompactFiltersFitAt320Pixels()
     {
         var root = TestHelpers.RepoRoot();
@@ -326,6 +563,144 @@ public class UsabilityBrowserTests
         await page.SetContentAsync($"<style>{css}</style><main class='px-4'>{markup}</main>");
         Assert.IsTrue(await page.Locator(".fw-list-search").EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth + 1"));
         Assert.IsTrue(await page.Locator("#fs").EvaluateAsync<bool>("e => e.getBoundingClientRect().width >= 100"));
+    }
+
+    [TestMethod]
+    [DataRow("pagination.html")]
+    [DataRow("pagination_always.html")]
+    public async Task ClassicPaginationWrapsAtNarrowWidths(string template)
+    {
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var state = new FwDict
+        {
+            ["pager"] = FormUtils.getPager(600, 8, 25),
+            ["f"] = new FwDict { ["pagesize"] = 25 }
+        };
+        var markup = parser.parse_page("", "common/list/" + template, state);
+        var css = File.ReadAllText(Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css"))
+            + File.ReadAllText(Path.Combine(root, "osafw-app/wwwroot/assets/css/site.css"));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync(new() { Offline = true });
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(1280, 844);
+        await page.SetContentAsync($"<style>{css}</style><main class='px-3'><div class='float-md-end'><div class='d-flex justify-content-md-end'>{markup}</div></div></main>");
+
+        var pager = page.Locator(".pagination");
+        Assert.IsTrue(await pager.Locator("li a.page-link").CountAsync() >= 13);
+        Assert.AreEqual("25", await pager.Locator("select").InputValueAsync());
+        const string rowCount = "e => new Set([...e.children].map(item => item.offsetTop)).size";
+        await Assertions.Expect(pager.GetByRole(AriaRole.Link, new() { Name = "9", Exact = true })).ToBeVisibleAsync();
+        Assert.AreEqual(1, await pager.EvaluateAsync<int>(rowCount));
+        foreach (var width in new[] { 320, 360 })
+        {
+            await page.SetViewportSizeAsync(width, 844);
+            Assert.IsTrue(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth + 1"),
+                $"Pagination overflowed at {width}px.");
+            Assert.IsTrue(await pager.EvaluateAsync<int>(rowCount) > 1,
+                $"Pagination did not wrap at {width}px.");
+        }
+    }
+
+    [TestMethod]
+    public async Task ClassicAutocompleteFilter_KeepsACommaLabelAsOneDraftAndAppliedChoice()
+    {
+        const string selected = "Sample, North ::: 27";
+        const string other = "Other ::: 42";
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        string renderFilter(string applied = "", string display = "") =>
+            parser.parse_page("", "common/list/filters/multi_select.html", new FwDict
+            {
+                ["filter"] = new FwDict
+                {
+                    ["type"] = "autocomplete",
+                    ["field"] = "lookup_id",
+                    ["label"] = "Category",
+                    ["autocomplete_url"] = "/lookup?q=",
+                    ["search_value"] = applied,
+                    ["values_csv"] = display,
+                },
+            });
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync();
+        await page.RouteAsync("**/*", async route =>
+        {
+            var url = new Uri(route.Request.Url);
+            if (url.Host != "column-filter.test")
+            {
+                await route.AbortAsync();
+                return;
+            }
+
+            switch (url.AbsolutePath)
+            {
+                case "/":
+                    await route.FulfillAsync(new() { ContentType = "text/html", Body = "<!doctype html>" });
+                    break;
+                case "/lookup":
+                    await route.FulfillAsync(new() { ContentType = "application/json", Body = Utils.jsonEncode(new ObjList { selected }) });
+                    break;
+                case "/assets/lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.js":
+                    var vendor = Path.Combine(assets, "lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.js");
+                    await route.FulfillAsync(new() { ContentType = "application/javascript", Body = File.ReadAllText(vendor) });
+                    break;
+                default:
+                    await route.AbortAsync();
+                    break;
+            }
+        });
+        await page.GotoAsync("https://column-filter.test/");
+        await page.SetContentAsync("<form data-list-filter><input type='hidden' name='f[is_search]'>" + renderFilter() + "</form>");
+        await page.AddStyleTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/js/bootstrap.bundle.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
+        await page.EvaluateAsync("""
+            () => {
+                window.submissions = [];
+                $('form[data-list-filter]').on('submit', e => {
+                    e.preventDefault();
+                    submissions.push($('[data-column-filter-json]').val());
+                });
+                fw.setup_handlers();
+            }
+            """);
+        await page.WaitForSelectorAsync("[data-autocomplete-initialized='1']", new() { State = WaitForSelectorState.Attached });
+
+        var open = page.Locator(".fw-column-filter-summary");
+        var input = page.Locator("[data-column-filter-values-text]");
+        var hidden = page.Locator("input[name='search[lookup_id]']");
+        var apply = page.Locator("[data-column-filter-apply]");
+        await open.ClickAsync();
+        await input.FillAsync("Sample");
+        await page.GetByRole(AriaRole.Option, new() { Name = selected, Exact = true }).ClickAsync();
+        Assert.AreEqual(selected, await input.InputValueAsync());
+        Assert.AreEqual("", await hidden.InputValueAsync());
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("submissions.length"));
+
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { selected }, await page.EvaluateAsync<string[]>("JSON.parse(submissions[0]).values"));
+
+        var saved = Utils.jsonEncode(new FwDict { ["type"] = "autocomplete", ["values"] = new ObjList { selected, other } });
+        await page.EvaluateAsync("markup => document.querySelector('.fw-column-filter').outerHTML = markup", renderFilter(saved, selected + "," + other));
+        await page.EvaluateAsync("() => fw.initAutocompleteInputs(document)");
+        await open.ClickAsync();
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { selected, other }, await page.EvaluateAsync<string[]>("JSON.parse(submissions[1]).values"));
+
+        await input.FillAsync("31, 42");
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { "31", "42" }, await page.EvaluateAsync<string[]>("JSON.parse(submissions[2]).values"));
+
+        await page.Locator("[data-column-filter-clear]").ClickAsync();
+        Assert.AreEqual("", await input.InputValueAsync());
+        Assert.AreEqual("", await page.EvaluateAsync<string>("submissions[3]"));
     }
 
     [TestMethod]
@@ -357,6 +732,45 @@ public class UsabilityBrowserTests
         await page.EvaluateAsync("() => { window.dispatchEvent(new Event('pageshow')); document.querySelector('.multicb').checked=true; }");
         await Assertions.Expect(page.Locator("#list-btn-multi")).ToBeVisibleAsync();
         Assert.AreEqual("1", await page.Locator(".rows-num").InnerTextAsync());
+    }
+
+    [TestMethod]
+    public async Task ClassicSaveNewViewRequiresATitleAndAcceptsEnter()
+    {
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var markup = parser.parse_page("/common/list/userviews", "modal.html", []);
+        markup = Regex.Replace(markup, @"<script src=""[^""]+""></script>", "");
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync(new() { Offline = true });
+        await page.SetContentAsync("<button class='on-create-userviews' type='button'>Save as New View</button>");
+        await page.AddStyleTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/js/bootstrap.bundle.min.js") });
+        await page.EvaluateAsync("""
+            markup => {
+                $('body').append(markup);
+                window.savedViewTitles = [];
+                $('#modal-custom-cols form').on('submit', function (event) {
+                    event.preventDefault();
+                    savedViewTitles.push($(this).find('input[name="item[iname]"]').val());
+                });
+            }
+            """, markup);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save as New View" }).ClickAsync();
+        var modal = page.Locator("#modal-create-userview");
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => savedViewTitles.length"),
+            "An empty new-view title must not submit a change to the current view.");
+
+        var title = modal.GetByRole(AriaRole.Textbox, new() { Name = "Title" });
+        await title.FillAsync("My columns");
+        await title.PressAsync("Enter");
+        await page.WaitForFunctionAsync("() => savedViewTitles.length === 1");
+        Assert.AreEqual("My columns", await page.EvaluateAsync<string>("() => savedViewTitles[0]"));
     }
 
     [TestMethod]

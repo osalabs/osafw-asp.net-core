@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace osafw.Tests;
@@ -10,6 +11,14 @@ public class FwDynamicControllerTests
         public TestModel()
         {
             table_name = "test_records";
+        }
+    }
+
+    private sealed class SharedRadioOptionsModel(FwList options) : FwModel
+    {
+        public override FwList listSelectOptions(FwDict? def = null, object? selected_id = null, bool valueFromIname = false, FwDict? baseWhere = null, string? inameSql = null)
+        {
+            return options;
         }
     }
 
@@ -69,6 +78,35 @@ public class FwDynamicControllerTests
     }
 
     [TestMethod]
+    [DataRow("min", "max", 0)]
+    [DataRow("max", "min", "0")]
+    public void ClassicNumber_RendersConfiguredZeroBound(string bound, string unspecified, object zero)
+    {
+        var fw = TestHelpers.CreateFw();
+        var controller = new TestDynamicController(new StrList());
+        controller.init(fw);
+        controller.loadControllerConfig(new FwDict
+        {
+            ["showform_fields"] = new FwList
+            {
+                new FwDict
+                {
+                    ["field"] = "amount",
+                    ["type"] = "number",
+                    [bound] = zero
+                }
+            }
+        });
+        var fields = controller.prepareShowFormFields(new FwDict { ["id"] = 7, ["amount"] = 0 }, []);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+
+        var html = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[0]);
+
+        StringAssert.Contains(html, $" {bound}=\"0\"");
+        Assert.IsFalse(html.Contains($" {unspecified}=\""));
+    }
+
+    [TestMethod]
     public void NextAction_WrapsAroundAndKeepsMode()
     {
         var result = RunNext(new StrList { "5", "6" }, 6, isPrev: true, isEdit: true);
@@ -117,6 +155,114 @@ public class FwDynamicControllerTests
     }
 
     [TestMethod]
+    [DataRow("Search cities")]
+    [DataRow(null)]
+    public void ClassicAutocomplete_RendersOneConfiguredOrDefaultPlaceholder(string? configured)
+    {
+        using var fw = TestHelpers.CreateFw();
+        var controller = new TestDynamicController(new StrList());
+        controller.init(fw);
+        var definition = new FwDict
+        {
+            ["field"] = "city",
+            ["type"] = "autocomplete",
+            ["autocomplete_url"] = "/Admin/Cities/(Autocomplete)?q="
+        };
+        if (configured != null)
+            definition["placeholder"] = configured;
+        controller.loadControllerConfig(new FwDict { ["showform_fields"] = new FwList { definition } });
+
+        var field = controller.prepareShowFormFields([], [])[0];
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var html = parser.parse_page("", "common/form/showform/one_fieldsel.html", field);
+
+        var placeholders = Regex.Matches(html, " placeholder=\"([^\"]*)\"");
+        Assert.HasCount(1, placeholders);
+
+        var rendered = placeholders[0].Groups[1].Value;
+        Assert.IsFalse(string.IsNullOrWhiteSpace(rendered));
+        if (configured != null)
+            Assert.AreEqual(configured, rendered);
+    }
+
+    [TestMethod]
+    [DataRow("select", "selected")]
+    [DataRow("radio", "checked")]
+    public void PrepareShowFormFields_RendersInlineOptionsAndKeepsTheSavedChoice(string type, string selectionAttribute)
+    {
+        var controller = new TestDynamicController(new StrList());
+        controller.init(TestHelpers.CreateFw());
+        controller.loadControllerConfig(new FwDict
+        {
+            ["showform_fields"] = new FwList
+            {
+                new FwDict
+                {
+                    ["field"] = "service",
+                    ["type"] = type,
+                    ["options"] = new FwDict { ["1"] = "Standard", ["2"] = "Research & Development" }
+                }
+            }
+        });
+        var item = new FwDict { ["id"] = 7, ["service"] = 2 };
+        var fields = controller.prepareShowFormFields(item, []);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+
+        string html = parser.parse_page("", "common/form/showform/one_fieldsel.html", (FwDict)fields[0]);
+
+        StringAssert.Contains(html, "name=\"item[service]\"");
+        StringAssert.Contains(html, "Standard");
+        StringAssert.Contains(html, "Research &amp; Development");
+        Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(html, $"""value="2"\s+{selectionAttribute}\b"""));
+        Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(html, $"""value="1"\s+{selectionAttribute}\b"""));
+    }
+
+    [TestMethod]
+    public void PrepareShowFormFields_RendersModelRadioFieldsWithIndependentSelections()
+    {
+        var fw = TestHelpers.CreateFw();
+        var controller = new TestDynamicController(new StrList());
+        controller.init(fw);
+        var sharedOptions = new FwList
+        {
+            new FwDict { ["id"] = "1", ["iname"] = "Standard" },
+            new FwDict { ["id"] = "2", ["iname"] = "Express & tracked" }
+        };
+        TestHelpers.RegisterModel(fw, new SharedRadioOptionsModel(sharedOptions));
+        controller.loadControllerConfig(new FwDict
+        {
+            ["showform_fields"] = new FwList
+            {
+                new FwDict { ["type"] = "radio", ["field"] = "delivery", ["lookup_model"] = nameof(SharedRadioOptionsModel), ["is_inline"] = true },
+                new FwDict { ["type"] = "radio", ["field"] = "returns", ["lookup_model"] = nameof(SharedRadioOptionsModel) }
+            }
+        });
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var fields = controller.prepareShowFormFields(new FwDict { ["id"] = 7, ["delivery"] = 2, ["returns"] = 1 }, []);
+
+        var delivery = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[0]);
+        var returns = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[1]);
+
+        StringAssert.Contains(delivery, "name=\"item[delivery]\"");
+        StringAssert.Contains(returns, "name=\"item[returns]\"");
+        StringAssert.Contains(delivery, "for=\"delivery$1\"");
+        StringAssert.Contains(returns, "for=\"returns$0\"");
+        StringAssert.Contains(delivery, "Express &amp; tracked");
+        StringAssert.Contains(delivery, "form-check-inline");
+        Assert.IsFalse(returns.Contains("form-check-inline"));
+        StringAssert.Matches(delivery, new Regex("value=\"2\"\\s+checked=\"checked\""));
+        StringAssert.Matches(returns, new Regex("value=\"1\"\\s+checked=\"checked\""));
+        Assert.AreEqual(1, Regex.Matches(delivery, "checked=\"checked\"").Count);
+        Assert.AreEqual(1, Regex.Matches(returns, "checked=\"checked\"").Count);
+        foreach (var option in sharedOptions)
+        {
+            Assert.IsFalse(option.ContainsKey("field"));
+            Assert.IsFalse(option.ContainsKey("value"));
+            Assert.IsFalse(option.ContainsKey("is_inline"));
+        }
+    }
+
+    [TestMethod]
     public void PrepareFields_PrettyPrintsPlaintextJsonAndKeepsInvalidText()
     {
         var fw = TestHelpers.CreateFw();
@@ -151,5 +297,63 @@ public class FwDynamicControllerTests
         Assert.AreEqual("{bad", ((FwDict)showFields[1])["value"]);
         StringAssert.Contains(((FwDict)showFormFields[0])["value"].toStr(), "\"b\": 2");
         Assert.AreEqual("{bad", ((FwDict)showFormFields[1])["value"]);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ClassicRadioControls_RenderOnlyConfiguredInputAttributes(bool hasControlAttributes)
+    {
+        using var scope = FwConfig.beginScope();
+        var fw = TestHelpers.CreateFw();
+        string templateRoot = TestHelpers.TemplateRoot();
+        FwConfig.GetCurrentSettings()["template"] = templateRoot;
+        var controller = new TestDynamicController(new StrList());
+        controller.init(fw);
+
+        var field = new FwDict
+        {
+            ["type"] = "radio",
+            ["field"] = "delivery",
+            ["lookup_tpl"] = "/common/sel/yn.sel",
+            ["is_inline"] = true
+        };
+        if (hasControlAttributes)
+        {
+            field["class_control"] = "me-2 delivery-option";
+            field["attrs_control"] = "data-channel=\"mail\" aria-describedby=\"delivery-help\"";
+        }
+        controller.loadControllerConfig(new FwDict { ["showform_fields"] = new FwList { field } });
+        var item = new FwDict
+        {
+            ["id"] = 7,
+            ["delivery"] = 1,
+            ["class_control"] = "record-only",
+            ["attrs_control"] = "data-source=\"record\""
+        };
+        var fields = controller.prepareShowFormFields(item, []);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = templateRoot });
+
+        var html = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[0]);
+        var radios = Regex.Matches(html, "<input type=\"radio\"[^>]*>");
+
+        Assert.AreEqual(2, radios.Count);
+        foreach (Match radio in radios)
+        {
+            StringAssert.Contains(radio.Value, "name=\"item[delivery]\"");
+            StringAssert.Contains(radio.Value, "class=\"form-check-input");
+            Assert.AreEqual(hasControlAttributes, radio.Value.Contains("class=\"form-check-input me-2 delivery-option\""));
+            Assert.AreEqual(hasControlAttributes, radio.Value.Contains("data-channel=\"mail\""));
+            Assert.AreEqual(hasControlAttributes, radio.Value.Contains("aria-describedby=\"delivery-help\""));
+        }
+        StringAssert.Contains(radios[0].Value, "id=\"delivery$0\"");
+        StringAssert.Contains(radios[0].Value, "value=\"0\"");
+        Assert.IsFalse(radios[0].Value.Contains("checked=\"checked\""));
+        StringAssert.Contains(radios[1].Value, "id=\"delivery$1\"");
+        StringAssert.Contains(radios[1].Value, "value=\"1\"");
+        StringAssert.Contains(radios[1].Value, "checked=\"checked\"");
+        StringAssert.Contains(html, "form-check-inline");
+        Assert.IsFalse(html.Contains("record-only"));
+        Assert.IsFalse(html.Contains("data-source="));
     }
 }

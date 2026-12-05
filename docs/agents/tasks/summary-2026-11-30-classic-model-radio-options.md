@@ -1,0 +1,6 @@
+# Model-backed classic radio options
+
+- Restored field names, option IDs, and saved selections for classic Dynamic radio controls that use a model lookup.
+- On the radio path, the controller copies model option rows and fills missing radio metadata. Model-provided values, explicit row metadata, and shared model rows keep their original behavior. Existing select and other lookup sources continue through the same paths.
+- The regression prepares two radio fields from the same model rows and renders the stock ParsePage field template. Before the fix it rendered an empty posted field name and no saved selection. The fixed output has distinct field names and selections, escaped labels, the configured inline layout, and no mutations to the model rows.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~FwDynamicControllerTests|FullyQualifiedName~FwModelLookupTests|FullyQualifiedName~ParsePageTests'` passed all 59 focused tests. `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast` passed all 1,137 tests. Both builds completed with zero warnings or errors. The model fixture supplies ordinary cached rows without opening a database. Live provider and browser checks were outside this task.
