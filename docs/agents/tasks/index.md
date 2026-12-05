@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-vue-customize-columns-cancel.md` - Discards canceled column changes in the Vue list.
 - `summary-2026-11-30-attachment-drop-selection-limit.md` - Applied the configured attachment file-count setting to dropped files in classic and Vue forms.
 - `summary-2026-11-30-vue-attachment-picker-latest-category.md` - Keeps Vue attachment selection in the currently requested category.
 - `summary-2026-11-30-attachment-preserve-inactive-category.md` - Preserved the saved inactive upload category when editing attachment metadata.
