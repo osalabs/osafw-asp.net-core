@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-classic-model-radio-options.md` - Restored names and selections for classic Dynamic radio fields backed by model lookups.
 - `summary-2026-11-30-classic-inline-select-options.md` - Restored configured inline options and saved selections in classic select and radio controls.
 - `summary-2026-11-30-parsepage-radio-escaped-value.md` - Corrected file-backed radio selection for stored values containing characters escaped in HTML.
 - `summary-2026-11-30-classic-radio-control-attributes.md` - Applied configured class and input attributes to each option in classic Dynamic radio fields.
