@@ -2,6 +2,7 @@
     <div class="fdate-combo d-inline-flex flex-nowrap align-items-center gap-1">
         <select class="form-select w-auto"
                 :class="(error ? ' is-invalid' : '')"
+                :aria-label="(col.field_name_visible || col.field_name) + ' - `Day`'"
                 v-model="combo_day"
                 :required="col.required"
                 :disabled="col.disabled"
@@ -12,6 +13,7 @@
         </select>
         <select class="form-select w-auto"
                 :class="(error ? ' is-invalid' : '')"
+                :aria-label="(col.field_name_visible || col.field_name) + ' - `Month`'"
                 v-model="combo_mon"
                 :required="col.required"
                 :disabled="col.disabled"
@@ -22,6 +24,7 @@
         </select>
         <select class="form-select w-auto"
                 :class="(error ? ' is-invalid' : '')"
+                :aria-label="(col.field_name_visible || col.field_name) + ' - `Year`'"
                 v-model="combo_year"
                 :required="col.required"
                 :disabled="col.disabled"
