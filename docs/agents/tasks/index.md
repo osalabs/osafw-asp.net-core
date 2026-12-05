@@ -3,6 +3,16 @@
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
 - `summary-2026-12-04-pr-review-workflow.md` - Prepare a repository-owned eligibility policy, PR review workflow and read-only Git facts tool for the manual pilot.
+- `summary-2026-11-30-classic-time-seconds-roundtrip.md` - Preserved stored seconds through the classic Dynamic native time input when the configured step supports seconds.
+- `summary-2026-11-30-vue-time-seconds-roundtrip.md` - Preserved seconds through Vue Dynamic time fields with a seconds-capable native step.
+- `summary-2026-11-30-list-export-header-cells.md` - Kept configured CSV and HTML/XLS list labels and their data columns aligned when labels contain punctuation.
+- `summary-2026-11-30-template-middle-truncation-length.md` - Keeps the expected retained length in ParsePage middle truncation.
+- `summary-2026-11-30-order-helper-preserve-field-names.md` - Preserves field names when reversing a sort expression.
+- `summary-2026-11-30-list-sort-reverses-uppercase-direction.md` - Reverses uppercase direction tokens in configured list sorting.
+- `summary-2026-11-30-scaffold-sqlite-lookup-update.md` - Generated replayable SQLite lookup registration scripts for new and existing virtual lookups.
+- `summary-2026-11-30-deploy-task-keep-drive-root.md` - Preserves absolute drive and UNC roots in deployment task setup.
+- `summary-2026-11-30-pagination-accessible-labels.md` - Named standard classic and Vue pagination controls and exposed the current page to assistive technology.
+- `summary-2026-11-30-responsive-pagination-wrap.md` - Wrapped classic and Vue pagination on narrow screens with Bootstrap and verified the eleven-page window in Chromium.
 - `summary-2026-11-30-template-nl2br-standalone-cr.md` - Renders standalone carriage returns in the ParsePage newline modifier.
 - `summary-2026-11-30-classic-zero-number-bound.md` - Render configured zero bounds in the classic Dynamic number input.
 - `summary-2026-11-30-classic-autocomplete-configured-placeholder.md` - Honors the configured placeholder in Classic autocomplete.

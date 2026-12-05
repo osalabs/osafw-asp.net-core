@@ -622,6 +622,7 @@ Cherry
   - Real datetimes are still timezone-converted before formatting, so midnight `datetime` values can legitimately move to the previous or next day for another user timezone.
 - `truncate` - truncates a variable to a character length (default 80), optionally - append trchar if truncated, truncate at word boundary (trword), truncate at end or in the middle (trend)
   - `<~tag truncate="80" trchar="..." trword="1" trend="1">` - default values
+  - For `trend="0"`, `truncate` counts the source characters kept from the two ends. The marker is inserted between them.
 - `strip_tags` - remove any html tags from value, use with `noescape`
 - `trim` - remove leading and trailing space from value
 - `nl2br` - convert LF, CRLF, and CR line endings to `<br>`
