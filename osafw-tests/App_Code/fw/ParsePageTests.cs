@@ -528,24 +528,29 @@ namespace osafw.Tests
         }
 
 
-        [TestMethod()]
-        public void parse_string_radioTest()
+        [TestMethod]
+        [DataRow("2", "2")]
+        [DataRow("R&D", "R&amp;D")]
+        public void FileRadioChecksTheStoredValueBeforeEscaping(string selected, string escaped)
         {
-            string tempDir = Path.Combine(Path.GetTempPath(), "parsepage-radio-tests");
-            Directory.CreateDirectory(tempDir);
-            File.WriteAllLines(Path.Combine(tempDir, "options.sel"), new[] { "1|One", "2|Two" });
-            File.WriteAllText(Path.Combine(tempDir, "main.html"), "<~options.sel radio=\"selected\" name=\"selected\" delim=\"inline\">");
+            var root = Path.Combine(Path.GetTempPath(), "parsepage-radio-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                File.WriteAllLines(Path.Combine(root, "options.sel"), new[] { "1|One", "2|Two", "R&D|Research" });
+                File.WriteAllText(Path.Combine(root, "main.html"), "<~options.sel radio=\"selected\" name=\"selected\" delim=\"inline\">");
 
-            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = tempDir });
-            var ps = new FwDict { { "selected", "2" } };
+                var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = root });
+                string result = parser.parse_page("", "main.html", new FwDict { ["selected"] = selected });
 
-            string result = parser.parse_page("", "main.html", ps);
-
-            StringAssert.Contains(result, "form-check inline");
-            StringAssert.Contains(result, "value=\"1\"");
-            StringAssert.Contains(result, "value=\"2\" checked='checked'");
-
-            Directory.Delete(tempDir, true);
+                StringAssert.Contains(result, "form-check inline");
+                StringAssert.Contains(result, "value=\"1\"");
+                StringAssert.Contains(result, $"value=\"{escaped}\" checked='checked'");
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
         }
 
         [TestMethod()]
