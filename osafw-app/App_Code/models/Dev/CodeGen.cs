@@ -561,6 +561,7 @@ class DevCodeGen
         if (lookup.Count > 0)
         {
             fw.model<FwControllers>().update(lookup["id"].toInt(), item);
+            var terminator = db.dbtype == DB.DBTYPE_SQLITE ? ";" : "";
             upd_sql = Environment.NewLine + $@"UPDATE fwcontrollers SET
                             igroup={db.q(item["igroup"])},
                             url={db.q(item["url"])},
@@ -568,7 +569,7 @@ class DevCodeGen
                             model={db.q(item["model"])},
                             access_level={db.qi(item["access_level"])},
                             is_lookup=1
-                        WHERE icode={db.q(item["icode"])}" + Environment.NewLine;
+                        WHERE icode={db.q(item["icode"])}{terminator}" + Environment.NewLine;
         }
         else
         {
@@ -582,12 +583,10 @@ class DevCodeGen
     /// Build an idempotent lookup-controller insert for update scripts so repeat application does not fail on duplicate rows.
     /// </summary>
     /// <param name="item">Lookup controller values keyed by `fwcontrollers` column name.</param>
-    /// <returns>SQL Server script block that inserts the lookup row only when its `icode` is absent.</returns>
+    /// <returns>A SQL Server or SQLite update script that inserts the lookup row only when its `icode` is absent.</returns>
     internal string buildLookupInsertSql(FwDict item)
     {
-        return Environment.NewLine + $@"IF NOT EXISTS (SELECT 1 FROM fwcontrollers WHERE icode={db.q(item["icode"])})
-BEGIN
-    INSERT INTO fwcontrollers (igroup, icode, url, iname, model, access_level, is_lookup) VALUES (
+        var insert = $@"INSERT INTO fwcontrollers (igroup, icode, url, iname, model, access_level, is_lookup) VALUES (
         {db.q(item["igroup"])},
         {db.q(item["icode"])},
         {db.q(item["url"])},
@@ -595,7 +594,14 @@ BEGIN
         {db.q(item["model"])},
         {db.qi(item["access_level"])},
         1
-    )
+    )";
+
+        if (db.dbtype == DB.DBTYPE_SQLITE)
+            return Environment.NewLine + insert + " ON CONFLICT(icode) DO NOTHING;" + Environment.NewLine;
+
+        return Environment.NewLine + $@"IF NOT EXISTS (SELECT 1 FROM fwcontrollers WHERE icode={db.q(item["icode"])})
+BEGIN
+    {insert}
 END" + Environment.NewLine;
     }
 
@@ -999,7 +1005,10 @@ END" + Environment.NewLine;
             else if (fld["fw_type"].toStr() == "float")
             {
                 sff["type"] = "number";
-                sff["step"] = 0.1;
+                // Entity Builder also uses the float meta type for fixed-point values.
+                var is_fixed_point = fld["fw_subtype"].toStr().ToLowerInvariant() is
+                    "decimal" or "currency" or "money" or "smallmoney" or "numeric" or "varnumeric";
+                sff["step"] = is_fixed_point ? 0.1 : "any";
                 sff["class_contents"] = "col-md-4";
             }
             else if (fld["fw_type"].toStr() == "date")
@@ -1010,7 +1019,7 @@ END" + Environment.NewLine;
             }
             else if (fld["fw_type"].toStr() == "datetime" || fld["fw_type"].toStr() == "datetimeoffset")
             {
-                sf["type"] = "datetime";
+                sf["type"] = "date_long";
                 sff["type"] = "datetime_popup";
                 sff["class_contents"] = "col-md-5";
             }
