@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Globalization;
 
 namespace osafw.Tests;
 
@@ -40,6 +41,13 @@ public class FwDynamicControllerTests
             fw.route.method = "GET";
             list_sortmap = Utils.qh("id|id");
             list_sortdef = "id asc";
+        }
+
+        public FwDict? StoredItem { get; set; }
+
+        public override FwDict modelOne(int id)
+        {
+            return StoredItem == null ? base.modelOne(id) : new FwDict(StoredItem);
         }
 
         public override FwDict initFilter(string? session_key = null)
@@ -151,6 +159,138 @@ public class FwDynamicControllerTests
                 Assert.IsFalse(passwordHtml.Contains("hidden-secret"));
                 Assert.IsFalse(passwordHtml.Contains("<input"));
             }
+        }
+    }
+
+    [TestMethod]
+    [DataRow("GET", null, null, null, "29", "2", "2024")]
+    [DataRow("POST", "17", "", null, "17", "", "")]
+    [DataRow("POST", "", "", "", "", "", "")]
+    public void ShowForm_DateCombosPreserveSavedAndSubmittedSelections(
+        string method, string? day, string? month, string? year, string selectedDay, string selectedMonth, string selectedYear)
+    {
+        var fw = TestHelpers.CreateFw();
+        var controller = new TestDynamicController([])
+        {
+            StoredItem = new FwDict
+            {
+                ["id"] = 7,
+                ["start_on"] = new System.DateOnly(2024, 2, 29),
+                ["end_on"] = "2025-11-05",
+                ["select_day"] = 8,
+                ["select_mon"] = 6,
+                ["select_year"] = 2025
+            }
+        };
+        controller.init(fw);
+        controller.loadControllerConfig(new FwDict
+        {
+            ["is_dynamic_showform"] = true,
+            ["showform_fields"] = new FwList
+            {
+                new FwDict { ["field"] = "start_on", ["type"] = "date_combo" },
+                new FwDict { ["field"] = "end_on", ["type"] = "date_combo" }
+            }
+        });
+        fw.route.method = method;
+        if (method == "POST")
+        {
+            var posted = new FwDict();
+            if (day != null)
+                posted["start_on_day"] = day;
+            if (month != null)
+                posted["start_on_mon"] = month;
+            if (year != null)
+                posted["start_on_year"] = year;
+            fw.FORM["item"] = posted;
+        }
+
+        var state = controller.ShowFormAction(7)!;
+        var fields = (FwList)state["fields"]!;
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        string startHtml = parser.parse_page("", "common/form/showform/one_fieldsel.html", (FwDict)fields[0]);
+        string endHtml = parser.parse_page("", "common/form/showform/one_fieldsel.html", (FwDict)fields[1]);
+
+        AssertDateCombo(startHtml, "start_on", [selectedDay, selectedMonth, selectedYear]);
+        AssertDateCombo(endHtml, "end_on", ["5", "11", "2025"]);
+
+        var item = (FwDict)state["i"]!;
+        Assert.AreEqual(8, item["select_day"]);
+        Assert.AreEqual(6, item["select_mon"]);
+        Assert.AreEqual(2025, item["select_year"]);
+    }
+
+    [TestMethod]
+    [DataRow("ar-SA")]
+    [DataRow("th-TH")]
+    public void ShowForm_DateCombosRenderStoredSqlDatesAsGregorian(string cultureName)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            using var fw = TestHelpers.CreateFw();
+            var controller = new TestDynamicController([])
+            {
+                StoredItem = new FwDict
+                {
+                    ["id"] = 7,
+                    ["start_on"] = "2023-07-25",
+                    ["legacy_on"] = new System.DateTime(2025, 11, 5).ToString("d"),
+                    ["invalid_on"] = "2023-02-29"
+                }
+            };
+            controller.init(fw);
+            controller.loadControllerConfig(new FwDict
+            {
+                ["is_dynamic_showform"] = true,
+                ["showform_fields"] = new FwList
+                {
+                    new FwDict { ["field"] = "start_on", ["type"] = "date_combo" },
+                    new FwDict { ["field"] = "legacy_on", ["type"] = "date_combo" },
+                    new FwDict { ["field"] = "invalid_on", ["type"] = "date_combo" }
+                }
+            });
+
+            var state = controller.ShowFormAction(7)!;
+            var fields = (FwList)state["fields"]!;
+            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+            AssertDateCombo(parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[0]), "start_on", ["25", "7", "2023"]);
+            AssertDateCombo(parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[1]), "legacy_on", ["5", "11", "2025"]);
+            AssertDateCombo(parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[2]), "invalid_on", ["", "", ""]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
+    [TestMethod]
+    public void DateComboTemplate_AcceptsCallerSelectionsFromItem()
+    {
+        var state = new FwDict
+        {
+            ["field"] = "start_on",
+            ["i"] = new FwDict { ["select_day"] = 8, ["select_mon"] = 6, ["select_year"] = 2025 }
+        };
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+
+        string html = parser.parse_page("", "common/form/showform/date_combo.html", state);
+
+        AssertDateCombo(html, "start_on", ["8", "6", "2025"]);
+    }
+
+    private static void AssertDateCombo(string html, string field, string[] expected)
+    {
+        var suffixes = new[] { "day", "mon", "year" };
+        for (int i = 0; i < suffixes.Length; i++)
+        {
+            var name = $"item[{field}_{suffixes[i]}]";
+            var control = System.Text.RegularExpressions.Regex.Match(html,
+                $"""(?s)<select\b[^>]+name="{System.Text.RegularExpressions.Regex.Escape(name)}"[^>]*>(.*?)</select>""");
+            Assert.IsTrue(control.Success, $"Missing {name} select.");
+            var option = System.Text.RegularExpressions.Regex.Match(control.Groups[1].Value, """<option value="([^"]*)" selected>""");
+            Assert.AreEqual(expected[i], option.Groups[1].Value, name);
         }
     }
 
