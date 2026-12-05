@@ -256,6 +256,23 @@ public class VueInteractionBrowserTests
         await AssertNoClientErrors(page);
     }
 
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task VuePagination_ExposesAccessibleControlsAndTheCurrentPage()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <list-pagination :pager="[{pagenum:1,pagenum_show:2,is_cur_page:1,is_show_prev:true,pagenum_prev:0,is_show_next:true,pagenum_next:2},
+                                     {pagenum:2,pagenum_show:3}]" :pagesize="20"></list-pagination>
+            """);
+
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Previous Page", Exact = true }).CountAsync());
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Next Page", Exact = true }).CountAsync());
+        Assert.AreEqual("20", await page.GetByRole(AriaRole.Combobox, new() { Name = "Page Size", Exact = true }).InputValueAsync());
+        Assert.AreEqual(1, await page.Locator("a[aria-current=page]").CountAsync());
+        Assert.AreEqual("2", await page.Locator("a[aria-current=page]").InnerTextAsync());
+        await AssertNoClientErrors(page);
+    }
+
     private static string RepoRoot => TestHelpers.RepoRoot();
 
     private static string Template(string name)
