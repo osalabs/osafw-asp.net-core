@@ -714,6 +714,10 @@ The shared Cancel handler waits for queued and running autosaves, then checks wh
 
 Classic sortable list headers support Tab, Enter and Space without changing their rotated/dense markup. Vue headers expose equivalent keyboard sorting and sort state. Shared field and selection controls retain their submitted names while supplying accessible labels.
 
+#### Browser asset versions
+
+When changing browser-loaded framework JavaScript or CSS under `wwwroot/assets`, advance `SITE_VERSION` in `osafw-app/appsettings.json` in the same PR. Use this value in the URL emitted by the layout or component loader so browsers fetch the updated file. If the affected URL has no cache key, add the version there too. Trace the URL that serves the changed file and check its cache key against the current target branch before merging. If another asset PR landed first, advance the version again. Inline code delivered in server-rendered HTML needs no bump on its own.
+
 #### Creating JavaScript Component Includes
 
 Prefer a small `/common/*.html` include that calls `fw.initComponent()` with a scoped init. Include that template wherever the controls appear, including remote modal content.
