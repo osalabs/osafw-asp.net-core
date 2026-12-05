@@ -3,6 +3,54 @@
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
 - `summary-2026-11-30-classic-date-combo-invalid-validation.md` - Blocked saves for completed classic date combinations that cannot represent a calendar date.
+- `summary-2026-11-30-vue-quick-search-final-selected-id.md` - Open the final record ID when a stock Vue Quick Search label contains the separator.
+- `summary-2026-11-30-classic-quick-search-final-selected-id.md` - Uses the final record ID from a selected Classic Quick Search result.
+- `summary-2026-11-30-vue-customize-columns-cancel.md` - Discards canceled column changes in the Vue list.
+- `summary-2026-11-30-attachment-drop-selection-limit.md` - Applied the configured attachment file-count setting to dropped files in classic and Vue forms.
+- `summary-2026-11-30-vue-attachment-picker-latest-category.md` - Keeps Vue attachment selection in the currently requested category.
+- `summary-2026-11-30-attachment-preserve-inactive-category.md` - Preserved the saved inactive upload category when editing attachment metadata.
+- `summary-2026-11-30-vue-inline-select-empty-option-title.md` - Shows configured blank-option labels in Vue inline selects.
+- `summary-2026-11-30-xlsx-download-temp-cleanup.md` - Remove each browser-owned XLSX workbook after its response send.
+- `summary-2026-11-30-vue-inline-enter-single-save.md` - Prevents duplicate Vue inline saves when Enter moves focus.
+- `summary-2026-11-30-classic-save-named-view-require-title.md` - Requires a title when saving a new Classic column view.
+- `summary-2026-11-30-report-optional-lookup-clear.md` - Lets optional custom report lookups clear to All.
+- `summary-2026-11-30-list-page-after-shrink.md` - Recovered the last available list page when the requested page no longer contains rows.
+- `summary-2026-11-30-scaffold-signed-integer-bounds.md` - Use signed Int32 bounds for ordinary scaffolded int controls.
+- `summary-2026-11-30-scaffold-approximate-number-step.md` - Allowed full fractional values in newly scaffolded approximate-number controls while retaining explicit steps.
+- `summary-2026-11-30-scaffold-datetime-show-field.md` - Generate the supported timestamp renderer on Dynamic and Vue Show screens.
+- `summary-2026-11-30-report-number-scientific-notation.md` - Accepts scientific notation in custom report number filters.
+- `summary-2026-11-30-report-createfile-xlsx-output.md` - Write the XLSX workbook at the path returned by the report file helper.
+- `summary-2026-11-30-report-empty-xlsx-valid-worksheet.md` - Omit empty column metadata so zero-row XLSX report worksheets validate.
+- `summary-2026-11-30-scaffold-model-name-segments.md` - Skip empty underscore-delimited segments when deriving a model name.
+- `summary-2026-11-30-report-numeric-totals-with-null-results.md` - Keeps totals for nullable numeric custom report results.
+- `summary-2026-11-30-validate-phone-area-code-parentheses.md` - Requires paired area-code parentheses in phone validation.
+- `summary-2026-11-30-vue-inline-date-part-labels.md` - Gives each Vue inline date selector a distinct accessible name.
+- `summary-2026-11-30-vue-select-all-visible-rows.md` - Keeps Vue Select All in sync with the visible checked rows.
+- `summary-2026-11-30-vue-checkbox-double-click-stays-on-list.md` - Keeps Vue row-selection checkbox double-clicks on the list.
+- `summary-2026-11-30-vue-autocomplete-filter-comma-label.md` - Preserve a selected comma-containing label as one Vue autocomplete filter value.
+- `summary-2026-11-30-classic-autocomplete-filter-comma-label.md` - Preserve a selected comma-containing label as one Classic autocomplete filter value.
+- `summary-2026-11-30-classic-checkbox-list-literal-search.md` - Matches quoted names in Classic checkbox-list search.
+- `summary-2026-11-30-classic-model-radio-options.md` - Restored names and selections for classic Dynamic radio fields backed by model lookups.
+- `summary-2026-11-30-classic-inline-select-options.md` - Restored configured inline options and saved selections in classic select and radio controls.
+- `summary-2026-11-30-parsepage-radio-escaped-value.md` - Corrected file-backed radio selection for stored values containing characters escaped in HTML.
+- `summary-2026-11-30-classic-radio-control-attributes.md` - Applied configured class and input attributes to each option in classic Dynamic radio fields.
+- `summary-2026-11-30-classic-radio-group-labels.md` - Associated classic Dynamic radio and Yes/No choices with their field labels.
+- `summary-2026-11-30-vue-radio-keyboard-groups.md` - Restored native keyboard grouping for Vue radio and yes/no choices.
+- `summary-2026-11-30-classic-time-seconds-roundtrip.md` - Preserved stored seconds through the classic Dynamic native time input when the configured step supports seconds.
+- `summary-2026-11-30-vue-time-seconds-roundtrip.md` - Preserved seconds through Vue Dynamic time fields with a seconds-capable native step.
+- `summary-2026-11-30-list-export-header-cells.md` - Kept configured CSV and HTML/XLS list labels and their data columns aligned when labels contain punctuation.
+- `summary-2026-11-30-template-middle-truncation-length.md` - Keeps the expected retained length in ParsePage middle truncation.
+- `summary-2026-11-30-order-helper-preserve-field-names.md` - Preserves field names when reversing a sort expression.
+- `summary-2026-11-30-list-sort-reverses-uppercase-direction.md` - Reverses uppercase direction tokens in configured list sorting.
+- `summary-2026-11-30-scaffold-sqlite-lookup-update.md` - Generated replayable SQLite lookup registration scripts for new and existing virtual lookups.
+- `summary-2026-11-30-deploy-task-keep-drive-root.md` - Preserves absolute drive and UNC roots in deployment task setup.
+- `summary-2026-11-30-pagination-accessible-labels.md` - Named standard classic and Vue pagination controls and exposed the current page to assistive technology.
+- `summary-2026-11-30-responsive-pagination-wrap.md` - Wrapped classic and Vue pagination on narrow screens with Bootstrap and verified the eleven-page window in Chromium.
+- `summary-2026-11-30-template-nl2br-standalone-cr.md` - Renders standalone carriage returns in the ParsePage newline modifier.
+- `summary-2026-11-30-classic-zero-number-bound.md` - Render configured zero bounds in the classic Dynamic number input.
+- `summary-2026-11-30-classic-autocomplete-configured-placeholder.md` - Honors the configured placeholder in Classic autocomplete.
+- `summary-2026-11-30-list-date-filter-accessible-labels.md` - Give Classic and Vue date filters accessible names and document when to retain template tests.
+- `summary-2026-11-30-framework-development-intent.md` - Made framework intent discoverable from AGENTS.md and documented how modules reuse CRUD, lookup maintenance, and shared screens.
 - `summary-2026-11-21-session-revocation.md` - Cached recently inactive users for session cleanup and restricted web table recreation to Development and Site Admin access.
 - `summary-2026-11-15-sidebar-icons.md` - Distinguished Knowledge Base, Lookup Manager and DB Updates with existing Bootstrap icons.
 - `summary-2026-11-14-usability-refinements.md` - Repaired generated Vue form labels, shared record identity and selection visibility; documented the business-UI intent.
