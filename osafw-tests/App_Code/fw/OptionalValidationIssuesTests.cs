@@ -280,6 +280,47 @@ public class OptionalValidationIssuesTests
     }
 
     [TestMethod]
+    [DataRow("2023", "2", "29", false)]
+    [DataRow("2024", "2", "29", true)]
+    [DataRow("", "", "", true)]
+    [DataRow("2024", "2", "", true)]
+    public void ClassicDateCombo_BlocksSaveForAnImpossibleCompletedDate(string year, string month, string day, bool valid)
+    {
+        var fw = Context();
+        var controller = new DynamicController(fw);
+        controller.loadControllerConfig(new FwDict
+        {
+            ["is_dynamic_showform"] = true,
+            ["save_fields"] = "title meeting_date",
+            ["showform_fields"] = new FwList
+            {
+                new FwDict { ["field"] = "title", ["type"] = "input", ["required"] = true },
+                new FwDict { ["field"] = "meeting_date", ["type"] = "date_combo" }
+            }
+        });
+        fw.FORM["item"] = new FwDict
+        {
+            ["title"] = "Edited",
+            ["meeting_date_year"] = year,
+            ["meeting_date_mon"] = month,
+            ["meeting_date_day"] = day
+        };
+
+        if (valid)
+        {
+            var result = controller.SaveAction(7);
+            Assert.IsTrue(((FwDict)result!["_json"]!)["success"].toBool());
+            Assert.IsGreaterThan(0, controller.Model.Writes);
+        }
+        else
+        {
+            Assert.ThrowsExactly<ValidationException>(() => controller.SaveAction(7));
+            Assert.AreEqual(0, controller.Model.Writes);
+            Assert.AreEqual("WRONG", fw.FormIssues.Single(issue => issue["field"].toStr() == "meeting_date")["code"]);
+        }
+    }
+
+    [TestMethod]
     public void DynamicRowMetadataAndHtmlFeedbackDoNotExposeSensitiveValues()
     {
         var fw = Context(false);

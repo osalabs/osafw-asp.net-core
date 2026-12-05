@@ -1356,7 +1356,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 #### type: date_combo
 - Template: `/common/form/showform/date_combo.html`.
 - Options: `class_control` (applies to all three selects), plus layout keys.
-- Save behavior: normalizes the combined value to SQL `YYYY-MM-DD`.
+- Save behavior: normalizes the combined value to SQL `YYYY-MM-DD`. A completed day, month, and year must form a valid calendar date.
 - Common sample:
 ```json
 {
