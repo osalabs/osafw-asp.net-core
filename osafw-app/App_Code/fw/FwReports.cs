@@ -738,7 +738,9 @@ ORDER BY {lookupDb.qid("iname")}";
             case "lookup_tpl":
                 return value;
             case "number":
-                if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var decimalValue)
+                // Native number inputs can send exponents without group separators.
+                if (!decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var decimalValue)
+                    && !decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out decimalValue)
                     && !decimal.TryParse(value, NumberStyles.Number, CultureInfo.CurrentCulture, out decimalValue))
                     throw new UserException("Invalid decimal number for @" + name);
                 return decimalValue;
