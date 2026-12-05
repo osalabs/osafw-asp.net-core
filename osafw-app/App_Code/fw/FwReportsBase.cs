@@ -492,6 +492,7 @@ public class FwReportsBase
         {
             "pdf" => ".pdf",
             "xls" => ".xls",
+            "xlsx" => ".xlsx",
             "csv" => ".csv",
             "json" => ".json",
             _ => ".html",
@@ -642,6 +643,9 @@ public class FwReportsBase
             case "xlsx":
                 {
                     var out_filename = Utils.isEmpty(render_options["xls_filename"]) ? report_code : (render_options["xls_filename"] as string ?? string.Empty);
+                    if (isFileRender())
+                        out_filename = render_to;
+
                     // TODO make headers as array of readable values, not the same as fields names
                     var headers = list_rows.Count > 0 ? list_rows[0].Keys.ToArray() : Array.Empty<string>();
                     var fields = headers;
