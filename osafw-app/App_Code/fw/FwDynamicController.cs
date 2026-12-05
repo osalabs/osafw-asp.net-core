@@ -436,24 +436,49 @@ public partial class FwDynamicController : FwController
 
     protected virtual bool validateRequiredDynamic(int id, FwDict item)
     {
-        var result = true;
-        if (string.IsNullOrEmpty(this.required_fields) && is_dynamic_showform)
+        if (!is_dynamic_showform)
+            return this.validateRequired(id, item, this.required_fields);
+
+        FwList fields = getConfigShowFormFieldsByTab("showform_fields");
+        var is_explicit = !string.IsNullOrEmpty(this.required_fields);
+        string[] required_names;
+        if (is_explicit)
         {
-            // if required_fields not defined - fill from showform_fields
-            FwList fields = getConfigShowFormFieldsByTab("showform_fields");
-            StrList req = [];
+            required_names = Utils.qw(this.required_fields);
+        }
+        else
+        {
+            StrList required = [];
             foreach (FwDict def in fields)
             {
                 if (def["required"].toBool())
-                    req.Add(def["field"].toStr());
+                    required.Add(def["field"].toStr());
             }
 
-            if (req.Count > 0)
-                result = this.validateRequired(id, item, req.ToArray());
+            if (required.Count == 0)
+                return true;
+
+            required_names = required.ToArray();
         }
-        else
-            result = this.validateRequired(id, item, this.required_fields);
-        return result;
+
+        // The classic form posts components. Expose the combined value only to required validation.
+        FwDict? validation_item = null;
+        foreach (FwDict def in fields)
+        {
+            var field = def["field"].toStr();
+            if (def["type"].toStr() != "date_combo" || !required_names.Contains(field))
+                continue;
+
+            if (!item.ContainsKey(field + "_day") && !item.ContainsKey(field + "_mon") && !item.ContainsKey(field + "_year"))
+                continue;
+
+            validation_item ??= new FwDict(item, item.Comparer);
+            validation_item[field] = FormUtils.dateForCombo(item, field);
+        }
+
+        if (is_explicit)
+            return this.validateRequired(id, validation_item ?? item, this.required_fields);
+        return this.validateRequired(id, validation_item ?? item, required_names);
     }
 
     // simple validation via showform_fields
@@ -471,6 +496,17 @@ public partial class FwDynamicController : FwController
                 continue;
 
             string type = def["type"].toStr();
+
+            if (type == "date_combo"
+                && item[field + "_day"].toStr().Length > 0
+                && item[field + "_mon"].toStr().Length > 0
+                && item[field + "_year"].toStr().Length > 0
+                && FormUtils.dateForCombo(item, field).Length == 0)
+            {
+                addFormError(field, "WRONG");
+                result = false;
+                continue;
+            }
 
             if (type == "subtable_edit")
             {
@@ -847,7 +883,7 @@ public partial class FwDynamicController : FwController
             return new FwDict { { "_redirect", base_url } };
 
         var is_edit = reqb("is_edit");
-        var id = FormUtils.idFromAutocomplete(s);
+        var id = FormUtils.idFromAutocomplete(s, reqb("is_quick_search_selection"));
         if (id > 0)
         {
             var item = modelOne(id);
@@ -1351,8 +1387,23 @@ public partial class FwDynamicController : FwController
 
                     if (dtype == "select" || dtype == "radio")
                     {
-                        // lookup select
-                        def["select_options"] = lookup_model.listSelectOptions(def);
+                        var select_options = lookup_model.listSelectOptions(def);
+                        if (dtype == "radio")
+                        {
+                            var radio_options = new FwList(select_options.Count);
+                            foreach (var row in select_options)
+                            {
+                                // Radio rendering needs field-local values even when the model shares option rows.
+                                var radio_option = new FwDict(row, row.Comparer);
+                                radio_option.TryAdd("field", def["field"]);
+                                radio_option.TryAdd("value", item[field]);
+                                radio_option.TryAdd("is_inline", def["is_inline"]);
+                                radio_options.Add(radio_option);
+                            }
+                            select_options = radio_options;
+                        }
+
+                        def["select_options"] = select_options;
                         def["value"] = item[field];
                     }
                     else
@@ -1416,15 +1467,31 @@ public partial class FwDynamicController : FwController
                             { "field", def["field"] },
                             { "value", item[field] }
                         });
+
+                    def["select_options"] = select_options;
+                    def["value"] = item[field];
                 }
                 else
                     def["value"] = item[field];
 
-                // convertors
-                if (def.ContainsKey("conv"))
+                // Native time text from a form refresh is already formatted.
+                var is_posted_time_text = dtype == "time" && !isGet()
+                    && def["value"] is string submitted_time && submitted_time.Contains(':');
+                if (def["conv"].toStr() == "time_from_seconds" && !is_posted_time_text)
                 {
-                    if (def["conv"].toStr() == "time_from_seconds")
-                        def["value"] = FormUtils.intToTimeStr(def["value"].toInt());
+                    var seconds = def["value"].toInt();
+                    var time = FormUtils.intToTimeStr(seconds);
+                    if (dtype == "time" && seconds > 0 && seconds < 86400 && seconds % 60 != 0)
+                    {
+                        var step = def["step"].toStr();
+                        var is_second_precision = step.Equals("any", StringComparison.OrdinalIgnoreCase)
+                            || (decimal.TryParse(step, NumberStyles.Float, CultureInfo.InvariantCulture, out var step_seconds)
+                                && step_seconds > 0 && step_seconds % 60 != 0);
+                        if (is_second_precision)
+                            time += ":" + (seconds % 60).ToString("D2", CultureInfo.InvariantCulture);
+                    }
+
+                    def["value"] = time;
                 }
 
                 if (dtype == "plaintext_json")
@@ -1605,10 +1672,10 @@ public partial class FwDynamicController : FwController
             }
             else if (type == "time")
             {
-                // Vue can already submit seconds for time fields; only parse when value is HH:MM.
+                // Vue can already submit numeric seconds. Native inputs submit a time string.
                 var rawValue = fields[field]?.toStr() ?? "";
                 if (rawValue.Contains(":"))
-                    fields[field] = FormUtils.timeStrToInt(rawValue); // ftime - convert from HH:MM to int (0-24h in seconds)
+                    fields[field] = FormUtils.timeStrToInt(rawValue);
             }
             else if (type == "date_combo")
             {
