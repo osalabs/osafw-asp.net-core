@@ -716,7 +716,7 @@ Classic sortable list headers support Tab, Enter and Space without changing thei
 
 #### Browser asset versions
 
-When changing browser-loaded framework JavaScript or CSS under `wwwroot/assets`, advance `SITE_VERSION` in `osafw-app/appsettings.json` in the same PR. Layouts and component loaders include this value in asset URLs so browsers fetch the updated files. Trace the URL that serves the changed file and check its cache key against the current target branch before merging. If another asset PR landed first, advance the version again. Inline code delivered in server-rendered HTML needs no bump on its own.
+When changing browser-loaded framework JavaScript or CSS under `wwwroot/assets`, advance `SITE_VERSION` in `osafw-app/appsettings.json` in the same PR. Use this value in the URL emitted by the layout or component loader so browsers fetch the updated file. If the affected URL has no cache key, add the version there too. Trace the URL that serves the changed file and check its cache key against the current target branch before merging. If another asset PR landed first, advance the version again. Inline code delivered in server-rendered HTML needs no bump on its own.
 
 #### Creating JavaScript Component Includes
 
