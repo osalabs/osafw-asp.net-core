@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-template-middle-truncation-length.md` - Keeps the expected retained length in ParsePage middle truncation.
 - `summary-2026-11-30-order-helper-preserve-field-names.md` - Preserves field names when reversing a sort expression.
 - `summary-2026-11-30-list-sort-reverses-uppercase-direction.md` - Reverses uppercase direction tokens in configured list sorting.
 - `summary-2026-11-30-scaffold-sqlite-lookup-update.md` - Generated replayable SQLite lookup registration scripts for new and existing virtual lookups.

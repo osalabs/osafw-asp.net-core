@@ -731,6 +731,22 @@ namespace osafw.Tests
             Assert.AreEqual(ps["AAA"], r);
         }
 
+        [TestMethod]
+        [DataRow("0123456789", "4", "...", "01...89")]
+        [DataRow("0123456789", "5", "~", "01~789")]
+        [DataRow("0123456789", "5", "", "01789")]
+        [DataRow("01234", "5", "...", "01234")]
+        [DataRow("0123", "5", "...", "0123")]
+        [DataRow("0123", "invalid", "...", "0123")]
+        public void ParseString_MiddleTruncationRetainsBothEnds(string value, string length, string marker, string expected)
+        {
+            var template = $"<~value truncate=\"{length}\" trchar=\"{marker}\" trend=\"0\">";
+
+            var result = new ParsePage(null!).parse_string(template, new FwDict { ["value"] = value });
+
+            Assert.AreEqual(expected, result);
+        }
+
         [TestMethod()]
         public void parse_string_strip_tagsTest()
         {
