@@ -1,6 +1,10 @@
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 
 namespace osafw.Tests;
 
@@ -359,6 +363,36 @@ public class FwReportsTests
         Assert.IsTrue(report.ps["is_result_sortable"].toBool());
     }
 
+#if isSQLite
+    [TestMethod]
+    public void CustomReportResultTable_KeepsNullableMetricsNumeric()
+    {
+        using var file = new SqliteFile();
+        using var scope = new FwTestScope(file.CreateDb);
+        var report = new FwCustomReport(DB.h("icode", "nullable_metrics", "sql_template", """
+            SELECT 1 AS id, 12 AS amount, NULL AS blank_metric, 'manual' AS mixed_metric
+            UNION ALL SELECT 2, NULL, NULL, '30'
+            UNION ALL SELECT 3, 3, NULL, NULL
+            ORDER BY id
+            """));
+        report.init(scope.Fw, "nullable_metrics", []);
+        report.setFilters();
+
+        report.getData();
+
+        Assert.AreEqual("", report.list_rows[1]["amount"]);
+        var headers = (FwList)report.ps["result_headers"]!;
+        var totals = (FwList)report.ps["result_totals"]!;
+        Assert.AreEqual("", headers[2]["align_class"]);
+        Assert.AreEqual("", headers[3]["align_class"]);
+        Assert.IsFalse(totals[2]["has_total"].toBool());
+        Assert.IsFalse(totals[3]["has_total"].toBool());
+        Assert.AreEqual("text-end", headers[1]["align_class"]);
+        Assert.AreEqual("15", totals[1]["display_value"]);
+        Assert.IsTrue(report.ps["has_result_totals"].toBool());
+    }
+#endif
+
     [TestMethod]
     public void CustomReportSqlParams_AcceptsDateOnlyValueForDatetime()
     {
@@ -374,6 +408,38 @@ public class FwReportsTests
             DateUtils.TIME_FORMAT_12);
 
         Assert.AreEqual(new DateTime(2026, 6, 17, 0, 0, 0), values["@to_datetime"]);
+    }
+
+    [TestMethod]
+    public void CustomReportSqlParams_AcceptsScientificNotationForNumber()
+    {
+        var model = new FwReports();
+        var defs = FwReports.parseParamDefinitions(
+            "select @amount",
+            """[{"name":"amount","type":"number"}]""");
+        var previousCulture = CultureInfo.CurrentCulture;
+        var culture = CultureInfo.GetCultureInfo("fr-FR");
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+
+            object? Bind(string value) => model.buildSqlParams(
+                defs, new FwDict { ["amount"] = value }, DateUtils.DATE_FORMAT_MDY)["@amount"];
+
+            Assert.AreEqual(1.25m, Bind("1.25"));
+            Assert.AreEqual(1234.5m, Bind("1,234.50"));
+            Assert.AreEqual(1234.5m, Bind(1234.5m.ToString("N2", culture)));
+            Assert.ThrowsExactly<UserException>(() => Bind("1e99"));
+            Assert.ThrowsExactly<UserException>(() => Bind("1e"));
+            Assert.ThrowsExactly<UserException>(() => Bind("1,25e2"));
+
+            Assert.AreEqual(0.01m, Bind("1e-2"));
+            Assert.AreEqual(125m, Bind("1.25E+2"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     [TestMethod]
@@ -547,6 +613,75 @@ public class FwReportsTests
         Assert.AreEqual("alpha", firstRow["name"]);
         Assert.IsNotNull(filter);
         Assert.AreEqual("ready", filter["status"]);
+    }
+
+    [TestMethod]
+    public void CreateFile_Xlsx_WritesWorkbookWithoutSendingItToTheResponse()
+    {
+        var directory = Directory.CreateTempSubdirectory("fw-report-xlsx-");
+        var previous = new[] { "TMP", "TEMP", "TMPDIR" }.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+        try
+        {
+            foreach (var name in previous.Keys)
+                Environment.SetEnvironmentVariable(name, directory.FullName);
+
+            Assert.AreEqual(directory.FullName, Path.TrimEndingDirectorySeparator(Path.GetTempPath()));
+
+            var context = TestHelpers.CreateHttpContext();
+            using var body = new MemoryStream();
+            context.Response.Body = body;
+            using var scope = new FwTestScope(_ => new XlsxReportDb(), context: context);
+            scope.Fw.Session("access_level", Users.ACL_SITEADMIN.ToString());
+
+            var path = FwReportsBase.createFile(scope.Fw, "xlsx_test", "xlsx");
+
+            Assert.AreEqual(0L, body.Length, "File creation must leave the response body empty.");
+            Assert.IsFalse(context.Response.Headers.ContainsKey("Content-Disposition"));
+            Assert.AreEqual(".xlsx", Path.GetExtension(path));
+            Assert.IsTrue(File.Exists(path));
+
+            using (var workbook = SpreadsheetDocument.Open(path, false))
+            {
+                var sheet = workbook.WorkbookPart?.WorksheetParts.Single().Worksheet;
+                Assert.IsNotNull(sheet);
+                var cells = sheet.Descendants<Cell>().Select(cell => cell.CellValue!.Text).ToArray();
+                CollectionAssert.AreEqual(new[] { "result", "Report marker" }, cells);
+            }
+
+            var download = FwReportsBase.createInstance(scope.Fw, "xlsx_test", new FwDict { ["format"] = "xlsx" });
+            download.setFilters();
+            download.getData();
+            download.render();
+
+            Assert.IsGreaterThan(0L, body.Length);
+            Assert.AreEqual("attachment; filename=\"Report download.xlsx\"", context.Response.Headers["Content-Disposition"].ToString());
+        }
+        finally
+        {
+            foreach (var (name, value) in previous)
+                Environment.SetEnvironmentVariable(name, value);
+
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private sealed class XlsxReportDb : RejectingDb
+    {
+        public override DBRow row(string table, FwDict where, string order_by = "")
+        {
+            Assert.AreEqual("fwreports", table);
+            Assert.AreEqual("xlsx_test", where["icode"]);
+            return new DBRow(DB.h("id", 42, "status", FwModel.STATUS_ACTIVE, "icode", "xlsx_test",
+                "iname", "XLSX test", "access_level", Users.ACL_SITEADMIN,
+                "sql_template", "select 'Report marker' as result",
+                "render_options_json", """{"xls_filename":"Report download"}"""));
+        }
+
+        public override DBList arrayp(string sql, FwDict? @params, int limit)
+        {
+            StringAssert.Contains(sql, "'Report marker' as result");
+            return [new DBRow(DB.h("result", "Report marker"))];
+        }
     }
 
     [TestMethod]
