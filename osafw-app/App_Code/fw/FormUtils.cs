@@ -17,6 +17,8 @@ namespace osafw;
 
 public class FormUtils
 {
+    private static readonly string[] NATIVE_TIME_SECONDS_FORMATS = ["HH:mm:ss", "HH:mm:ss.FFF"];
+
     public const int MAX_PAGE_ITEMS = 25; //default max number of items on list screen
     public const string AUTOCOMPLETE_SEPARATOR = " ::: ";
 
@@ -267,7 +269,7 @@ public class FormUtils
     // xxxxxxxxxx
     public static bool isPhone(string phone)
     {
-        string re = @"^\(?\d{3}\)?[\- ]?\d{3}[\- ]?\d{2}[\- ]?\d{2}$";
+        string re = @"^(?:\(\d{3}\)|\d{3})[\- ]?\d{3}[\- ]?\d{2}[\- ]?\d{2}$";
         return Regex.IsMatch(phone, re);
     }
 
@@ -527,10 +529,15 @@ public class FormUtils
         return h.ToString().PadLeft(2, '0') + ":" + m.ToString().PadLeft(2, '0');
     }
 
-    // input: HH:MM
-    // output: 0-86400 (daily time in seconds)
+    /// <summary>
+    /// Converts form time text to whole seconds. Native times may include seconds and
+    /// fractional seconds. Other inputs retain the legacy hours/minutes conversion.
+    /// </summary>
     public static int timeStrToInt(string hhmm)
     {
+        if (TimeOnly.TryParseExact(hhmm, NATIVE_TIME_SECONDS_FORMATS, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+            return (int)time.ToTimeSpan().TotalSeconds;
+
         string[] a = hhmm.Split(":", 2);
         int result = 0;
         try
@@ -665,7 +672,7 @@ public class FormUtils
         return result;
     }
 
-    // date and time(HH:MM) fields to date object (or datestr if no time)
+    // Combine the date with the whole seconds supplied by the form time.
     // example: fields("dtfield") = FormUtils.formTimeToDate(itemdb("datefield"), reqh("item")("timefield"))
     public static object formTimeToDate(object datestr, string timestr)
     {
@@ -815,7 +822,7 @@ public class FormUtils
                 string order = string.Empty;
                 Utils.split2(@"\s+", aorderby[i].Trim(), ref field, ref order);
 
-                if (order == "desc")
+                if (string.Equals(order, "desc", StringComparison.OrdinalIgnoreCase))
                     order = "asc";
                 else
                     order = "desc";

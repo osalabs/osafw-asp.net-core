@@ -3,6 +3,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
@@ -211,6 +212,49 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("radio")]
+    [DataRow("yesno")]
+    public async Task GeneratedRadioChoices_ArrowKeysSelectWithinOneField(string type)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <div v-if="fwStore.edit_data">
+                <div v-for="(form, index) in fwStore.edit_data.forms" :key="index" class="replica">
+                    <form-one-group :def="fwStore.showform_fields[0]" :form="form" :lookups="fwStore.lookups"
+                        @update-form-field="form.i[$event.field]=$event.value"></form-one-group>
+                </div>
+            </div>
+            """);
+        await page.EvaluateAsync("""
+            type => {
+                testStore.showform_fields=[{field:'delivery', type, label:'Delivery', lookup_model:'choices'}];
+                testStore.lookups={choices:[{id:0, iname:'No'},{id:1, iname:'Yes'}]};
+                testStore.edit_data={forms:[{i:{delivery:0}},{i:{delivery:1}}]};
+            }
+            """, type);
+
+        var groups = page.GetByRole(AriaRole.Group, new() { Name = "Delivery", Exact = true });
+        var firstNo = groups.Nth(0).GetByRole(AriaRole.Radio, new() { Name = "No", Exact = true });
+        var firstYes = groups.Nth(0).GetByRole(AriaRole.Radio, new() { Name = "Yes", Exact = true });
+        var secondYes = groups.Nth(1).GetByRole(AriaRole.Radio, new() { Name = "Yes", Exact = true });
+        await Assertions.Expect(firstNo).ToBeCheckedAsync();
+        await Assertions.Expect(secondYes).ToBeCheckedAsync();
+
+        await firstNo.FocusAsync();
+        await page.Keyboard.PressAsync("ArrowRight");
+
+        await Assertions.Expect(firstYes).ToBeFocusedAsync();
+        await Assertions.Expect(firstYes).ToBeCheckedAsync();
+        await Assertions.Expect(firstNo).Not.ToBeCheckedAsync();
+        await Assertions.Expect(secondYes).ToBeCheckedAsync();
+        CollectionAssert.AreEqual(new[] { 1, 1 }, await page.EvaluateAsync<int[]>("() => testStore.edit_data.forms.map(form => form.i.delivery)"));
+
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(secondYes).ToBeFocusedAsync();
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task RecordTitlesFollowCurrentRecordAndPreserveFallbackTitles()
     {
         var browser = await Browser();
@@ -243,6 +287,45 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("view")]
+    [DataRow("edit")]
+    [DataRow("quickedit")]
+    [DataRow("custom")]
+    public async Task SelectionCheckboxDoubleClickStaysOnList(string mode)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>", isRealListCells: true);
+        await page.EvaluateAsync("""
+            mode => {
+                testStore.is_list_edit = false;
+                testStore.capabilities = { edit: true };
+                testStore.uioptions.list.table.rowDblClick = mode;
+                testStore.list_headers = [{ field_name: 'title', field_name_visible: 'Title' }];
+                testStore.list_rows = [{ id: '7', title: 'Example record' }];
+                testStore.count = 1;
+
+                window.rowActions = [];
+                testStore.openViewScreen = async id => rowActions.push('view:' + id);
+                testStore.openEditScreen = async id => rowActions.push('edit:' + id);
+                testStore.openEditPane = async id => rowActions.push('quickedit:' + id);
+                testStore.onRowDblClick = async row => rowActions.push('custom:' + row.id);
+            }
+            """, mode);
+
+        var checkbox = page.GetByRole(AriaRole.Checkbox, new() { Name = "Select record 7", Exact = true });
+        await checkbox.ClickAsync();
+        await Assertions.Expect(checkbox).ToBeCheckedAsync();
+        await checkbox.DblClickAsync();
+        await Assertions.Expect(checkbox).ToBeCheckedAsync();
+        var actionsFromCheckbox = await page.EvaluateAsync<string[]>("() => rowActions.slice()");
+
+        await page.Locator("td[data-fw-column='title']").DblClickAsync();
+        Assert.AreEqual($"{mode}:7", await page.EvaluateAsync<string>("() => rowActions.at(-1)"));
+        Assert.IsEmpty(actionsFromCheckbox, string.Join(", ", actionsFromCheckbox));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task BulkActionsAppearOnlyWithSelection()
     {
         var browser = await Browser();
@@ -253,6 +336,349 @@ public class VueInteractionBrowserTests
         Assert.AreEqual("1", await page.Locator(".rows-num").InnerTextAsync());
         await page.EvaluateAsync("() => testStore.hchecked_rows={}");
         await page.Locator("#list-btn-multi").WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task VuePagination_ExposesAccessibleControlsAndTheCurrentPage()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <list-pagination :pager="[{pagenum:1,pagenum_show:2,is_cur_page:1,is_show_prev:true,pagenum_prev:0,is_show_next:true,pagenum_next:2},
+                                     {pagenum:2,pagenum_show:3}]" :pagesize="20"></list-pagination>
+            """);
+
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Previous Page", Exact = true }).CountAsync());
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Next Page", Exact = true }).CountAsync());
+        Assert.AreEqual("20", await page.GetByRole(AriaRole.Combobox, new() { Name = "Page Size", Exact = true }).InputValueAsync());
+        Assert.AreEqual(1, await page.Locator("a[aria-current=page]").CountAsync());
+        Assert.AreEqual("2", await page.Locator("a[aria-current=page]").InnerTextAsync());
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task SelectAllReflectsOnlyCheckedVisibleRows()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>");
+        await page.EvaluateAsync("""
+            () => {
+                testStore.list_rows = [{id:'7'}, {id:'8'}];
+                testStore.count = 2;
+            }
+            """);
+        var all = page.Locator("thead input[name='all']");
+        var first = page.GetByRole(AriaRole.Checkbox, new() { Name = "Select record 7" });
+        var second = page.GetByRole(AriaRole.Checkbox, new() { Name = "Select record 8" });
+
+        await all.CheckAsync();
+        await Assertions.Expect(first).ToBeCheckedAsync();
+        await Assertions.Expect(second).ToBeCheckedAsync();
+        await second.UncheckAsync();
+        Assert.IsFalse(await all.IsCheckedAsync(), "Unchecking a row must uncheck Select All.");
+
+        await page.EvaluateAsync("() => testStore.hchecked_rows = {7:true, 42:true}");
+        Assert.IsFalse(await all.IsCheckedAsync(), "An off-page selection must not count as a visible selection.");
+        await second.CheckAsync();
+        Assert.IsTrue(await all.IsCheckedAsync(), "Every visible row is selected despite the off-page selection.");
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task InlineDateComboGivesEachSelectADistinctAccessibleName()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>", isRealListCells: true);
+        await page.EvaluateAsync("""
+            () => {
+                testStore.is_list_edit = true;
+                testStore.list_headers = [{field_name:'fdate_combo',field_name_visible:'Date Combo',input_type:'date_combo'}];
+                testStore.list_rows = [{id:'7',fdate_combo:'2026-01-31'}];
+                testStore.count = 1;
+            }
+            """);
+        var cell = page.Locator("tbody [data-fw-column='fdate_combo']");
+        await Assertions.Expect(cell.Locator("select").First).ToBeVisibleAsync();
+
+        Assert.AreEqual("31", await cell.GetByRole(AriaRole.Combobox, new() { Name = "Date Combo - Day", Exact = true }).InputValueAsync(new() { Timeout = 2000 }));
+        Assert.AreEqual("1", await cell.GetByRole(AriaRole.Combobox, new() { Name = "Date Combo - Month", Exact = true }).InputValueAsync(new() { Timeout = 2000 }));
+        Assert.AreEqual("2026", await cell.GetByRole(AriaRole.Combobox, new() { Name = "Date Combo - Year", Exact = true }).InputValueAsync(new() { Timeout = 2000 }));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("parent_id", null, "0", "- none -")]
+    [DataRow("demo_dicts_id", "No <parent> & no item", "", "No <parent> & no item")]
+    [DataRow("demo_dicts_id", null, "", "")]
+    public async Task InlineSelectUsesConfiguredBlankOptionTitle(string field, string? title, string blankValue, string expectedTitle)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>", isRealListCells: true);
+        var config = (FwDict)Utils.jsonDecodeOrThrow(TemplatePath("admin/demosvue/config.json"))!;
+        var def = ((List<object?>)config["showform_fields"]!).OfType<FwDict>().Single(entry => entry["field"].toStr() == field);
+        if (title is not null)
+            def["option0_title"] = title;
+
+        await page.EvaluateAsync("""
+            def => {
+                testStore.is_list_edit = true;
+                testStore.capabilities = {edit: true};
+                testStore.showform_fields = [def];
+                testStore.list_headers = [{field_name: def.field, field_name_visible: def.label}];
+                testStore.list_rows = [{id: '7', [def.field]: 41}];
+                testStore.lookups = {[def.lookup_model]: [{id: 41, iname: 'Current entry'}]};
+                testStore.applyDefaultsAfterLoad({showform_fields: testStore.showform_fields});
+                testStore.count = 1;
+                window.inlineSelectPatches = [];
+                testStore.api.patch = async (id, payload) => { inlineSelectPatches.push({id, item: payload.item}); };
+            }
+            """, def);
+
+        var select = page.Locator($"#cell-7-{field}");
+        await Assertions.Expect(select).ToHaveValueAsync("41");
+        var option = select.Locator($"option[value='{blankValue}']");
+        var renderedTitle = await option.TextContentAsync();
+
+        await select.SelectOptionAsync(blankValue);
+        await page.WaitForFunctionAsync("() => inlineSelectPatches.length > 0");
+        Assert.HasCount(1, await page.EvaluateAsync<string[]>("() => inlineSelectPatches.map(patch => patch.id)"));
+        Assert.AreEqual("7", await page.EvaluateAsync<string>("() => inlineSelectPatches[0].id"));
+        Assert.AreEqual(blankValue, await page.EvaluateAsync<string>("field => inlineSelectPatches[0].item[field]", field));
+        Assert.AreEqual(expectedTitle, renderedTitle);
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task AttachmentPickerAllowsSelectionOnlyFromLatestCategory()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <form-one-control v-if="fwStore.edit_data"
+                :def="{field: 'att_id', type: 'att_edit', att_category: 'general'}"
+                :form="fwStore.edit_data" :lookups="{}"
+                @update-form-field="fwStore.edit_data.i[$event.field] = $event.value">
+            </form-one-control>
+            """, isRealAttachmentPicker: true);
+        page.SetDefaultTimeout(7500);
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets");
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/js/bootstrap.bundle.min.js") });
+
+        var olderRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseOlder = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync(new Regex(@"^https://vue-tests\.invalid/Admin/Att/\(Select\)\?"), async route =>
+        {
+            var query = new Uri(route.Request.Url).Query;
+            var (categoryId, name) = query switch
+            {
+                "?category=general" => (1, "General attachment"),
+                "?att_categories_id=2" => (2, "Older attachment"),
+                "?att_categories_id=3" => (3, "Latest attachment"),
+                _ => throw new InvalidOperationException("Unexpected attachment picker query"),
+            };
+            if (categoryId == 2)
+            {
+                olderRequested.TrySetResult();
+                await releaseOlder.Task;
+            }
+
+            var data = new
+            {
+                XSS = "fixture",
+                att_categories_id = categoryId,
+                select_att_categories_id = new[] { new { id = 1, iname = "General" }, new { id = 2, iname = "Older" }, new { id = 3, iname = "Latest" } },
+                att_dr = new[]
+                {
+                    new { id = categoryId * 10, iname = name, att_categories_id = categoryId, url_preview = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" },
+                },
+            };
+            await route.FulfillAsync(new() { ContentType = "application/json", Body = Utils.jsonEncode(data) });
+        });
+        await page.EvaluateAsync("""
+            () => {
+                testStore.edit_data = {i: {id: 7, att_id: 0}, attachments: {}};
+                window.attachmentSaves = 0;
+                testStore.saveEditDataDebounced = () => { attachmentSaves++; };
+
+                // Observe body consumption and the following promise continuations in the browser.
+                const fetchResponse = window.fetch.bind(window);
+                window.fetch = async (...args) => {
+                    const response = await fetchResponse(...args);
+                    if (new URL(response.url).searchParams.get('att_categories_id') === '2') {
+                        const readBody = response.json.bind(response);
+                        response.json = async () => {
+                            const data = await readBody();
+                            setTimeout(() => { window.olderAttachmentResponseSettled = true; }, 0);
+                            return data;
+                        };
+                    }
+                    return response;
+                };
+            }
+            """);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Select/Upload" }).ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog);
+        var category = dialog.GetByRole(AriaRole.Combobox);
+        var thumbnails = dialog.Locator(".thumbnail");
+        var latest = dialog.Locator(".thumbnail[title='Latest attachment']");
+        await Assertions.Expect(thumbnails).ToHaveTextAsync("General attachment");
+        await Assertions.Expect(category).ToHaveValueAsync("1");
+
+        int pendingThumbnails;
+        try
+        {
+            await category.SelectOptionAsync("2");
+            await olderRequested.Task.WaitAsync(TimeSpan.FromSeconds(7));
+            pendingThumbnails = await thumbnails.CountAsync();
+            await category.SelectOptionAsync("3");
+            await latest.WaitForAsync();
+        }
+        finally
+        {
+            releaseOlder.TrySetResult();
+        }
+        await page.WaitForFunctionAsync("() => window.olderAttachmentResponseSettled === true");
+        var names = string.Join(", ", await thumbnails.AllTextContentsAsync()).Trim();
+        Assert.AreEqual((0, "3", "Latest attachment"), (pendingThumbnails, await category.InputValueAsync(), names),
+            "Expected no selectable thumbnails while loading, then the newest category and its attachment after the stale response.");
+
+        await latest.ClickAsync();
+        await dialog.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        Assert.AreEqual(30, await page.EvaluateAsync<int>("() => testStore.edit_data.i.att_id"));
+        Assert.AreEqual(1, await page.EvaluateAsync<int>("() => attachmentSaves"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task VueAttachmentDrop_RespectsTheFileSelectionLimit(bool multiple)
+    {
+        var browser = await Browser();
+        string flag = multiple ? "true" : "false";
+        var page = await Page(browser, $$"""
+            <form-one-control v-if="fwStore.edit_data?.i?.id"
+                              :def="{type:'att_files_edit',field:'files',multiple:{{flag}},att_upload_url:'/fixture-upload'}"
+                              :lookups="{}" :form="fwStore.edit_data"></form-one-control>
+            """);
+        int uploadCount = 0;
+        await page.RouteAsync("https://vue-tests.invalid/fixture-upload", route =>
+        {
+            int id = System.Threading.Interlocked.Increment(ref uploadCount);
+            return route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = $$"""{"id":{{id}},"iname":"draft.txt","url":"/draft.txt"}"""
+            });
+        });
+        await page.EvaluateAsync("testStore.edit_data = {i:{id:7}, att_files:{}}");
+        var area = page.Locator(".fw-file-drop-area");
+        const string drop = """
+            (area, names) => {
+                const transfer = new DataTransfer();
+                for (const name of names) transfer.items.add(new File(['draft'], name));
+                area.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+            }
+            """;
+
+        await area.EvaluateAsync(drop, new[] { "first.txt", "second.txt" });
+        if (!multiple)
+        {
+            Assert.AreEqual("Please drop one file at a time.", await page.EvaluateAsync<string>("toasts[0] ?? ''"));
+            Assert.AreEqual(0, uploadCount);
+            await area.EvaluateAsync(drop, new[] { "single.txt" });
+        }
+        int expected = multiple ? 2 : 1;
+        await page.WaitForFunctionAsync("expected => testStore.edit_data.att_files.files?.length === expected", expected);
+        Assert.AreEqual(expected, uploadCount);
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task CustomizeColumnsCancelDiscardsUnsavedChoices()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-filters></list-filters>", isRealColumnCustomization: true);
+        await page.EvaluateAsync("""
+            () => {
+                testStore.all_list_columns = [
+                    { field_name: 'iname', field_name_visible: 'Name', is_checked: true },
+                    { field_name: 'status', field_name_visible: 'Status', is_checked: false }
+                ];
+                window.savedColumnViews = [];
+                testStore.api.post = async (_, request) => {
+                    savedColumnViews.push(request.fld);
+                    return { success: true };
+                };
+                testStore.reloadIndex = async () => {};
+            }
+            """);
+
+        var customize = page.Locator("a[title='`Customize Columns`']");
+        var modal = page.Locator("#modal-custom-cols");
+        var name = modal.GetByRole(AriaRole.Checkbox, new() { Name = "Name", Exact = true });
+        var status = modal.GetByRole(AriaRole.Checkbox, new() { Name = "Status", Exact = true });
+        await customize.ClickAsync();
+        await name.UncheckAsync();
+        await status.CheckAsync();
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await modal.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+
+        await customize.ClickAsync();
+        Assert.IsTrue(await name.IsCheckedAsync(), "Cancel should preserve the saved Name column.");
+        Assert.IsFalse(await status.IsCheckedAsync(), "Cancel should discard the unsaved Status column.");
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => savedColumnViews.length"));
+
+        await status.CheckAsync();
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
+        await page.WaitForFunctionAsync("() => savedColumnViews.length === 1");
+        Assert.AreEqual("""{"iname":1,"status":2}""",
+            await page.EvaluateAsync<string>("() => JSON.stringify(savedColumnViews[0])"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task CustomizeColumnsDoesNotSaveACanceledNewViewName()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-filters></list-filters>", isRealColumnCustomization: true);
+        await page.EvaluateAsync("""
+            () => {
+                testStore.all_list_columns = [{ field_name: 'iname', field_name_visible: 'Name', is_checked: true }];
+                window.savedColumnViewNames = [];
+                testStore.api.post = async (_, request) => {
+                    savedColumnViewNames.push(request.item?.iname ?? '');
+                    return { success: true };
+                };
+                testStore.reloadIndex = async () => {};
+            }
+            """);
+
+        var customize = page.Locator("a[title*='Customize Columns']");
+        var columns = page.Locator("#modal-custom-cols");
+        var title = page.Locator("#userviews-iname");
+        var newView = page.Locator(".modal").Filter(new() { Has = title });
+
+        await customize.ClickAsync();
+        await columns.GetByRole(AriaRole.Button, new() { Name = "Saved Views" }).ClickAsync();
+        await columns.GetByRole(AriaRole.Link, new() { Name = "Save as New View" }).ClickAsync();
+        await title.FillAsync("Discard this name");
+        await newView.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+        await newView.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+
+        await columns.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
+        await columns.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+        await page.WaitForFunctionAsync("() => savedColumnViewNames.length === 1");
+        Assert.AreEqual("", await page.EvaluateAsync<string>("() => savedColumnViewNames[0]"),
+            "Saving the current view must discard the name from the closed dialog.");
+
+        await customize.ClickAsync();
+        await columns.GetByRole(AriaRole.Button, new() { Name = "Saved Views" }).ClickAsync();
+        await columns.GetByRole(AriaRole.Link, new() { Name = "Save as New View" }).ClickAsync();
+        await title.FillAsync("Keep this view");
+        await newView.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+        await page.WaitForFunctionAsync("() => savedColumnViewNames.length === 2");
+        Assert.AreEqual("Keep this view", await page.EvaluateAsync<string>("() => savedColumnViewNames[1]"));
         await AssertNoClientErrors(page);
     }
 
@@ -271,7 +697,7 @@ public class VueInteractionBrowserTests
             .Replace("<~/common/icons/x>", "<span aria-hidden=\"true\">&#215;</span>"); // Preserve nested icon hit targeting without loading fonts.
     }
 
-    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false)
+    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false, bool isRealAutocompleteFilter = false, bool isRealAttachmentPicker = false, bool isRealColumnCustomization = false)
     {
         var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets");
         if (!File.Exists(Path.Combine(assets, "lib/vue/vue.esm-browser.js"))) Assert.Inconclusive("Restore frontend libraries, or set FW_BROWSER_ASSETS_ROOT to a restored assets directory.");
@@ -283,7 +709,7 @@ public class VueInteractionBrowserTests
             var relative = uri.AbsolutePath.TrimStart('/');
             if (relative == "") { await route.FulfillAsync(new() { ContentType = "text/html", Body = "<html><head></head><body></body></html>" }); return; }
             if (!relative.StartsWith("lib/") && relative != "js/apputils.js" && relative != "js/vue-interactions.js" && relative != "css/site.css") { await route.AbortAsync(); return; }
-            var assetRoot = relative is "js/vue-interactions.js" or "css/site.css" ? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets") : assets;
+            var assetRoot = relative is "js/apputils.js" or "js/vue-interactions.js" or "css/site.css" ? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets") : assets;
             var file = Path.GetFullPath(Path.Combine(assetRoot, relative));
             if (!file.StartsWith(Path.GetFullPath(assetRoot) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) { await route.AbortAsync(); return; }
             await route.FulfillAsync(new() { ContentType = relative.EndsWith(".css") ? "text/css" : "text/javascript", Body = await File.ReadAllTextAsync(file) });
@@ -301,12 +727,15 @@ public class VueInteractionBrowserTests
             """;
         var imports = """
             <script type="importmap">{"imports":{
-                "vue":"/lib/vue/vue.esm-browser.js","pinia":"/lib/pinia/pinia.esm-browser.js",
+                "vue":"/lib/vue/vue.esm-browser.js","pinia":"/lib/pinia/pinia.esm-browser.js","mande":"/lib/mande/dist/mande.mjs",
                 "Multiselect":"/lib/vueform-multiselect/dist/multiselect.js","vue-demi":"/lib/vue-demi/lib/index.mjs","@vue/devtools-api":"/lib/vue-devtools-api/dist/index.js",
                 "@vue/devtools-shared":"/lib/vue-devtools-shared/dist/index.js","@vue/devtools-kit":"/lib/vue-devtools-kit/dist/index.js",
+                "bootstrap-simple-autocomplete":"/lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.mjs",
                 "perfect-debounce":"/lib/perfect-debounce/dist/index.mjs","hookable":"/lib/hookable/dist/index.mjs","birpc":"/lib/birpc/dist/index.mjs"
             }}</script><script src="/js/apputils.js"></script><link rel="stylesheet" href="/lib/bootstrap/css/bootstrap.min.css"><link rel="stylesheet" href="/css/site.css">
             """;
+        if (isRealAutocompleteFilter)
+            imports += """<script src="/lib/bootstrap/js/bootstrap.bundle.min.js"></script>""";
         var parser = new ParsePage(new ParsePageOptions
         {
             TemplatesRoot = Path.Combine(RepoRoot, "osafw-app/App_Data/template"),
@@ -323,6 +752,9 @@ public class VueInteractionBrowserTests
         var storeScript = Template("store.js").Replace("<~GLOBAL[ASSETS_URL]>", "").Replace("<~GLOBAL[SITE_VERSION]>", "test").Replace("<~validation_messages json noescape>",
             parser.parse_string("<~validation_messages json noescape>", new FwDict { ["validation_messages"] = validationMessages }));
 
+        var autocompleteStub = isRealAutocompleteFilter ? "" : """
+            fwApp.component('autocomplete', { props: ['modelValue'], emits: ['update:modelValue'], template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)">` });
+            """;
         var setup = """
             <script type="module">
             import { createApp } from 'vue'; import { defineStore, createPinia } from 'pinia';
@@ -337,17 +769,39 @@ public class VueInteractionBrowserTests
             fwApp.config.globalProperties.AppUtils = AppUtils;
             fwApp.config.warnHandler = message => testErrors.push('Vue warning: ' + message);
             fwApp.config.errorHandler = error => testErrors.push('Vue error: ' + (error?.message ?? String(error)));
-            fwApp.component('autocomplete', { props: ['modelValue'], emits: ['update:modelValue'], template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)">` });
-            for (const name of ['list-column-filter', 'list-cell-ro', 'list-cell-input', 'list-cell-date-combo', 'list-cell-select', 'list-cell-checkbox', 'att-select', 'list-pagination', 'list-btn-userlists', 'list-customize-columns'])
+            """ + autocompleteStub + """
+            for (const name of ['list-column-filter', 'list-cell-ro', 'list-cell-input', 'list-cell-date-combo', 'list-cell-select', 'list-cell-checkbox', 'att-select', 'list-btn-userlists', 'list-customize-columns'])
                 fwApp.component(name, { template: '<span></span>' });
             </script>
             """;
         var components = "";
+        if (isRealColumnCustomization)
+        {
+            imports = imports.Replace("""{"imports":{""",
+                """{"imports":{"vue-draggable-next":"/lib/vue-draggable-next/dist/vue-draggable-next.esm-browser.js",""")
+                + """<script src="/lib/bootstrap/js/bootstrap.bundle.min.js"></script>""";
+            setup = setup.Replace(", 'list-customize-columns'", "");
+            components += parser.parse_string(Template("list-customize-columns"), []);
+        }
+        if (isRealAttachmentPicker)
+        {
+            setup = setup.Replace("'att-select', ", "");
+            components += parser.parse_string(Regex.Replace(Template("att-select.html"), @"<~[^>]+>", ""), []);
+        }
+        if (isRealAutocompleteFilter)
+        {
+            setup = setup.Replace("'list-column-filter', ", "");
+            foreach (var name in new[] { "autocomplete.html", "list-column-filter.html" })
+                components += parser.parse_string(Regex.Replace(Template(name), @"<~[^>]+>", ""), []);
+        }
         if (isRealListCells)
         {
-            setup = setup.Replace("'list-cell-ro', 'list-cell-input', ", "").Replace("'list-cell-checkbox', ", "");
-            foreach (var name in new[] { "list-cell-ro.html", "list-cell-input.html", "list-cell-checkbox.html" })
-                components += Regex.Replace(Template(name), @"<~[^>]+>", "");
+            setup = setup.Replace("'list-cell-ro', 'list-cell-input', 'list-cell-date-combo', ", "").Replace("'list-cell-select', 'list-cell-checkbox', ", "");
+            foreach (var name in new[] { "list-cell-ro.html", "list-cell-input.html", "list-cell-date-combo.html", "list-cell-select.html", "list-cell-checkbox.html" })
+            {
+                var component = Regex.Replace(Template(name), @"<~[^>]+>", "");
+                components += name == "list-cell-date-combo.html" ? parser.parse_string(component, []) : component;
+            }
         }
         foreach (var name in new[] { "list-table-header.html", "list-row-btn.html", "list-table-row.html", "list-table.html", "list-edit-pane.html", "form-control-help-block.html", "form-one-control.html", "form-one-group.html", "form-one-form-row.html", "form-one-row.html", "form-one-col.html", "form-one-fieldset.html", "form-one-def.html", "edit-header.html", "edit-form.html", "list-header.html", "view-header.html", "list-btn-multi.html" })
         {
@@ -357,6 +811,7 @@ public class VueInteractionBrowserTests
             components += component;
         }
         components += Regex.Replace(TemplatePath("admin/demosvue/index/vue/subtable_demos_items.html"), @"<~[^>]+>", "");
+        components += parser.parse_page("", "common/vue/list-pagination.html", []);
         foreach (var name in new[] { "list-filters.html", "list-filters-table-btn.html" })
             components += Regex.Replace(Template(name), @"<~[^>]+>", "").Replace("`Hide filters`", "Hide filters").Replace("`Show filters`", "Show filters");
         await page.SetContentAsync(diagnostics + imports + "<script type='text/x-template' id='test-root-template'>" + markup + "</script><div id='app'></div>" + setup + components + "<script type='module'>fwApp.mount('#app'); window.testReady=true;</script>");
@@ -403,6 +858,35 @@ public class VueInteractionBrowserTests
         playwright = null;
     }
 
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task VuePaginationWrapsAtNarrowWidths()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <main class="px-3"><div class="float-md-end"><div class="d-flex justify-content-md-end">
+                <list-pagination :pager="fwStore.pager" :pagesize="25" :count="600" is-show-count></list-pagination>
+            </div></div></main>
+            """);
+        await page.SetViewportSizeAsync(1280, 844);
+        await page.EvaluateAsync("pager => { testStore.pager = JSON.parse(pager); }", Utils.jsonEncode(FormUtils.getPager(600, 8, 25)));
+
+        var pager = page.Locator(".pagination");
+        await Assertions.Expect(pager.GetByRole(AriaRole.Link, new() { Name = "9", Exact = true })).ToBeVisibleAsync();
+        Assert.IsTrue(await pager.Locator("li a.page-link").CountAsync() >= 13);
+        Assert.AreEqual("25", await pager.Locator("select").InputValueAsync());
+        const string rowCount = "e => new Set([...e.children].map(item => item.offsetTop)).size";
+        Assert.AreEqual(1, await pager.EvaluateAsync<int>(rowCount));
+        foreach (var width in new[] { 320, 360 })
+        {
+            await page.SetViewportSizeAsync(width, 844);
+            Assert.IsTrue(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth + 1"),
+                $"Pagination overflowed at {width}px.");
+            Assert.IsTrue(await pager.EvaluateAsync<int>(rowCount) > 1,
+                $"Pagination did not wrap at {width}px.");
+        }
+        await AssertNoClientErrors(page);
+    }
+
     [TestMethod]
     public void DemoSubtableIsIncludedOnlyInDemoComponentBundle()
     {
@@ -447,6 +931,87 @@ public class VueInteractionBrowserTests
         Assert.AreEqual("email: 电子邮件无效", await page.Locator(".fw-validation-summary button").Nth(1).TextContentAsync());
         Assert.AreEqual("other: 无效值", await page.Locator(".fw-validation-summary button").Nth(2).TextContentAsync());
         Assert.AreEqual(0, await page.Locator("img").CountAsync());
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task AutocompleteColumnFilterPreservesSelectedLabelsWithCommas()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <list-column-filter v-if="fwStore.list_headers.length" :header="fwStore.list_headers[0]"></list-column-filter>
+            """, isRealAutocompleteFilter: true);
+        const string NORTH = "Sample, North ::: 27";
+        const string SOUTH = "Sample, South ::: 31";
+        await page.RouteAsync(new Regex(@"^https://vue-tests\.invalid/column-autocomplete\?q="), async route =>
+        {
+            await route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = new Uri(route.Request.Url).Query == "?q=Sample" ? Utils.jsonEncode(new[] { NORTH, SOUTH }) : "[]"
+            });
+        });
+        await page.EvaluateAsync("""
+            () => {
+                testStore.is_initial_load = false;
+                testStore.list_headers = [{
+                    field_name:'region', field_name_visible:'Region', search_value:'',
+                    filter:{type:'autocomplete', autocomplete_url:'/column-autocomplete?q='}
+                }];
+                window.filterRequests = [];
+                testStore.api.get = async (_, {query}) => { filterRequests.push(query); return {}; };
+            }
+            """);
+
+        var toggle = page.Locator(".fw-column-filter-summary");
+        var input = page.Locator("input[data-autocomplete]");
+        var apply = page.Locator("[data-column-filter-apply]");
+        Task<string[]> AppliedValues() =>
+            page.EvaluateAsync<string[]>("() => JSON.parse(testStore.list_headers[0].search_value).values");
+
+        await toggle.ClickAsync();
+        await input.FillAsync("Sample");
+        await page.GetByRole(AriaRole.Option, new() { Name = NORTH, Exact = true }).ClickAsync();
+        Assert.AreEqual(NORTH, await input.InputValueAsync());
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { NORTH }, await AppliedValues());
+        Assert.AreEqual("Sample, North", (await toggle.InnerTextAsync()).Trim());
+        await page.WaitForFunctionAsync("() => filterRequests.length === 1");
+        CollectionAssert.AreEqual(new[] { NORTH }, await page.EvaluateAsync<string[]>("() => JSON.parse(filterRequests[0]['search[region]']).values"));
+
+        await toggle.ClickAsync();
+        Assert.AreEqual(NORTH, await input.InputValueAsync());
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { NORTH }, await AppliedValues());
+
+        await page.EvaluateAsync("""
+            values => {
+                testStore.list_headers[0].search_value = JSON.stringify({type:'autocomplete', values});
+            }
+            """, new[] { NORTH, SOUTH });
+        await toggle.ClickAsync();
+        Assert.AreEqual(NORTH + "," + SOUTH, await input.InputValueAsync());
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { NORTH, SOUTH }, await AppliedValues());
+
+        await toggle.ClickAsync();
+        await input.FillAsync(" West, , East ");
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { "West", "East" }, await AppliedValues());
+
+        await toggle.ClickAsync();
+        await input.FillAsync("Sample");
+        await page.GetByRole(AriaRole.Option, new() { Name = SOUTH, Exact = true }).ClickAsync();
+        await apply.ClickAsync();
+        CollectionAssert.AreEqual(new[] { SOUTH }, await AppliedValues());
+        Assert.AreEqual("Sample, South", (await toggle.InnerTextAsync()).Trim());
+
+        await toggle.ClickAsync();
+        await page.Locator("[data-column-filter-clear]").ClickAsync();
+        Assert.AreEqual("", await page.EvaluateAsync<string>("() => testStore.list_headers[0].search_value"));
+        await page.WaitForFunctionAsync("() => filterRequests.length > 1 && !('search[region]' in filterRequests.at(-1))");
+        await toggle.ClickAsync();
+        Assert.AreEqual("", await input.InputValueAsync());
         await AssertNoClientErrors(page);
     }
 
@@ -618,6 +1183,67 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task InlineTextEnterSavesOnceAndMovesFocus()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <list-table v-if="fwStore.count > 0"></list-table>
+            <button type="button">Outside table</button>
+            """, isRealListCells: true);
+        await page.EvaluateAsync("""
+            () => {
+                testStore.is_list_edit = true;
+                testStore.capabilities = {edit: true};
+                testStore.list_headers = [{field_name: 'title', field_name_visible: 'Title', input_type: 'input'}];
+                testStore.list_rows = [{id: '7', title: 'Before first'}, {id: '8', title: 'Before second'}];
+                testStore.count = 2;
+                window.inlinePatches = [];
+                window.rejectNextInlinePatch = false;
+                testStore.api.patch = async (id, {item}) => {
+                    inlinePatches.push({id, title: item.title});
+                    if (rejectNextInlinePatch) {
+                        rejectNextInlinePatch = false;
+                        throw new Error('Test save rejection');
+                    }
+                };
+            }
+            """);
+
+        var first = page.Locator("#cell-7-title");
+        var second = page.Locator("#cell-8-title");
+        await first.PressAsync("Control+a");
+        await first.PressSequentiallyAsync("Edited first");
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => inlinePatches.length"));
+        await first.PressAsync("Enter");
+        await Assertions.Expect(second).ToBeFocusedAsync();
+
+        await second.PressAsync("Control+a");
+        await second.PressSequentiallyAsync("Edited second");
+        var outside = page.GetByRole(AriaRole.Button, new() { Name = "Outside table" });
+        await outside.ClickAsync();
+        await page.WaitForFunctionAsync("() => inlinePatches.some(patch => patch.id === '8')");
+        var patches = await page.EvaluateAsync<string[]>("() => inlinePatches.map(patch => patch.id + ': ' + patch.title)");
+        CollectionAssert.AreEqual(new[] { "7: Edited first", "8: Edited second" }, patches, string.Join(", ", patches));
+
+        await page.EvaluateAsync("() => { rejectNextInlinePatch = true; }");
+        await second.PressAsync("Control+a");
+        await second.PressSequentiallyAsync("Rejected edit");
+        await second.PressAsync("Enter");
+        await Assertions.Expect(second).ToBeFocusedAsync();
+        var error = page.Locator("td[data-fw-column='title'] .invalid-tooltip");
+        await Assertions.Expect(error).ToBeVisibleAsync();
+
+        await second.PressAsync("Control+a");
+        await second.PressSequentiallyAsync("Retried edit");
+        await outside.ClickAsync();
+        await page.WaitForFunctionAsync("() => inlinePatches.some(patch => patch.title === 'Retried edit')");
+        patches = await page.EvaluateAsync<string[]>("() => inlinePatches.slice(2).map(patch => patch.id + ': ' + patch.title)");
+        CollectionAssert.AreEqual(new[] { "8: Rejected edit", "8: Retried edit" }, patches, string.Join(", ", patches));
+        await Assertions.Expect(error).ToHaveCountAsync(0);
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     [DataRow(false, false)]
     [DataRow(false, true)]
     [DataRow(true, false)]
@@ -746,6 +1372,119 @@ public class VueInteractionBrowserTests
         var previous = await page.EvaluateAsync<string>("() => JSON.stringify(testStore.columnWidths())");
         Assert.IsFalse(await page.EvaluateAsync<bool>("() => testStore.saveColumnWidths({title:80,notes:90,unknown:120})"));
         Assert.AreEqual(previous, await page.EvaluateAsync<string>("() => JSON.stringify(testStore.columnWidths())"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("demo", 45296, "12:34:56", null, "12:34:56", 45296)]
+    [DataRow("1", 45296, "12:34:56", "12:34:57", "12:34:57", 45297)]
+    [DataRow("30", 45270, "12:34:30", null, "12:34:30", 45270)]
+    [DataRow("any", 45296, "12:34:56", "12:34:57.123", "12:34:57", 45297)]
+    [DataRow("", 45296, "12:34", "12:35", "12:35", 45300)]
+    [DataRow("300", 45000, "12:30", "12:35", "12:35", 45300)]
+    public async Task NativeTimeForm_RendersAndSavesAtTheConfiguredPrecision(
+        string step, int storedSeconds, string renderedTime, string? editedTime, string savedTime, int expectedSeconds)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<edit-form></edit-form>");
+        var demoConfig = (FwDict)Utils.jsonDecodeOrThrow(TemplatePath("admin/demosvue/config.json"))!;
+        var timeDef = ((List<object?>)demoConfig["showform_fields_details"]!).OfType<FwDict>().Single(def => def["field"].toStr() == "ftime");
+        if (step != "demo")
+        {
+            timeDef.Remove("step");
+            if (step.Length > 0)
+                timeDef["step"] = step;
+        }
+
+        await page.EvaluateAsync("""
+            ({timeDef, storedSeconds}) => {
+                testStore.current_screen = 'edit';
+                testStore.current_id = 7;
+                testStore.form_tabs = [{tab:'details', label:'Details'}];
+                testStore.showform_fields_tabs = {details:[timeDef, {field:'title', type:'input', label:'Title'}]};
+                testStore.edit_data = {id:7, i:{id:7, title:'Before', ftime:storedSeconds}};
+                window.timePosts = [];
+                testStore.api.post = async (id, payload) => {
+                    timePosts.push({id, payload});
+                    return {id};
+                };
+            }
+            """, new { timeDef, storedSeconds });
+
+        var time = page.Locator("[data-fw-field='ftime'] input[type='time']");
+        string initialValue = await time.InputValueAsync();
+        Assert.IsTrue(await time.EvaluateAsync<bool>("input => input.checkValidity()"));
+        var title = page.GetByRole(AriaRole.Textbox, new() { Name = "Title", Exact = true });
+        await title.FillAsync("After");
+        if (editedTime is not null)
+            await time.FillAsync(editedTime);
+
+        await page.Locator("#FEdit").EvaluateAsync("form => form.requestSubmit()");
+        await page.WaitForFunctionAsync("() => timePosts.length > 0 && testStore.savedStatus === true");
+        Assert.AreEqual(7, await page.EvaluateAsync<int>("() => timePosts.at(-1).id"));
+        Assert.AreEqual("After", await page.EvaluateAsync<string>("() => timePosts.at(-1).payload.item.title"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => Number.isInteger(timePosts.at(-1).payload.item.ftime)"));
+        Assert.AreEqual(expectedSeconds, await page.EvaluateAsync<int>("() => timePosts.at(-1).payload.item.ftime"));
+        Assert.AreEqual(renderedTime, initialValue);
+        await Assertions.Expect(time).ToHaveValueAsync(savedTime);
+        Assert.AreEqual(step == "demo" ? "1" : step.Length > 0 ? step : null, await time.GetAttributeAsync("step"));
+        if (step == "demo")
+        {
+            Assert.AreEqual("12:34", await page.EvaluateAsync<string>("() => AppUtils.formatTime(45296)"));
+            Assert.AreEqual(45240, await page.EvaluateAsync<int>("() => AppUtils.timeToSeconds('12:34:56')"));
+        }
+
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("demo", 45296, "12:34:56", "12:34:57", 45297)]
+    [DataRow("any", 45296, "12:34:56", "12:34:57.123", 45297)]
+    [DataRow("", 45296, "12:34", "12:35", 45300)]
+    [DataRow("300", 45000, "12:30", "12:35", 45300)]
+    public async Task NativeTimeCell_PatchesSecondsAtTheConfiguredPrecision(
+        string step, int storedSeconds, string renderedTime, string editedTime, int expectedSeconds)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>", isRealListCells: true);
+        var demoConfig = (FwDict)Utils.jsonDecodeOrThrow(TemplatePath("admin/demosvue/config.json"))!;
+        var timeDef = ((List<object?>)demoConfig["showform_fields_details"]!).OfType<FwDict>().Single(def => def["field"].toStr() == "ftime");
+        if (step.Length == 0)
+            timeDef.Remove("step");
+        else if (step != "demo")
+            timeDef["step"] = step;
+
+        await page.EvaluateAsync("""
+            ({timeDef, storedSeconds}) => {
+                testStore.is_list_edit = true;
+                testStore.capabilities = {edit: true};
+                testStore.list_rows = [{id: '7', ftime: storedSeconds}];
+                testStore.list_headers = [{field_name: 'ftime', field_name_visible: 'Time'}];
+                testStore.form_tabs = [{tab: 'details', label: 'Details'}];
+                testStore.showform_fields_tabs = {details: [timeDef]};
+                testStore.showform_fields = [];
+                testStore.applyDefaultsAfterLoad({showform_fields: testStore.showform_fields});
+                testStore.count = 1;
+                window.timePatches = [];
+                testStore.api.patch = async (id, payload) => { timePatches.push({id, payload}); };
+            }
+            """, new { timeDef, storedSeconds });
+
+        var time = page.Locator("td[data-fw-column='ftime'] input[type='time']");
+        var initialValue = await time.InputValueAsync();
+        Assert.AreEqual(step == "demo" ? "1" : step.Length > 0 ? step : null, await time.GetAttributeAsync("step"));
+        Assert.IsTrue(await time.EvaluateAsync<bool>("input => input.checkValidity()"));
+        Assert.AreEqual(storedSeconds, await page.EvaluateAsync<int>("() => testStore.list_rows[0].ftime"));
+        await time.PressAsync("Enter");
+        await page.WaitForFunctionAsync("() => timePatches.length === 1");
+        Assert.AreEqual(storedSeconds, await page.EvaluateAsync<int>("() => timePatches[0].payload.item.ftime"));
+
+        await time.FillAsync(editedTime);
+        await page.WaitForFunctionAsync("() => timePatches.length === 2");
+        Assert.AreEqual("7", await page.EvaluateAsync<string>("() => timePatches[1].id"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => Number.isInteger(timePatches[1].payload.item.ftime)"));
+        Assert.AreEqual(expectedSeconds, await page.EvaluateAsync<int>("() => timePatches[1].payload.item.ftime"));
+        Assert.AreEqual(renderedTime, initialValue);
         await AssertNoClientErrors(page);
     }
 

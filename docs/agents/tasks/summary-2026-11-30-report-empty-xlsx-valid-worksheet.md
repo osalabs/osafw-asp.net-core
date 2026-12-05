@@ -1,0 +1,5 @@
+# Write a valid worksheet for empty XLSX report exports
+
+- The stock report writer now appends column sizing metadata only when there are columns. An empty report still contains its worksheet and empty header row. Populated exports retain autosized columns, headers, and values.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~ConvUtilsTests'` reproduced one failed validation case in five tests before the fix (run `a4b051236b854872a9f60b5930eeaf20`). The real written worksheet failed OpenXML validation because its `cols` element lacked a `col` child.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~ConvUtilsTests|FullyQualifiedName~FwReportsTests'` passed all 54 tests after the fix (run `cb25fc8d8ed646488ceee8d4d82af7cc`). Builds reported zero warnings or errors with cached packages and NuGet audit disabled for the offline restore. Verification validated the generated worksheet with OpenXML and used no configured database or external Excel application.
