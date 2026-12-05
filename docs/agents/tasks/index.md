@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-classic-time-seconds-roundtrip.md` - Preserved stored seconds through the classic Dynamic native time input when the configured step supports seconds.
 - `summary-2026-11-30-vue-time-seconds-roundtrip.md` - Preserved seconds through Vue Dynamic time fields with a seconds-capable native step.
 - `summary-2026-11-30-list-export-header-cells.md` - Kept configured CSV and HTML/XLS list labels and their data columns aligned when labels contain punctuation.
 - `summary-2026-11-30-template-middle-truncation-length.md` - Keeps the expected retained length in ParsePage middle truncation.

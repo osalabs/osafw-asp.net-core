@@ -1419,7 +1419,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 
 #### type: time
 - Template: `/common/form/showform/time.html`.
-- Options: `min`, `max`, `step`, `required`, `class_control`, `attrs_control`. On save, values are converted to seconds; set `conv: "time_from_seconds"` in the Show configuration to display seconds as `HH:mm:ss`.
+- Supports `min`, `max`, `step`, `required`, `class_control`, and `attrs_control`. Values are saved in whole seconds. In classic ShowForm, use `conv: "time_from_seconds"` to format stored seconds. Set a native step such as `1` to preserve seconds on edit. The default native step is 60 seconds.
 - Common sample:
 ```json
 {
@@ -1438,7 +1438,7 @@ In Vue edit forms and editable list cells, set a native step such as `1` to disp
   "label": "Duration",
   "min": "00:00",
   "max": "12:00",
-  "step": "00:05",
+  "step": 300,
   "help_text": "Saved as seconds; pair with conv:\"time_from_seconds\" on Show"
 }
 ```
