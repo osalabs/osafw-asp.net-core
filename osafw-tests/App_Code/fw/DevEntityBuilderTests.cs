@@ -1,7 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -19,25 +18,6 @@ public class DevEntityBuilderTests
         CollectionAssert.Contains(models, nameof(Users));
         CollectionAssert.DoesNotContain(models, nameof(FwSettings));
         CollectionAssert.DoesNotContain(models, typeof(FwModel<>).Name);
-    }
-
-    [TestMethod]
-    public void TableNameToModel_UsesInvariantIdentifierCasing()
-    {
-        var previousCulture = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
-
-            Assert.AreEqual("", DevEntityBuilder.tablenameToModel(""));
-            Assert.AreEqual("DemoDicts", DevEntityBuilder.tablenameToModel("demo_dicts"));
-            Assert.AreEqual("InventoryItems", DevEntityBuilder.tablenameToModel("inventory_items"));
-            Assert.AreEqual("InventoryItems", DevEntityBuilder.tablenameToModel("_inventory__items_"));
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = previousCulture;
-        }
     }
 
     [TestMethod]

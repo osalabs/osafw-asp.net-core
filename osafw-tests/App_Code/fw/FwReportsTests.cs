@@ -359,6 +359,36 @@ public class FwReportsTests
         Assert.IsTrue(report.ps["is_result_sortable"].toBool());
     }
 
+#if isSQLite
+    [TestMethod]
+    public void CustomReportResultTable_KeepsNullableMetricsNumeric()
+    {
+        using var file = new SqliteFile();
+        using var scope = new FwTestScope(file.CreateDb);
+        var report = new FwCustomReport(DB.h("icode", "nullable_metrics", "sql_template", """
+            SELECT 1 AS id, 12 AS amount, NULL AS blank_metric, 'manual' AS mixed_metric
+            UNION ALL SELECT 2, NULL, NULL, '30'
+            UNION ALL SELECT 3, 3, NULL, NULL
+            ORDER BY id
+            """));
+        report.init(scope.Fw, "nullable_metrics", []);
+        report.setFilters();
+
+        report.getData();
+
+        Assert.AreEqual("", report.list_rows[1]["amount"]);
+        var headers = (FwList)report.ps["result_headers"]!;
+        var totals = (FwList)report.ps["result_totals"]!;
+        Assert.AreEqual("", headers[2]["align_class"]);
+        Assert.AreEqual("", headers[3]["align_class"]);
+        Assert.IsFalse(totals[2]["has_total"].toBool());
+        Assert.IsFalse(totals[3]["has_total"].toBool());
+        Assert.AreEqual("text-end", headers[1]["align_class"]);
+        Assert.AreEqual("15", totals[1]["display_value"]);
+        Assert.IsTrue(report.ps["has_result_totals"].toBool());
+    }
+#endif
+
     [TestMethod]
     public void CustomReportSqlParams_AcceptsDateOnlyValueForDatetime()
     {

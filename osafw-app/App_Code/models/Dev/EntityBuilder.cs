@@ -670,7 +670,7 @@ class DevEntityBuilder
         string result = "";
         string[] pieces = table_name.Split('_', StringSplitOptions.RemoveEmptyEntries);
         foreach (string piece in pieces)
-            result += char.ToUpperInvariant(piece[0]) + piece[1..];
+            result += Utils.capitalize(piece);
         return result;
     }
 
