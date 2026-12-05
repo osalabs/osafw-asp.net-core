@@ -39,6 +39,8 @@ namespace osafw.Tests
             Assert.IsFalse(FormUtils.isPhone("123.456.7890"));
             Assert.IsTrue(FormUtils.isPhone("(123) 456-7890"));
             Assert.IsFalse(FormUtils.isPhone("123-456-7890 ext123"));
+            Assert.IsFalse(FormUtils.isPhone("(123 456-7890"));
+            Assert.IsFalse(FormUtils.isPhone("123) 456-7890"));
 
         }
 

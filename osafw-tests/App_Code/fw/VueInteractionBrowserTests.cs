@@ -287,6 +287,45 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("view")]
+    [DataRow("edit")]
+    [DataRow("quickedit")]
+    [DataRow("custom")]
+    public async Task SelectionCheckboxDoubleClickStaysOnList(string mode)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>", isRealListCells: true);
+        await page.EvaluateAsync("""
+            mode => {
+                testStore.is_list_edit = false;
+                testStore.capabilities = { edit: true };
+                testStore.uioptions.list.table.rowDblClick = mode;
+                testStore.list_headers = [{ field_name: 'title', field_name_visible: 'Title' }];
+                testStore.list_rows = [{ id: '7', title: 'Example record' }];
+                testStore.count = 1;
+
+                window.rowActions = [];
+                testStore.openViewScreen = async id => rowActions.push('view:' + id);
+                testStore.openEditScreen = async id => rowActions.push('edit:' + id);
+                testStore.openEditPane = async id => rowActions.push('quickedit:' + id);
+                testStore.onRowDblClick = async row => rowActions.push('custom:' + row.id);
+            }
+            """, mode);
+
+        var checkbox = page.GetByRole(AriaRole.Checkbox, new() { Name = "Select record 7", Exact = true });
+        await checkbox.ClickAsync();
+        await Assertions.Expect(checkbox).ToBeCheckedAsync();
+        await checkbox.DblClickAsync();
+        await Assertions.Expect(checkbox).ToBeCheckedAsync();
+        var actionsFromCheckbox = await page.EvaluateAsync<string[]>("() => rowActions.slice()");
+
+        await page.Locator("td[data-fw-column='title']").DblClickAsync();
+        Assert.AreEqual($"{mode}:7", await page.EvaluateAsync<string>("() => rowActions.at(-1)"));
+        Assert.IsEmpty(actionsFromCheckbox, string.Join(", ", actionsFromCheckbox));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task BulkActionsAppearOnlyWithSelection()
     {
         var browser = await Browser();
@@ -314,6 +353,56 @@ public class VueInteractionBrowserTests
         Assert.AreEqual("20", await page.GetByRole(AriaRole.Combobox, new() { Name = "Page Size", Exact = true }).InputValueAsync());
         Assert.AreEqual(1, await page.Locator("a[aria-current=page]").CountAsync());
         Assert.AreEqual("2", await page.Locator("a[aria-current=page]").InnerTextAsync());
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task SelectAllReflectsOnlyCheckedVisibleRows()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>");
+        await page.EvaluateAsync("""
+            () => {
+                testStore.list_rows = [{id:'7'}, {id:'8'}];
+                testStore.count = 2;
+            }
+            """);
+        var all = page.Locator("thead input[name='all']");
+        var first = page.GetByRole(AriaRole.Checkbox, new() { Name = "Select record 7" });
+        var second = page.GetByRole(AriaRole.Checkbox, new() { Name = "Select record 8" });
+
+        await all.CheckAsync();
+        await Assertions.Expect(first).ToBeCheckedAsync();
+        await Assertions.Expect(second).ToBeCheckedAsync();
+        await second.UncheckAsync();
+        Assert.IsFalse(await all.IsCheckedAsync(), "Unchecking a row must uncheck Select All.");
+
+        await page.EvaluateAsync("() => testStore.hchecked_rows = {7:true, 42:true}");
+        Assert.IsFalse(await all.IsCheckedAsync(), "An off-page selection must not count as a visible selection.");
+        await second.CheckAsync();
+        Assert.IsTrue(await all.IsCheckedAsync(), "Every visible row is selected despite the off-page selection.");
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task InlineDateComboGivesEachSelectADistinctAccessibleName()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>", isRealListCells: true);
+        await page.EvaluateAsync("""
+            () => {
+                testStore.is_list_edit = true;
+                testStore.list_headers = [{field_name:'fdate_combo',field_name_visible:'Date Combo',input_type:'date_combo'}];
+                testStore.list_rows = [{id:'7',fdate_combo:'2026-01-31'}];
+                testStore.count = 1;
+            }
+            """);
+        var cell = page.Locator("tbody [data-fw-column='fdate_combo']");
+        await Assertions.Expect(cell.Locator("select").First).ToBeVisibleAsync();
+
+        Assert.AreEqual("31", await cell.GetByRole(AriaRole.Combobox, new() { Name = "Date Combo - Day", Exact = true }).InputValueAsync(new() { Timeout = 2000 }));
+        Assert.AreEqual("1", await cell.GetByRole(AriaRole.Combobox, new() { Name = "Date Combo - Month", Exact = true }).InputValueAsync(new() { Timeout = 2000 }));
+        Assert.AreEqual("2026", await cell.GetByRole(AriaRole.Combobox, new() { Name = "Date Combo - Year", Exact = true }).InputValueAsync(new() { Timeout = 2000 }));
         await AssertNoClientErrors(page);
     }
 
@@ -418,9 +507,12 @@ public class VueInteractionBrowserTests
         }
         if (isRealListCells)
         {
-            setup = setup.Replace("'list-cell-ro', 'list-cell-input', ", "").Replace("'list-cell-checkbox', ", "");
-            foreach (var name in new[] { "list-cell-ro.html", "list-cell-input.html", "list-cell-checkbox.html" })
-                components += Regex.Replace(Template(name), @"<~[^>]+>", "");
+            setup = setup.Replace("'list-cell-ro', 'list-cell-input', 'list-cell-date-combo', ", "").Replace("'list-cell-checkbox', ", "");
+            foreach (var name in new[] { "list-cell-ro.html", "list-cell-input.html", "list-cell-date-combo.html", "list-cell-checkbox.html" })
+            {
+                var component = Regex.Replace(Template(name), @"<~[^>]+>", "");
+                components += name == "list-cell-date-combo.html" ? parser.parse_string(component, []) : component;
+            }
         }
         foreach (var name in new[] { "list-table-header.html", "list-row-btn.html", "list-table-row.html", "list-table.html", "list-edit-pane.html", "form-control-help-block.html", "form-one-control.html", "form-one-group.html", "form-one-form-row.html", "form-one-row.html", "form-one-col.html", "form-one-fieldset.html", "form-one-def.html", "edit-header.html", "edit-form.html", "list-header.html", "view-header.html", "list-btn-multi.html" })
         {

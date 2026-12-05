@@ -269,7 +269,7 @@ public class FormUtils
     // xxxxxxxxxx
     public static bool isPhone(string phone)
     {
-        string re = @"^\(?\d{3}\)?[\- ]?\d{3}[\- ]?\d{2}[\- ]?\d{2}$";
+        string re = @"^(?:\(\d{3}\)|\d{3})[\- ]?\d{3}[\- ]?\d{2}[\- ]?\d{2}$";
         return Regex.IsMatch(phone, re);
     }
 

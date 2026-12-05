@@ -3,6 +3,15 @@
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
 - `summary-2026-12-04-pr-review-workflow.md` - Prepare a repository-owned eligibility policy, PR review workflow and read-only Git facts tool for the manual pilot.
+- `summary-2026-11-30-report-number-scientific-notation.md` - Accepts scientific notation in custom report number filters.
+- `summary-2026-11-30-report-createfile-xlsx-output.md` - Write the XLSX workbook at the path returned by the report file helper.
+- `summary-2026-11-30-report-empty-xlsx-valid-worksheet.md` - Omit empty column metadata so zero-row XLSX report worksheets validate.
+- `summary-2026-11-30-scaffold-model-name-segments.md` - Skip empty underscore-delimited segments when deriving a model name.
+- `summary-2026-11-30-report-numeric-totals-with-null-results.md` - Keeps totals for nullable numeric custom report results.
+- `summary-2026-11-30-validate-phone-area-code-parentheses.md` - Requires paired area-code parentheses in phone validation.
+- `summary-2026-11-30-vue-inline-date-part-labels.md` - Gives each Vue inline date selector a distinct accessible name.
+- `summary-2026-11-30-vue-select-all-visible-rows.md` - Keeps Vue Select All in sync with the visible checked rows.
+- `summary-2026-11-30-vue-checkbox-double-click-stays-on-list.md` - Keeps Vue row-selection checkbox double-clicks on the list.
 - `summary-2026-11-30-vue-autocomplete-filter-comma-label.md` - Preserve a selected comma-containing label as one Vue autocomplete filter value.
 - `summary-2026-11-30-classic-autocomplete-filter-comma-label.md` - Preserve a selected comma-containing label as one Classic autocomplete filter value.
 - `summary-2026-11-30-classic-checkbox-list-literal-search.md` - Matches quoted names in Classic checkbox-list search.
