@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-responsive-pagination-wrap.md` - Wrapped classic and Vue pagination on narrow screens with Bootstrap and verified the eleven-page window in Chromium.
 - `summary-2026-11-30-template-nl2br-standalone-cr.md` - Renders standalone carriage returns in the ParsePage newline modifier.
 - `summary-2026-11-30-classic-zero-number-bound.md` - Render configured zero bounds in the classic Dynamic number input.
 - `summary-2026-11-30-classic-autocomplete-configured-placeholder.md` - Honors the configured placeholder in Classic autocomplete.
