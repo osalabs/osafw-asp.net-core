@@ -1,0 +1,5 @@
+# Write XLSX reports to the requested file
+
+- `FwReportsBase.createFile(..., "xlsx")` now uses the requested temporary output path and `.xlsx` extension. Regular browser downloads still use the configured filename and the stock download response.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~CreateFile_Xlsx_WritesWorkbookWithoutSendingItToTheResponse'` reproduced a download response during the file-only call (run `6c69298dc99842ada41e25bf9c7813c4`) and passed after the fix (run `5f16ea996aac4b63b370cc7e8147919a`). The test calls the real helper with a populated report, opens the returned workbook, and separately exercises a normal download. A dedicated process temp directory keeps the file and cleanup checks isolated.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~FwReportsTests|FullyQualifiedName~ConvUtilsTests'` passed all 54 tests with zero build warnings or errors (run `57eb9c0ba022426f9626945eec2ce6bd`). Verification used offline report and HTTP response fixtures.

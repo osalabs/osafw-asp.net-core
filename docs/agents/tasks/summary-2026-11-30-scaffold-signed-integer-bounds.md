@@ -1,0 +1,5 @@
+# Generate signed Int32 edit bounds
+
+- Ordinary scaffolded `int` controls now get the same signed range as the generated C# `int` property. Explicit UI `min` and `max` values take precedence. The existing ID, system field, Boolean, and other subtype defaults remain on their established paths.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~UpdateControllerConfig_UsesSignedInt32BoundsForOrdinaryIntFields'` failed against the baseline because the generated minimum was zero (run `c5e23ef32e8742ac8d576ca4cfd63bc3`) and passed after the fix (run `9d2c5c12ff244b67bf9909d5ba059ba9`). The regression covers both full bounds, a field with explicit limits, and the existing `BIGINT` defaults.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~DevCodeGenTests'` passed all 21 tests with zero build warnings or errors (run `24ef9ef6a8a5472faffaeb41a4a55666`). Verification used synthetic schema metadata and cached packages with NuGet audit disabled for the offline restore. No browser or live provider was exercised.

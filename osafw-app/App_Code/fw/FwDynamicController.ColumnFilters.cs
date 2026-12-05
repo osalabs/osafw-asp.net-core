@@ -279,7 +279,10 @@ public partial class FwDynamicController
 
         if (filter["type"].toStr() is "multi_select" or "autocomplete")
         {
-            var values = listColumnFilterValuesFrom(filter["values_csv"]);
+            var rawValues = filter["values_csv"];
+            if (filter["type"].toStr() == "autocomplete" && filter["blank_op"].toStr().Length == 0)
+                rawValues = parsed?["values"] ?? rawValues;
+            var values = listColumnFilterValuesFrom(rawValues);
             filter["values_count"] = values.Count;
             filter["selected_options"] = listColumnFilterSelectedOptions(filter, values);
         }
