@@ -494,10 +494,10 @@
             },
             timeValue: {
                 get() {
-                    return AppUtils.formatTime(this.value);
+                    return AppUtils.formatTime(this.value, AppUtils.timeStepIncludesSeconds(this.def.step));
                 },
                 set(new_value) {
-                    this.$emit('update-form-field', { field: this.def.field, value: AppUtils.timeToSeconds(new_value) });
+                    this.$emit('update-form-field', { field: this.def.field, value: AppUtils.timeToSeconds(new_value, true) });
                 }
             },
             multi_rows() {
