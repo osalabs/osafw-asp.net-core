@@ -495,6 +495,45 @@ public class UsabilityBrowserTests
     }
 
     [TestMethod]
+    public async Task ClassicSaveNewViewRequiresATitleAndAcceptsEnter()
+    {
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var markup = parser.parse_page("/common/list/userviews", "modal.html", []);
+        markup = Regex.Replace(markup, @"<script src=""[^""]+""></script>", "");
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync(new() { Offline = true });
+        await page.SetContentAsync("<button class='on-create-userviews' type='button'>Save as New View</button>");
+        await page.AddStyleTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/js/bootstrap.bundle.min.js") });
+        await page.EvaluateAsync("""
+            markup => {
+                $('body').append(markup);
+                window.savedViewTitles = [];
+                $('#modal-custom-cols form').on('submit', function (event) {
+                    event.preventDefault();
+                    savedViewTitles.push($(this).find('input[name="item[iname]"]').val());
+                });
+            }
+            """, markup);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save as New View" }).ClickAsync();
+        var modal = page.Locator("#modal-create-userview");
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => savedViewTitles.length"),
+            "An empty new-view title must not submit a change to the current view.");
+
+        var title = modal.GetByRole(AriaRole.Textbox, new() { Name = "Title" });
+        await title.FillAsync("My columns");
+        await title.PressAsync("Enter");
+        await page.WaitForFunctionAsync("() => savedViewTitles.length === 1");
+        Assert.AreEqual("My columns", await page.EvaluateAsync<string>("() => savedViewTitles[0]"));
+    }
+
+    [TestMethod]
     public void ClassicRecordTitlesEscapeNamesAndPreserveFallbackAndCustomTitles()
     {
         var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
