@@ -562,6 +562,29 @@ public class FormUtils
     }
 
     /// <summary>
+    /// Reads an explicitly selected suggestion whose label can contain the separator.
+    /// Other searches retain the legacy autocomplete interpretation.
+    /// </summary>
+    internal static int idFromAutocomplete(string s, bool is_selected)
+    {
+        if (is_selected)
+        {
+            var final_separator = s.LastIndexOf(AUTOCOMPLETE_SEPARATOR, StringComparison.Ordinal);
+            if (final_separator > s.IndexOf(AUTOCOMPLETE_SEPARATOR.Trim(), StringComparison.Ordinal))
+            {
+                var suffix = s.AsSpan(final_separator + AUTOCOMPLETE_SEPARATOR.Length);
+                if (int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out int selected_id)
+                    && selected_id > 0 && suffix.SequenceEqual(selected_id.ToString(CultureInfo.InvariantCulture).AsSpan()))
+                {
+                    return selected_id;
+                }
+            }
+        }
+
+        return idFromAutocomplete(s);
+    }
+
+    /// <summary>
     /// Formats autocomplete values consistently for UI components and quick-search.
     /// </summary>
     /// <param name="label">Display label to show in autocomplete lists.</param>
