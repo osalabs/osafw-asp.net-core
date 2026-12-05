@@ -5,7 +5,7 @@
         @click="(event) => onClickRow(event,row)"
         @dblclick="(event) => onDblClickRow(event,row)">
 
-        <td class="list-row-cb d-print-none"><input class="multicb" type="checkbox" :aria-label="'Select record ' + id" v-model="fwStore.hchecked_rows[id]"></td>
+        <td class="list-row-cb d-print-none"><input class="multicb" type="checkbox" :aria-label="'Select record ' + id" v-model="fwStore.hchecked_rows[id]" @dblclick.stop></td>
         <list-row-btn v-if="uioptions.isButtonsLeft && uioptions.rowButtons!==false"
                       :row="row"
                       :is-left="uioptions.isButtonsLeft"

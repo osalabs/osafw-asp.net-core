@@ -319,6 +319,88 @@ public class DevCodeGenTests
         StringAssert.Contains(sql, "'/Admin/GeneratedLookups'");
     }
 
+#if isSQLite
+    [TestMethod]
+    public void CreateLookup_SqliteWritesReplayableUpdateForNewAndExistingLookups()
+    {
+        var site = Directory.CreateTempSubdirectory("osafw-lookup-scaffold-");
+        try
+        {
+            using var source = new SqliteFile();
+            using var target = new SqliteFile();
+            using var scope = new FwTestScope(source.CreateDb, new Dictionary<string, string?>
+            {
+                ["appSettings:site_root"] = site.FullName,
+            }, TestHelpers.CreateHttpContext());
+            using var targetDb = target.CreateDb("main");
+            var fw = scope.Fw;
+            var sourceDb = fw.db;
+            var schema = File.ReadAllText(Path.Combine(TestHelpers.RepoRoot(), "osafw-app", "App_Data", "sql", "sqlite", "fwdatabase.sql"));
+            sourceDb.execMultipleSQL(schema);
+            targetDb.execMultipleSQL(schema);
+            fw.model<FwControllers>().is_log_changes = false;
+
+            var suffix = Guid.NewGuid().ToString("N");
+            var existingCode = "AdminExistingLookup" + suffix;
+            var newCode = "AdminNewLookup" + suffix;
+            var existingUrl = "/Admin/ExistingLookup" + suffix;
+            var newUrl = "/Admin/NewLookup" + suffix;
+            var existing = DB.h("icode", existingCode, "url", existingUrl, "iname", "Original lookup");
+            sourceDb.insert("fwcontrollers", existing);
+            targetDb.insert("fwcontrollers", existing);
+
+            FwDict Lookup(string url, string title) => new()
+            {
+                ["model_name"] = "DemoDicts",
+                ["controller"] = new FwDict
+                {
+                    ["url"] = url,
+                    ["title"] = title,
+                    ["type"] = "lookup",
+                },
+            };
+
+            const string existingTitle = "Members' priorities";
+            const string newTitle = "Women's; accessories";
+            var generator = new DevCodeGen(fw, sourceDb);
+            generator.createController(Lookup(existingUrl, existingTitle), []);
+            generator.createController(Lookup(newUrl, newTitle), []);
+
+            void AssertLookupRows(DB db, string expectedNewTitle = newTitle)
+            {
+                var rows = db.array("fwcontrollers", [], "icode");
+                Assert.HasCount(2, rows);
+                Assert.AreEqual(existingCode, rows[0]["icode"]);
+                Assert.AreEqual(existingTitle, rows[0]["iname"]);
+                Assert.AreEqual(newCode, rows[1]["icode"]);
+                Assert.AreEqual(expectedNewTitle, rows[1]["iname"]);
+                Assert.AreEqual(1, rows[0]["is_lookup"].toInt());
+                Assert.AreEqual(1, rows[1]["is_lookup"].toInt());
+            }
+
+            AssertLookupRows(sourceDb);
+
+            var updates = Path.Combine(site.FullName, "App_Data", "sql", "sqlite", "updates");
+            var updateFiles = Directory.GetFiles(updates, "upd*.sql");
+            Assert.IsNotEmpty(updateFiles);
+            Array.Sort(updateFiles, StringComparer.Ordinal);
+            var update = string.Concat(Array.ConvertAll(updateFiles, File.ReadAllText));
+
+            targetDb.execMultipleSQL(update);
+            AssertLookupRows(targetDb);
+
+            const string editedTitle = "Accessories";
+            targetDb.update("fwcontrollers", DB.h("iname", editedTitle), DB.h("icode", newCode));
+            targetDb.execMultipleSQL(update);
+            AssertLookupRows(targetDb, editedTitle);
+        }
+        finally
+        {
+            site.Delete(recursive: true);
+        }
+    }
+#endif
+
     [TestMethod]
     public void BuildRowPropertyType_UsesDateTimeOffsetSubtype()
     {

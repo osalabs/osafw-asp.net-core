@@ -637,6 +637,29 @@ public class FwDynamicControllerColumnFilterTests
     }
 
     [TestMethod]
+    public void ServerAutocompleteHeader_PreservesASelectedLabelWithAComma()
+    {
+        var controller = BuildController(config: BuildConfig(fields: ExplicitFilterFields()));
+        var search = new FwDict
+        {
+            ["lookup_id"] = """{"type":"autocomplete","values":["Sample, North ::: 27"]}""",
+        };
+        controller.ApplySearch(search);
+
+        StringAssert.Contains(controller.WhereSql, "[lookup_id] IN (@cf_lookup_id_in_0)");
+        Assert.AreEqual("27", controller.WhereParams["cf_lookup_id_in_0"]);
+
+        controller.BuildHeaders(search);
+        var filter = FilterFor(controller.HeaderFor("lookup_id"));
+        Assert.AreEqual("Sample, North ::: 27", filter["values_csv"]);
+        Assert.AreEqual(1, filter["values_count"]);
+        var options = (FwList)filter["selected_options"]!;
+        Assert.HasCount(1, options);
+        Assert.AreEqual("27", options[0]["id"]);
+        Assert.AreEqual("Sample, North", options[0]["iname"]);
+    }
+
+    [TestMethod]
     public void ServerFilterCell_RendersControllerLocalCustomTemplate()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "column-filter-template-" + Guid.NewGuid());
