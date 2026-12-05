@@ -41,6 +41,7 @@
 
 - Keep application development focused on schema, business rules, request/response coordination, and UI specific to the application. Follow the [framework architecture](docs/architecture.md) when choosing where behavior belongs. Prefer framework changes that remove recurring work for application developers and preserve copied-app contracts. Start with the existing model, controller hook, lookup support, configuration, or template. Add an interface, base class, wrapper, or partial only when it meets a concrete need the existing owner cannot handle clearly.
 
+- Advance `SITE_VERSION` in the same change as browser-loaded framework JavaScript or CSS. See [browser asset versions](docs/templates.md#browser-asset-versions).
 - Use custom `FW` routing and ParsePage templates, not Razor. Project files own framework targets, packages, and compile symbols; copied applications retain their actual runtime and layout.
 - Controllers end in `Controller`, public actions in `Action`. Template actions conventionally return `FwDict`; direct response writing is also supported. Keep controllers focused on request/response orchestration.
 - Table models generally inherit `FwModel`; obtain them through the current `FW` instance with `fw.model<T>()` or `fw.model(name)`. Prefer model-owned business/data access; keep controller queries narrow and parameterized.

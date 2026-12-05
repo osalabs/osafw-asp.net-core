@@ -18,6 +18,7 @@ Check in this order, focusing depth where failure matters:
 
 1. **Requirements/correctness:** Does real control flow and data shape implement the desired outcome, including important error, empty, retry, concurrency, positive-classification, and ordinary negative-control cases?
 2. **Consumer contracts:** Are public APIs, routes/actions, templates/page-state/JSON, generated output, config/defaults, schema/provider, storage/frontend/email, and copied-app expectations preserved or deliberately migrated?
+   For browser-loaded JS or CSS changes, trace the asset URL and verify its cache key changes relative to the current merge target. See [browser asset versions](../templates.md#browser-asset-versions).
 3. **Data/state integrity:** Are writes, predicates, transactions, defaults/nulls, related records, date/time, fresh schemas, additive updates, jobs/retries, and cleanup safe for each claimed provider?
 4. **Security/privacy:** Apply `AGENTS.md` and any security overlay at the actual read/write/render/serve/tool boundary.
 5. **Performance/resources:** Apply the performance overlay only to plausible repeated/hot paths; avoid speculative rewrites.

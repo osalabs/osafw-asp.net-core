@@ -15,3 +15,4 @@ Prepared a review-only pilot for individual PRs and batches. The target reposito
 - Feedback on #341 exposed a missed ownership check. Technical review now asks whether an existing helper owns new caller logic and requires tracing affected callers before changing that helper's behavior.
 - Later in the pilot the owner authorized the required-review bypass for PRs approved for merge in this chat and authorized publication of workflow feedback on the pilot branch. The reusable runbook describes the scope of such grants. Each repository and session needs its own authority.
 - Review of the #336 radio-group wrapper prompted a focused check for layout claims. The verification guide now calls for comparing geometry in the styled stock layout when alignment matters.
+- Review of #393 and #369 exposed a missed browser cache update. Implementation and review instructions now require a fresh site version for each merged change to browser-loaded framework JS or CSS.
