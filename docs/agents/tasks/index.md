@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-report-empty-xlsx-valid-worksheet.md` - Omit empty column metadata so zero-row XLSX report worksheets validate.
 - `summary-2026-11-30-scaffold-model-name-segments.md` - Skip empty underscore-delimited segments when deriving a model name.
 - `summary-2026-11-30-report-numeric-totals-with-null-results.md` - Keeps totals for nullable numeric custom report results.
 - `summary-2026-11-30-validate-phone-area-code-parentheses.md` - Requires paired area-code parentheses in phone validation.
