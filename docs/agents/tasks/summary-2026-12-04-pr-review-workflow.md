@@ -11,4 +11,6 @@ Prepared a review-only pilot for individual PRs and batches. The target reposito
 - Checked a binary change in `f0fa01f4` and both paths of a rename in `783000a2`. Binary line counts were null and the removed path retained its deletion signal.
 - A disposable policy copy on the #403 diff confirmed an app-owned protected path, equality and one-line-over behavior at the configured limit, and rejection of an absolute path. The tool also rejected a tree object in place of a commit.
 - Independent technical review used the agent-workflow overlay. The instruction-pack validator, ten-file text format check and `git diff --check` passed.
-- The pilot is local and uncommitted. No live backlog dispositions, approvals or merges were exercised.
+- The pilot reviewed an initial four PRs and then three localized fixes. The host audit for #343 recorded a review bypass. The owner separately authorized that exception for six named PRs. The runbook now covers this boundary and shared index conflicts.
+- Feedback on #341 exposed a missed ownership check. Technical review now asks whether an existing helper owns new caller logic and requires tracing affected callers before changing that helper's behavior.
+- Later in the pilot the owner authorized the required-review bypass for PRs approved for merge in this chat and authorized publication of workflow feedback on the pilot branch. The reusable runbook describes the scope of such grants. Each repository and session needs its own authority.
