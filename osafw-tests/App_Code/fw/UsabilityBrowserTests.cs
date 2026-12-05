@@ -169,6 +169,40 @@ public class UsabilityBrowserTests
     }
 
     [TestMethod]
+    [DataRow("radio", "Standard", "Express")]
+    [DataRow("yesno", "No", "Yes")]
+    public async Task ClassicRadioChoices_ExposeTheFieldNameAndStayKeyboardOperable(string type, string first, string second)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var page = await browser.NewPageAsync();
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var field = new FwDict
+        {
+            ["type"] = type,
+            ["label"] = "Shipping",
+            ["field"] = "shipping",
+            ["select_options"] = new FwList
+            {
+                new FwDict { ["id"] = 1, ["iname"] = first, ["field"] = "shipping", ["value"] = 1 },
+                new FwDict { ["id"] = 2, ["iname"] = second, ["field"] = "shipping", ["value"] = 1 }
+            }
+        };
+        string form = parser.parse_page("", "common/form/showform/one_fieldgroup.html", field);
+        await page.SetContentAsync(form);
+
+        var group = page.GetByRole(AriaRole.Radiogroup, new() { Name = "Shipping", Exact = true });
+        Assert.AreEqual(1, await group.CountAsync());
+        var start = group.GetByRole(AriaRole.Radio, new() { Name = first, Exact = true });
+        var next = group.GetByRole(AriaRole.Radio, new() { Name = second, Exact = true });
+        Assert.IsTrue(await start.IsCheckedAsync());
+        await start.FocusAsync();
+        await page.Keyboard.PressAsync("ArrowRight");
+        Assert.IsTrue(await next.IsCheckedAsync());
+        Assert.IsFalse(await start.IsCheckedAsync());
+    }
+
+    [TestMethod]
     public async Task StandardFilters_FitNarrowScreensAndKeepDesktopResetText()
     {
         var root = TestHelpers.RepoRoot();
