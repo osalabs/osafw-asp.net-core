@@ -573,23 +573,21 @@ public class Utils
         {
             if (!is_first) result.Append(',');
 
-            string str = row[fld].toStr(); // non-null guard
-
-            // escape double quotes + quote if value has line breaks, double quotes, commas
-            // https://www.ietf.org/rfc/rfc4180.txt
-            if (str.Contains('"'))
-            {
-                str = "\"" + str.Replace("\"", "\"\"") + "\"";
-            }
-            else if (str.IndexOfAny([',', '\r', '\n']) != -1)
-            {
-                str = "\"" + str + "\"";
-            }
-
-            result.Append(str);
+            result.Append(escapeCSVCell(row[fld].toStr()));
             is_first = false;
         }
         return result.ToString();
+    }
+
+    internal static string escapeCSVCell(string value)
+    {
+        // Quote cells containing commas, line breaks, or double quotes (RFC 4180).
+        if (value.Contains('"'))
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        if (value.IndexOfAny([',', '\r', '\n']) != -1)
+            return "\"" + value + "\"";
+
+        return value;
     }
 
     /// <summary>
@@ -611,7 +609,7 @@ public class Utils
                 if (rows[0] is FwDict firstRow)
                 {
                     fields = firstRow.Keys.ToArray();
-                    headers_str = string.Join(",", fields);
+                    headers_str = string.Join(",", fields.Select(escapeCSVCell));
                 }
             }
         }
@@ -647,13 +645,19 @@ public class Utils
     /// <param name="tpl_dir">template directory</param>
     public static void writeXLSExport(FW fw, string filename, string csv_export_headers, string csv_export_fields, FwList rows, string tpl_dir = "/common/list/export")
     {
+        writeXLSExportWithHeaders(fw, filename, csv_export_headers.Split(','), csv_export_fields, rows, tpl_dir);
+    }
+
+    internal static void writeXLSExportWithHeaders(FW fw, string filename, IEnumerable<string> header_cells, string csv_export_fields, FwList rows, string tpl_dir = "/common/list/export")
+    {
         FwDict ps = [];
 
         FwList headers = [];
-        foreach (string str in csv_export_headers.Split(","))
+        // The legacy no-column export renders a single blank header.
+        foreach (string label in header_cells.DefaultIfEmpty(""))
         {
             FwDict h = [];
-            h["iname"] = str;
+            h["iname"] = label;
             headers.Add(h);
         }
         ps["headers"] = headers;

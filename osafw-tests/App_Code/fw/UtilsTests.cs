@@ -376,6 +376,21 @@ namespace osafw.Tests
             StringAssert.Contains(csv, "2,\"Beta, Inc\"\r\n");
         }
 
+        [TestMethod]
+        [DataRow("")]
+        [DataRow("*")]
+        public void GetCsvExport_EscapesInferredColumnNames(string fields)
+        {
+            var rows = new FwList
+            {
+                new FwDict { ["Net, USD"] = 12, ["Units \"sold\""] = 3, ["Region"] = "North" }
+            };
+
+            var csv = Utils.getCSVExport("", fields, rows).ToString();
+
+            Assert.AreEqual("\"Net, USD\",\"Units \"\"sold\"\"\",Region\r\n12,3,North\r\n", csv);
+        }
+
         [TestMethod()]
         public void writeCSVExportTest()
         {
