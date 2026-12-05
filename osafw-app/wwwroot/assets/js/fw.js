@@ -486,6 +486,25 @@ window.fw={
       return value.split(',').map(function (v) { return v.trim(); }).filter(function (v) { return v.length > 0; });
     };
 
+    var autocomplete_filter_values = function ($filter) {
+      var $input = $filter.find('[data-column-filter-values-text]');
+      var text = $input.val() || '';
+      if (!text) return [];
+      if ($input.data('column-filter-option') === text) return [text];
+
+      // Keep the applied choices intact when the displayed text was not edited.
+      try {
+        var applied = JSON.parse($filter.find('[data-column-filter-json]').val() || 'null');
+        if (Array.isArray(applied?.values) && applied.values.join(',') === text) {
+          return applied.values;
+        }
+      } catch {
+        // An older filter value can be plain text.
+      }
+
+      return split_filter_values(text);
+    };
+
     var read_column_filter_payload = function ($filter) {
       var type = $filter.data('column-filter-type');
       var blankOp = $filter.find('[data-column-filter-blank]').val() || '';
@@ -502,7 +521,12 @@ window.fw={
         var to = $filter.find('[data-column-filter-to]').val() || '';
         if (from || to) payload = { type: 'date_range', from: from, to: to };
       } else if (type === 'multi_select' || type === 'autocomplete') {
-        var values = $filter.find('[data-column-filter-values]').val() || split_filter_values($filter.find('[data-column-filter-values-text]').val() || '');
+        var values = $filter.find('[data-column-filter-values]').val();
+        if (!values) {
+          values = type === 'autocomplete'
+            ? autocomplete_filter_values($filter)
+            : split_filter_values($filter.find('[data-column-filter-values-text]').val() || '');
+        }
         if (values.length) payload = { type: type, values: values };
       } else if (type === 'number_conditions') {
         payload = { type: 'number_conditions' };
@@ -541,6 +565,17 @@ window.fw={
       var payload = read_column_filter_payload($filter);
       $target.val(payload ? JSON.stringify(payload) : '');
     };
+
+    $(document).on('autocomplete', '[data-column-filter-values-text]', function (e) {
+      var option = e.originalEvent?.detail?.value;
+      if (typeof option === 'string') {
+        $(this).data('column-filter-option', option);
+      }
+    });
+
+    $(document).on('input', '[data-column-filter-values-text]', function () {
+      $(this).removeData('column-filter-option');
+    });
 
     $(document).on('change input', '.fw-column-filter :input', function () {
       var $filter = $(this).closest('.fw-column-filter');
@@ -583,7 +618,7 @@ window.fw={
       $filter.find('[data-column-filter-from]').val('');
       $filter.find('[data-column-filter-to]').val('');
       $filter.find('[data-column-filter-values]').val([]);
-      $filter.find('[data-column-filter-values-text]').val('');
+      $filter.find('[data-column-filter-values-text]').val('').removeData('column-filter-option');
       $filter.find('[data-column-filter-equal]').val('');
       $filter.find('[data-column-filter-not-equal]').val('');
       $filter.find('[data-column-filter-gte]').val('');

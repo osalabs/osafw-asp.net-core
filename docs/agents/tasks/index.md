@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-classic-autocomplete-filter-comma-label.md` - Preserve a selected comma-containing label as one Classic autocomplete filter value.
 - `summary-2026-11-30-classic-checkbox-list-literal-search.md` - Matches quoted names in Classic checkbox-list search.
 - `summary-2026-11-30-classic-model-radio-options.md` - Restored names and selections for classic Dynamic radio fields backed by model lookups.
 - `summary-2026-11-30-classic-inline-select-options.md` - Restored configured inline options and saved selections in classic select and radio controls.
