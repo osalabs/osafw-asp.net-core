@@ -1,7 +1,10 @@
+using Microsoft.VisualBasic.FileIO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 
 namespace osafw.Tests;
 
@@ -32,7 +35,7 @@ public class CalculatedDynamicListTests
 
     private sealed class ListController : FwDynamicController
     {
-        internal void Configure(FW fw, bool withDependency)
+        internal void Configure(FW fw, bool withDependency, FwDict? columnLabels = null)
         {
             init(fw);
             base_url = "/CalculatedDynamic";
@@ -42,7 +45,7 @@ public class CalculatedDynamicListTests
             {
                 ["is_dynamic_index"] = true,
                 ["view_list_defaults"] = "title calculated_name",
-                ["view_list_map"] = new FwDict { ["title"] = "Title", ["calculated_name"] = "Calculated name" },
+                ["view_list_map"] = columnLabels ?? new FwDict { ["title"] = "Title", ["calculated_name"] = "Calculated name" },
                 ["list_calculated_fields"] = new FwDict { ["calculated_name"] = withDependency ? new StrList { "first_name" } : new StrList() },
                 ["list_sortmap"] = new FwDict { ["title"] = "title" },
                 ["list_sortdef"] = "title asc",
@@ -56,14 +59,16 @@ public class CalculatedDynamicListTests
             foreach (var row in list_rows)
                 row["calculated_name"] = row.ContainsKey("first_name") ? "Hello " + row["first_name"] : "Calculated";
         }
-        internal string Export()
+        internal string Export(string format = "csv")
         {
-            export_format = "csv";
-            fw.response.Body = new MemoryStream();
+            export_format = format;
+            using var body = new MemoryStream();
+            fw.response.Body = body;
             IndexAction();
             exportList();
-            fw.response.Body.Position = 0;
-            return new StreamReader(fw.response.Body).ReadToEnd();
+            body.Position = 0;
+            using var reader = new StreamReader(body);
+            return reader.ReadToEnd();
         }
     }
 
@@ -95,5 +100,43 @@ public class CalculatedDynamicListTests
         StringAssert.Contains(csv, "Visible," + expected);
         Assert.IsFalse(csv.Contains("first_name", StringComparison.Ordinal));
         Assert.IsFalse(db.Projection.Contains("[calculated_name]", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow("csv")]
+    [DataRow("xls")]
+    public void ExportKeepsPunctuationInsideItsHeaderCell(string format)
+    {
+        using var scope = new FwTestScope(_ => new ListDb(), new Dictionary<string, string?>
+        {
+            ["appSettings:template"] = TestHelpers.TemplateRoot(),
+        });
+        var controller = new ListController();
+        controller.Configure(scope.Fw, withDependency: true, columnLabels: new FwDict
+        {
+            ["calculated_name"] = "Display \"name\"",
+            ["title"] = "Last, First",
+        });
+
+        string export = controller.Export(format);
+        string[]? headers;
+        string[]? values;
+
+        if (format == "csv")
+        {
+            using var parser = new TextFieldParser(new StringReader(export)) { TrimWhiteSpace = false };
+            parser.SetDelimiters(",");
+            headers = parser.ReadFields();
+            values = parser.ReadFields();
+        }
+        else
+        {
+            var table = XDocument.Parse(export).Descendants("table").Single();
+            headers = table.Descendants("th").Select(cell => cell.Value).ToArray();
+            values = table.Descendants("td").Select(cell => cell.Value).ToArray();
+        }
+
+        CollectionAssert.AreEqual(new[] { "Last, First", "Display \"name\"" }, headers);
+        CollectionAssert.AreEqual(new[] { "Visible", "Hello Ada" }, values);
     }
 }
