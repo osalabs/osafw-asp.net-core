@@ -287,6 +287,45 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("view")]
+    [DataRow("edit")]
+    [DataRow("quickedit")]
+    [DataRow("custom")]
+    public async Task SelectionCheckboxDoubleClickStaysOnList(string mode)
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.count > 0'></list-table>", isRealListCells: true);
+        await page.EvaluateAsync("""
+            mode => {
+                testStore.is_list_edit = false;
+                testStore.capabilities = { edit: true };
+                testStore.uioptions.list.table.rowDblClick = mode;
+                testStore.list_headers = [{ field_name: 'title', field_name_visible: 'Title' }];
+                testStore.list_rows = [{ id: '7', title: 'Example record' }];
+                testStore.count = 1;
+
+                window.rowActions = [];
+                testStore.openViewScreen = async id => rowActions.push('view:' + id);
+                testStore.openEditScreen = async id => rowActions.push('edit:' + id);
+                testStore.openEditPane = async id => rowActions.push('quickedit:' + id);
+                testStore.onRowDblClick = async row => rowActions.push('custom:' + row.id);
+            }
+            """, mode);
+
+        var checkbox = page.GetByRole(AriaRole.Checkbox, new() { Name = "Select record 7", Exact = true });
+        await checkbox.ClickAsync();
+        await Assertions.Expect(checkbox).ToBeCheckedAsync();
+        await checkbox.DblClickAsync();
+        await Assertions.Expect(checkbox).ToBeCheckedAsync();
+        var actionsFromCheckbox = await page.EvaluateAsync<string[]>("() => rowActions.slice()");
+
+        await page.Locator("td[data-fw-column='title']").DblClickAsync();
+        Assert.AreEqual($"{mode}:7", await page.EvaluateAsync<string>("() => rowActions.at(-1)"));
+        Assert.IsEmpty(actionsFromCheckbox, string.Join(", ", actionsFromCheckbox));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task BulkActionsAppearOnlyWithSelection()
     {
         var browser = await Browser();
