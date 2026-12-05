@@ -1341,22 +1341,20 @@ public class Utils
             StrList order_fields = [];
             foreach (string fld in orderby.Split(","))
             {
-                string _fld = fld;
-                // if fld contains asc or desc - change to opposite
-                if (_fld.Contains(" asc"))
+                string field = fld.TrimEnd();
+                if (field.EndsWith(" asc", StringComparison.OrdinalIgnoreCase))
                 {
-                    _fld = _fld.Replace(" asc", " desc");
+                    field = field[..^3] + "desc";
                 }
-                else if (_fld.Contains("desc"))
+                else if (field.EndsWith(" desc", StringComparison.OrdinalIgnoreCase))
                 {
-                    _fld = _fld.Replace(" desc", " asc");
+                    field = field[..^4] + "asc";
                 }
                 else
                 {
-                    // if no asc/desc - just add desc at the end
-                    _fld += " desc";
+                    field += " desc";
                 }
-                order_fields.Add(_fld.Trim());
+                order_fields.Add(field.Trim());
             }
             // result = String.Join(", ", order_fields.ToArray(GetType(String))) // net 2
             result = string.Join(", ", order_fields);  // net 4
