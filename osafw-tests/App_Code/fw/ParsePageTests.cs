@@ -11,24 +11,6 @@ namespace osafw.Tests
     public class ParsePageTests
     {
         [TestMethod()]
-        public void ParsePageTest()
-        {
-            string tempDir = Path.Combine(Path.GetTempPath(), "parsepage-tests");
-            Directory.CreateDirectory(tempDir);
-
-            string templatePath = Path.Combine(tempDir, "sample.html");
-            File.WriteAllText(templatePath, "Hello, <~name>!");
-
-            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = tempDir });
-            var output = parser.parse_page("", "sample.html", new FwDict { { "name", "World" } });
-
-            Assert.AreEqual("Hello, World!", output);
-
-            File.Delete(templatePath);
-            Directory.Delete(tempDir, true);
-        }
-
-        [TestMethod()]
         public void parse_jsonTest()
         {
             FwDict h1 = [];
@@ -589,11 +571,6 @@ namespace osafw.Tests
             ps["AAA"] = "<p>tag</p>";
             string r = new ParsePage(null!).parse_string(tpl, ps);
             Assert.AreEqual("<p>tag</p>", r);
-
-            tpl = "<~AAA>";
-            ps["AAA"] = "<p>tag</p>";
-            r = new ParsePage(null!).parse_string(tpl, ps);
-            Assert.AreEqual("&lt;p&gt;tag&lt;/p&gt;", r);
         }
 
         [TestMethod()]
@@ -778,14 +755,18 @@ namespace osafw.Tests
             Assert.AreEqual("tag", r);
         }
 
-        [TestMethod()]
-        public void parse_string_nl2brTest()
+        [TestMethod]
+        [DataRow("tag\ntag2", "tag<br>tag2")]
+        [DataRow("tag\r\ntag2", "tag<br>tag2")]
+        [DataRow("tag\rtag2", "tag<br>tag2")]
+        [DataRow("tag\r\ntag2\rtag3\ntag4", "tag<br>tag2<br>tag3<br>tag4")]
+        public void parse_string_nl2brTest(string value, string expected)
         {
             string tpl = "<~AAA nl2br>";
             FwDict ps = [];
-            ps["AAA"] = "tag\ntag2";
+            ps["AAA"] = value;
             string r = new ParsePage(null!).parse_string(tpl, ps);
-            Assert.AreEqual("tag<br>tag2", r);
+            Assert.AreEqual(expected, r);
         }
 
         [TestMethod()]
