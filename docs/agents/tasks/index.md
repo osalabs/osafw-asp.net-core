@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-required-classic-date-combo.md` - Validate submitted parts of required classic Dynamic date combo fields.
 - `summary-2026-11-30-classic-date-combo-invalid-validation.md` - Blocked saves for completed classic date combinations that cannot represent a calendar date.
 - `summary-2026-11-30-vue-quick-search-final-selected-id.md` - Open the final record ID when a stock Vue Quick Search label contains the separator.
 - `summary-2026-11-30-classic-quick-search-final-selected-id.md` - Uses the final record ID from a selected Classic Quick Search result.
