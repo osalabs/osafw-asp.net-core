@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Text.RegularExpressions;
 
 namespace osafw.Tests;
 
@@ -70,6 +71,35 @@ public class FwDynamicControllerTests
     }
 
     [TestMethod]
+    [DataRow("min", "max", 0)]
+    [DataRow("max", "min", "0")]
+    public void ClassicNumber_RendersConfiguredZeroBound(string bound, string unspecified, object zero)
+    {
+        var fw = TestHelpers.CreateFw();
+        var controller = new TestDynamicController(new StrList());
+        controller.init(fw);
+        controller.loadControllerConfig(new FwDict
+        {
+            ["showform_fields"] = new FwList
+            {
+                new FwDict
+                {
+                    ["field"] = "amount",
+                    ["type"] = "number",
+                    [bound] = zero
+                }
+            }
+        });
+        var fields = controller.prepareShowFormFields(new FwDict { ["id"] = 7, ["amount"] = 0 }, []);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+
+        var html = parser.parse_page("", "common/form/showform/one_fieldsel.html", fields[0]);
+
+        StringAssert.Contains(html, $" {bound}=\"0\"");
+        Assert.IsFalse(html.Contains($" {unspecified}=\""));
+    }
+
+    [TestMethod]
     public void NextAction_WrapsAroundAndKeepsMode()
     {
         var result = RunNext(new StrList { "5", "6" }, 6, isPrev: true, isEdit: true);
@@ -115,6 +145,37 @@ public class FwDynamicControllerTests
                 Assert.IsFalse(passwordHtml.Contains("<input"));
             }
         }
+    }
+
+    [TestMethod]
+    [DataRow("Search cities")]
+    [DataRow(null)]
+    public void ClassicAutocomplete_RendersOneConfiguredOrDefaultPlaceholder(string? configured)
+    {
+        using var fw = TestHelpers.CreateFw();
+        var controller = new TestDynamicController(new StrList());
+        controller.init(fw);
+        var definition = new FwDict
+        {
+            ["field"] = "city",
+            ["type"] = "autocomplete",
+            ["autocomplete_url"] = "/Admin/Cities/(Autocomplete)?q="
+        };
+        if (configured != null)
+            definition["placeholder"] = configured;
+        controller.loadControllerConfig(new FwDict { ["showform_fields"] = new FwList { definition } });
+
+        var field = controller.prepareShowFormFields([], [])[0];
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var html = parser.parse_page("", "common/form/showform/one_fieldsel.html", field);
+
+        var placeholders = Regex.Matches(html, " placeholder=\"([^\"]*)\"");
+        Assert.HasCount(1, placeholders);
+
+        var rendered = placeholders[0].Groups[1].Value;
+        Assert.IsFalse(string.IsNullOrWhiteSpace(rendered));
+        if (configured != null)
+            Assert.AreEqual(configured, rendered);
     }
 
     [TestMethod]
