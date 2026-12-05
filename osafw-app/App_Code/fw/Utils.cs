@@ -1290,12 +1290,10 @@ public class Utils
         return result + Math.Round(percent, 2) + "%";
     }
 
-    // truncate  - This truncates a variable to a character length, the default is 80.
-    // trchar    - As an optional second parameter, you can specify a string of text to display at the end if the variable was truncated.
-    // The characters in the string are included with the original truncation length.
-    // trword    - 0/1. By default, truncate will attempt to cut off at a word boundary =1.
-    // trend     - 0/1. If you want to cut off at the exact character length, pass the optional third parameter of 1.
-    //<~tag truncate="80" trchar="..." trword="1" trend="1">
+    /// <summary>
+    /// Applies ParsePage truncation options, using the requested word or hard cut at the end by default.
+    /// Middle truncation ignores the word setting and inserts the marker between the retained ends.
+    /// </summary>
     public static string str2truncate(string str, FwDict hattrs)
     {
         int trlen = 80;
@@ -1327,9 +1325,11 @@ public class Utils
                 str = string.Concat(str.AsSpan(0, trlen), trchar);
             }
         }
-        else
+        else if (orig_len > trlen)
         {
-            str = string.Concat(str.AsSpan(0, trlen / 2), trchar, str.AsSpan(trlen / 2 + 1));
+            int head_len = trlen / 2;
+            int tail_len = trlen - head_len;
+            str = string.Concat(str.AsSpan(0, head_len), trchar, str.AsSpan(orig_len - tail_len));
         }
         return str;
     }
@@ -1345,22 +1345,20 @@ public class Utils
             StrList order_fields = [];
             foreach (string fld in orderby.Split(","))
             {
-                string _fld = fld;
-                // if fld contains asc or desc - change to opposite
-                if (_fld.Contains(" asc"))
+                string field = fld.TrimEnd();
+                if (field.EndsWith(" asc", StringComparison.OrdinalIgnoreCase))
                 {
-                    _fld = _fld.Replace(" asc", " desc");
+                    field = field[..^3] + "desc";
                 }
-                else if (_fld.Contains("desc"))
+                else if (field.EndsWith(" desc", StringComparison.OrdinalIgnoreCase))
                 {
-                    _fld = _fld.Replace(" desc", " asc");
+                    field = field[..^4] + "asc";
                 }
                 else
                 {
-                    // if no asc/desc - just add desc at the end
-                    _fld += " desc";
+                    field += " desc";
                 }
-                order_fields.Add(_fld.Trim());
+                order_fields.Add(field.Trim());
             }
             // result = String.Join(", ", order_fields.ToArray(GetType(String))) // net 2
             result = string.Join(", ", order_fields);  // net 4

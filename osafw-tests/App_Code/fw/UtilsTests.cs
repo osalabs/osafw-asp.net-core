@@ -818,6 +818,9 @@ namespace osafw.Tests
             // Case 6: Test multiple fields orderby with sortdir "desc"
             string result6 = Utils.orderbyApplySortdir("prio desc, id", "desc");
             Assert.AreEqual("prio asc, id desc", result6, "Result should be 'prio asc, id desc' for multiple fields orderby with sortdir 'desc'");
+
+            Assert.AreEqual("description desc", Utils.orderbyApplySortdir("description", "desc"));
+            Assert.AreEqual("[customer asc name] desc, id asc", Utils.orderbyApplySortdir("[customer asc name], id DESC  ", "desc"));
         }
 
         [TestMethod()]
