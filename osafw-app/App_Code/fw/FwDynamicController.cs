@@ -1416,6 +1416,9 @@ public partial class FwDynamicController : FwController
                             { "field", def["field"] },
                             { "value", item[field] }
                         });
+
+                    def["select_options"] = select_options;
+                    def["value"] = item[field];
                 }
                 else
                     def["value"] = item[field];
