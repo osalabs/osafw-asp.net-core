@@ -230,6 +230,29 @@ public class UsabilityBrowserTests
         }
     }
     [TestMethod]
+    [DataRow("pagination.html")]
+    [DataRow("pagination_always.html")]
+    public async Task ClassicPagination_ExposesAccessibleControlsAndTheCurrentPage(string template)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var page = await browser.NewPageAsync();
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var state = new FwDict
+        {
+            ["pager"] = FormUtils.getPager(60, 1, 20),
+            ["f"] = new FwDict { ["pagesize"] = 20 }
+        };
+        await page.SetContentAsync(parser.parse_page("", "common/list/" + template, state));
+
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Previous Page", Exact = true }).CountAsync());
+        Assert.AreEqual(1, await page.GetByRole(AriaRole.Link, new() { Name = "Next Page", Exact = true }).CountAsync());
+        Assert.AreEqual("20", await page.GetByRole(AriaRole.Combobox, new() { Name = "Page Size", Exact = true }).InputValueAsync());
+        Assert.AreEqual(1, await page.Locator("a[aria-current=page]").CountAsync());
+        Assert.AreEqual("2", await page.Locator("a[aria-current=page]").InnerTextAsync());
+    }
+
+    [TestMethod]
     public async Task CompactFiltersFitAt320Pixels()
     {
         var root = TestHelpers.RepoRoot();
@@ -244,6 +267,45 @@ public class UsabilityBrowserTests
         await page.SetContentAsync($"<style>{css}</style><main class='px-4'>{markup}</main>");
         Assert.IsTrue(await page.Locator(".fw-list-search").EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth + 1"));
         Assert.IsTrue(await page.Locator("#fs").EvaluateAsync<bool>("e => e.getBoundingClientRect().width >= 100"));
+    }
+
+    [TestMethod]
+    [DataRow("pagination.html")]
+    [DataRow("pagination_always.html")]
+    public async Task ClassicPaginationWrapsAtNarrowWidths(string template)
+    {
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var state = new FwDict
+        {
+            ["pager"] = FormUtils.getPager(600, 8, 25),
+            ["f"] = new FwDict { ["pagesize"] = 25 }
+        };
+        var markup = parser.parse_page("", "common/list/" + template, state);
+        var css = File.ReadAllText(Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css"))
+            + File.ReadAllText(Path.Combine(root, "osafw-app/wwwroot/assets/css/site.css"));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync(new() { Offline = true });
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(1280, 844);
+        await page.SetContentAsync($"<style>{css}</style><main class='px-3'><div class='float-md-end'><div class='d-flex justify-content-md-end'>{markup}</div></div></main>");
+
+        var pager = page.Locator(".pagination");
+        Assert.IsTrue(await pager.Locator("li a.page-link").CountAsync() >= 13);
+        Assert.AreEqual("25", await pager.Locator("select").InputValueAsync());
+        const string rowCount = "e => new Set([...e.children].map(item => item.offsetTop)).size";
+        await Assertions.Expect(pager.GetByRole(AriaRole.Link, new() { Name = "9", Exact = true })).ToBeVisibleAsync();
+        Assert.AreEqual(1, await pager.EvaluateAsync<int>(rowCount));
+        foreach (var width in new[] { 320, 360 })
+        {
+            await page.SetViewportSizeAsync(width, 844);
+            Assert.IsTrue(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth + 1"),
+                $"Pagination overflowed at {width}px.");
+            Assert.IsTrue(await pager.EvaluateAsync<int>(rowCount) > 1,
+                $"Pagination did not wrap at {width}px.");
+        }
     }
 
     [TestMethod]
