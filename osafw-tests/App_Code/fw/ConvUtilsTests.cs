@@ -2,6 +2,7 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using DocumentFormat.OpenXml.Validation;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
@@ -77,6 +78,30 @@ namespace osafw.Tests
         }
 
         [TestMethod]
+        public void ExportNativeExcel_EmptyReportProducesValidWorksheet()
+        {
+            var fw = TestHelpers.CreateFw();
+            var filePath = Path.Combine(Path.GetTempPath(), $"convutils-{Guid.NewGuid()}.xlsx");
+
+            try
+            {
+                ConvUtils.exportNativeExcel(fw, [], [], [], filePath);
+
+                using var doc = SpreadsheetDocument.Open(filePath, false);
+                var worksheet = doc.WorkbookPart!.WorksheetParts.Single().Worksheet;
+                Assert.IsNotNull(worksheet);
+                var errors = new OpenXmlValidator().Validate(worksheet).ToArray();
+
+                Assert.IsEmpty(errors, string.Join(Environment.NewLine, errors.Select(error => error.Description)));
+                Assert.IsEmpty(worksheet.Elements<SheetData>().Single().Elements<Row>().Single().Elements<Cell>());
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        [TestMethod]
         public void ExportNativeExcel_WritesHeadersAndRows()
         {
             var fw = TestHelpers.CreateFw();
@@ -100,7 +125,8 @@ namespace osafw.Tests
                 Assert.IsNotNull(workbookPart);
                 var worksheet = workbookPart!.WorksheetParts.First().Worksheet;
                 Assert.IsNotNull(worksheet);
-                var sheetData = worksheet!.Elements<SheetData>().First();
+                Assert.HasCount(2, worksheet!.Elements<Columns>().Single().Elements<Column>());
+                var sheetData = worksheet.Elements<SheetData>().First();
                 var worksheetRows = sheetData.Elements<Row>().ToList();
 
                 var headerCells = worksheetRows[0].Elements<Cell>().Select(c => c.CellValue!.Text).ToList();

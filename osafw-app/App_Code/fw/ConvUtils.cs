@@ -538,7 +538,9 @@ public class ConvUtils
                 }
 
                 _WorksheetPart.Worksheet = new Worksheet();
-                _WorksheetPart.Worksheet.Append(xlxsAutoSizeCells(rows, fields));
+                var columns = xlxsAutoSizeCells(rows, fields);
+                if (columns.HasChildren)
+                    _WorksheetPart.Worksheet.Append(columns);
                 _WorksheetPart.Worksheet.Append(_SheetData);
             }
 
