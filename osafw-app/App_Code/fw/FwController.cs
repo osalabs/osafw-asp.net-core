@@ -1063,6 +1063,7 @@ public abstract partial class FwController
 
     /// <summary>
     /// Loads list count, rows, and pager state for the current filters, with export-specific page sizing.
+    /// Uses the last available page when a regular request is past the current count.
     /// </summary>
     public virtual void getListRows()
     {
@@ -1081,6 +1082,17 @@ public abstract partial class FwController
             list_view = model0.table_name;
 
         this.getListCount();
+
+        if (!is_export && pagesize > 0)
+        {
+            long last_page = this.list_count > 0 ? (this.list_count - 1) / pagesize : 0;
+            if (pagenum > last_page)
+            {
+                pagenum = (int)last_page;
+                list_filter["pagenum"] = pagenum;
+            }
+        }
+
         if (this.list_count > 0)
         {
             int offset = pagenum * pagesize;
@@ -1542,12 +1554,15 @@ public abstract partial class FwController
         foreach (var fld in Utils.qw(fields))
             headers.Add(view_list_map[fld].toStr());
 
-        string csv_export_headers = string.Join(",", headers.ToArray());
-
         if (export_format == "xls")
-            Utils.writeXLSExport(fw, export_filename + ".xls", csv_export_headers, fields, list_rows);
+        {
+            Utils.writeXLSExportWithHeaders(fw, export_filename + ".xls", headers, fields, list_rows);
+        }
         else
+        {
+            string csv_export_headers = string.Join(",", headers.Select(Utils.escapeCSVCell));
             Utils.writeCSVExport(fw.response, export_filename + ".csv", csv_export_headers, fields, list_rows);
+        }
     }
 
     public virtual void setAddUpdUser(FwDict ps, FwDict item)
