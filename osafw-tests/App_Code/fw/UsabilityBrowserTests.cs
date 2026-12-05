@@ -84,6 +84,122 @@ public class UsabilityBrowserTests
         Assert.IsFalse(typedQuery.ContainsKey("is_quick_search_selection"));
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ClassicDateTimePickerKeepsTimeWhenChoosingAnotherDay(bool use24HourTime)
+    {
+        var dateFormatId = use24HourTime ? DateUtils.DATE_FORMAT_DMY : DateUtils.DATE_FORMAT_MDY;
+        var timeFormatId = use24HourTime ? DateUtils.TIME_FORMAT_24 : DateUtils.TIME_FORMAT_12;
+        var dateFormat = DateUtils.mapDateFormat(dateFormatId);
+        var timeFormat = DateUtils.mapTimeFormat(timeFormatId);
+        var globals = new FwDict
+        {
+            ["ASSETS_URL"] = "/assets",
+            ["date_format"] = dateFormatId,
+            ["time_format"] = timeFormatId,
+        };
+        var parser = new ParsePage(new ParsePageOptions
+        {
+            TemplatesRoot = TestHelpers.TemplateRoot(),
+            IsLangUpdate = false,
+            GlobalsGetter = () => globals,
+            DateFormat = dateFormat,
+            DateFormatShort = $"{dateFormat} {timeFormat}",
+        });
+
+        string Render(string template, string field, DateTime? value, string defaultTime = "") =>
+            parser.parse_page("", $"common/form/showform/{template}.html", new FwDict
+            {
+                ["field"] = field,
+                ["value"] = value,
+                ["default_time"] = defaultTime,
+            });
+
+        var initialDate = new DateTime(2026, 11, 28, 16, 45, 0, DateTimeKind.Utc);
+        var blankDefault = use24HourTime ? "09:00" : "9:00 AM";
+        var populated = Render("datetime_popup", "scheduled", initialDate, "now");
+        var blank = Render("datetime_popup", "new_time", null, blankDefault);
+        var dateOnly = Render("date_popup", "due", initialDate.Date);
+        var calendar = parser.parse_page("", "common/calendar.html", []);
+        var markup = $"""
+            <link rel="stylesheet" href="/assets/lib/bootstrap/css/bootstrap.min.css">
+            <form id="record" method="post">{populated}{blank}{dateOnly}</form>
+            <button id="outside" type="button">Outside calendar</button>
+            <script src="/assets/lib/jquery/jquery.min.js"></script>
+            <script src="/assets/js/fw.js"></script>
+            {calendar}
+            """;
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync(new() { Offline = true, TimezoneId = "UTC" });
+        var page = await context.NewPageAsync();
+        var appAssets = Path.Combine(TestHelpers.RepoRoot(), "osafw-app/wwwroot/assets");
+        var libraryAssets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? appAssets;
+        await page.RouteAsync("**/*", route =>
+        {
+            var url = new Uri(route.Request.Url);
+            if (url.Host != "calendar.test")
+                return route.AbortAsync();
+
+            return url.AbsolutePath switch
+            {
+                "/" => route.FulfillAsync(new() { Body = markup, ContentType = "text/html" }),
+                "/assets/lib/bootstrap/css/bootstrap.min.css" => route.FulfillAsync(new() { Path = Path.Combine(libraryAssets, "lib/bootstrap/css/bootstrap.min.css") }),
+                "/assets/lib/jquery/jquery.min.js" => route.FulfillAsync(new() { Path = Path.Combine(libraryAssets, "lib/jquery/jquery.min.js") }),
+                "/assets/js/fw.js" => route.FulfillAsync(new() { Path = Path.Combine(appAssets, "js/fw.js") }),
+                "/assets/js/bootstrap-datepicker.js" => route.FulfillAsync(new() { Path = Path.Combine(appAssets, "js/bootstrap-datepicker.js") }),
+                "/assets/css/datepicker.css" => route.FulfillAsync(new() { Path = Path.Combine(appAssets, "css/datepicker.css") }),
+                _ => route.AbortAsync(),
+            };
+        });
+        await page.Clock.SetFixedTimeAsync("2026-11-28T12:00:00Z");
+        await page.GotoAsync("https://calendar.test/");
+        await page.WaitForFunctionAsync("() => typeof $ !== 'undefined' && $('#scheduled').closest('.date').data('datepicker')");
+        await page.EvaluateAsync("""
+            () => {
+                window.pickerChanges = [];
+                $('#scheduled').on('change', function () { pickerChanges.push(this.value); });
+            }
+            """);
+
+        async Task ChooseDay(string field, string day)
+        {
+            await page.Locator($".date:has(#{field}) button").ClickAsync();
+            await page.Locator(".datepicker:visible .datepicker-days td.day:not(.old):not(.new)")
+                .Filter(new() { HasTextRegex = new Regex($"^{day}$") }).ClickAsync();
+        }
+
+        var input = page.Locator("#scheduled");
+        var originalTime = use24HourTime ? "16:45" : "4:45 PM";
+        var manualTime = use24HourTime ? "20:17" : "8:17 PM";
+        var selectedDate = use24HourTime ? "29/11/2026" : "11/29/2026";
+        var nextDate = use24HourTime ? "30/11/2026" : "11/30/2026";
+        var initialText = $"{initialDate.ToString(dateFormat)} {originalTime}";
+        Assert.AreEqual(initialText, await input.InputValueAsync());
+        await ChooseDay("scheduled", "29");
+        var firstChange = await page.EvaluateAsync<string>("() => pickerChanges[0]");
+        var firstSelection = await input.InputValueAsync();
+
+        var manualInput = $"{selectedDate} {manualTime}";
+        await input.FillAsync(manualInput);
+        await page.Locator("#outside").ClickAsync();
+        Assert.AreEqual(manualInput, await input.InputValueAsync());
+        await ChooseDay("scheduled", "30");
+        await ChooseDay("new_time", "29");
+        await ChooseDay("due", "29");
+
+        var values = await page.Locator("#record").EvaluateAsync<string[]>("""
+            form => ['scheduled', 'new_time', 'due'].map(name => new FormData(form).get('item[' + name + ']'))
+            """);
+        Assert.AreEqual($"{selectedDate} {blankDefault}", values[1]);
+        Assert.AreEqual(selectedDate, values[2]);
+        Assert.AreEqual($"{selectedDate} {originalTime}", firstSelection);
+        Assert.AreEqual(firstSelection, firstChange);
+        Assert.AreEqual($"{nextDate} {manualTime}", values[0]);
+    }
+
     private static async Task<IPage> FormPage(IBrowser browser, bool isOffline = false)
     {
         var page = await browser.NewPageAsync(new() { Offline = isOffline });
