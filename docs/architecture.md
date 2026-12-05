@@ -16,6 +16,12 @@ Application developers still decide business vocabulary, which fields and relati
 
 [Screen layout](layout.md#why-list-view-and-edit-are-separate) owns the reasoning and practical choices for list, view and edit screens. [The design system](design_system.html) owns visual components and tokens; [Dynamic/Vue configuration](dynamic.md) owns the configuration contract. Keep the purpose here and those detailed rules with their existing owners rather than maintaining a second design manual.
 
+## Build an application from its schema
+
+Start with the database tables and relationships. Add models for business rules and data access, controllers for request/response coordination, and configuration and ParsePage templates for the screens. The [module scaffolder](feature_modules.md#quick-path-built-in-cli) can generate the standard CRUD files from a table. Use those files and the shared Bootstrap 5 list, view, and edit layouts as the starting point. Add the fields and actions users need for their work.
+
+For example, an Orders module can configure a Dynamic controller and bind an order category field with `lookup_model`. Lookup Manager gives users a common place to find registered lookup screens. Lookup scaffolding registers metadata for a virtual controller so a routine lookup can inherit its maintenance screens. If orders have an approval rule, put it in the Orders model and let a controller action handle the request and response. This keeps the business rule visible and lets the framework supply the ordinary CRUD and lookup behavior. See [lookup scaffolding](feature_modules.md#how-devmanage-scaffolding-works) and [lookup fields](dynamic.md#type-select).
+
 ## Follow a request through the framework
 
 1. `FW.getRoute()` maps the request to a controller and action using the standard REST mappings, configured prefixes and the `/(Action)` convention for custom actions. A normal module needs no route table of its own.
@@ -34,6 +40,7 @@ See [REST mappings](../README.md#rest-mappings), [FW](../osafw-app/App_Code/fw/F
 | --- | --- | --- |
 | URL-to-action mapping | FW routing conventions | Controller/action names; route configuration only for an actual exception |
 | Standard administration | `FwDynamicController` / `FwVueController`, `config.json`, common templates | Model, editable/list fields, labels, rules, options and custom fields |
+| Lookup maintenance and selection | Lookup Manager, virtual controllers, model-backed field options | Lookup data, its access and field bindings, and any domain-specific option rules |
 | Request/response coordination | Controller actions and inherited hooks | Request-specific checks, model calls and additional page state |
 | Entity data and business operations | `FwModel` or `FwModel<Row>` subclass, obtained through `fw.model<T>()` | Domain queries, calculations, invariants, ownership rules and transitions |
 | Parameters, provider handling and database values | `DB` | Parameter values and any necessary custom query; model `qTable()` for its table identifier |
