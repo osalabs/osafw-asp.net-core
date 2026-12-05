@@ -799,7 +799,7 @@ public class FormUtils
                 string order = string.Empty;
                 Utils.split2(@"\s+", aorderby[i].Trim(), ref field, ref order);
 
-                if (order == "desc")
+                if (string.Equals(order, "desc", StringComparison.OrdinalIgnoreCase))
                     order = "asc";
                 else
                     order = "desc";

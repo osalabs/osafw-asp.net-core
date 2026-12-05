@@ -113,7 +113,7 @@
                 get() {
                     const value = this.row[this.col.field_name];
                     if (this.inputType === 'time') {
-                        return AppUtils.formatTime(value);
+                        return AppUtils.formatTime(value, AppUtils.timeStepIncludesSeconds(this.col.step));
                     }
                     if (this.inputType === 'datetime-local') {
                         return AppUtils.formatDateTimeLocalInput(value);
@@ -122,7 +122,7 @@
                 },
                 set(newValue) {
                     if (this.inputType === 'time') {
-                        this.row[this.col.field_name] = AppUtils.timeToSeconds(newValue);
+                        this.row[this.col.field_name] = AppUtils.timeToSeconds(newValue, AppUtils.timeStepIncludesSeconds(this.col.step));
                     } else {
                         this.row[this.col.field_name] = newValue;
                     }
