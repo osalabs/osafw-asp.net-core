@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-classic-radio-control-attributes.md` - Applied configured class and input attributes to each option in classic Dynamic radio fields.
 - `summary-2026-11-30-classic-radio-group-labels.md` - Associated classic Dynamic radio and Yes/No choices with their field labels.
 - `summary-2026-11-30-vue-radio-keyboard-groups.md` - Restored native keyboard grouping for Vue radio and yes/no choices.
 - `summary-2026-11-30-classic-time-seconds-roundtrip.md` - Preserved stored seconds through the classic Dynamic native time input when the configured step supports seconds.
