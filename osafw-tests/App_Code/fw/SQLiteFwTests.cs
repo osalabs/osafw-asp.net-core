@@ -6,6 +6,8 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace osafw.Tests;
 
@@ -29,6 +31,93 @@ public class SQLiteFwTests
             is_log_changes = false;
             field_upd_time = "";
         }
+    }
+
+    private sealed class DynamicTimeController : FwDynamicController
+    {
+        public override void init(FW fw)
+        {
+            base.init(fw);
+            model0 = fw.model<SqliteNotes>();
+            base_url = "/Admin/Notes";
+        }
+    }
+
+    [TestMethod]
+    [DataRow("demo", 45296, "12:34:56", null, 45296)]
+    [DataRow("any", 45296, "12:34:56", null, 45296)]
+    [DataRow("30", 45270, "12:34:30", null, 45270)]
+    [DataRow("", 45240, "12:34", null, 45240)]
+    [DataRow("300", 45000, "12:30", "12:35", 45300)]
+    [DataRow("1", 45240, "12:34", "12:34:57", 45297)]
+    [DataRow("any", 45240, "12:34", "12:34:57.123", 45297)]
+    [DataRow("", 45240, "12:34", 45297, 45297)]
+    public void ClassicDynamicNativeTime_RendersAndSavesAtTheConfiguredPrecision(
+        string step, int storedSeconds, string renderedTime, object? editedTime, int expectedSeconds)
+    {
+        using var file = new SqliteFile();
+        using var database = file.CreateDb("archive");
+        var context = TestHelpers.CreateHttpContext();
+        context.Request.Headers.Accept = "application/json";
+        using var scope = new FwTestScope(name => name is "main" or "archive" ? database : new RejectingDb(name), context: context);
+        var fw = scope.Fw;
+        database.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, iname TEXT NOT NULL, ftime INTEGER NOT NULL, upd_users_id INTEGER)");
+        database.insert("notes", DB.h("id", 7, "iname", "Original", "ftime", storedSeconds));
+        database.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, iname TEXT NOT NULL, is_readonly INTEGER NOT NULL)");
+        database.insert("users", DB.h("id", 1, "iname", "Fixture editor", "is_readonly", 0));
+        fw.Session("user_id", "1");
+
+        var demoPath = Path.Combine(TestHelpers.TemplateRoot(), "admin/demosdynamic/config.json");
+        var demoConfig = (FwDict)Utils.jsonDecodeOrThrow(File.ReadAllText(demoPath))!;
+        var timeDef = ((List<object?>)demoConfig["showform_fields_details"]!).OfType<FwDict>().Single(def => def["field"].toStr() == "ftime");
+        if (step != "demo")
+        {
+            timeDef.Remove("step");
+            if (step.Length > 0)
+                timeDef["step"] = step;
+        }
+
+        fw.FORM["tab"] = "details";
+        var controller = new DynamicTimeController();
+        controller.init(fw);
+        controller.loadControllerConfig(new FwDict
+        {
+            ["is_dynamic_showform"] = true,
+            ["save_fields"] = "iname ftime",
+            ["showform_fields_details"] = new FwList { timeDef }
+        });
+
+        fw.route.method = "GET";
+        var page = controller.ShowFormAction(7)!;
+        var def = (FwDict)((FwList)page["fields"]!)[0];
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        string html = parser.parse_page("", "common/form/showform/one_fieldsel.html", def);
+        string timeInput = Regex.Match(html, "<input type=\"time\"[^>]*>").Value;
+        StringAssert.Contains(timeInput, "name=\"item[ftime]\"");
+        string inputValue = Regex.Match(timeInput, "value=\"([^\"]*)\"").Groups[1].Value;
+
+        fw.route.method = "POST";
+        var submitted = editedTime ?? inputValue;
+        fw.FORM["item"] = new FwDict { ["iname"] = "Revised", ["ftime"] = submitted };
+        if (submitted is string timeText)
+        {
+            var refreshed = controller.ShowFormAction(7)!;
+            var refreshedDef = (FwDict)((FwList)refreshed["fields"]!)[0];
+            string refreshedHtml = parser.parse_page("", "common/form/showform/one_fieldsel.html", refreshedDef);
+            StringAssert.Contains(refreshedHtml, $"value=\"{timeText}\"");
+        }
+
+        var saved = controller.SaveAction(7);
+        Assert.AreEqual(true, ((FwDict)saved!["_json"]!)["success"]);
+        var row = database.row("notes", DB.h("id", 7));
+        Assert.AreEqual("Revised", row["iname"]);
+        Assert.AreEqual(expectedSeconds, row["ftime"].toInt());
+        Assert.AreEqual(renderedTime, inputValue);
+
+        if (step.Length == 0)
+            Assert.IsFalse(timeInput.Contains(" step="));
+        else
+            StringAssert.Contains(timeInput, $"step=\"{(step == "demo" ? "1" : step)}\"");
     }
 
     [TestMethod]
