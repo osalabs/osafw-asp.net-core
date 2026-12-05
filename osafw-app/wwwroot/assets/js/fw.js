@@ -802,12 +802,14 @@ window.fw={
 
     $(document).on('keyup', '.on-multi-search', function (e) {
       var $this = $(this);
-      var s = $this.val().replace(/"/g, '').toUpperCase();
+      var s = $this.val().toUpperCase();
       var $div = $this.closest('.field-multi-value');
       var $cb = $div.find('[data-s]');
       if (s>''){
           $cb.hide();
-          $cb.filter('[data-s*="'+s+'"]').show();
+          $cb.filter(function () {
+            return this.getAttribute('data-s').includes(s);
+          }).show();
       }else{
           $cb.show();
       }
