@@ -62,6 +62,8 @@ Open only the canonical documentation needed for the task. This map identifies t
 
 ## Route by Task
 
+- When choosing where a feature or framework improvement belongs, read [architecture.md](architecture.md) and the guide for the existing owner.
+
 - Templates, shared UI fragments, parser behavior: `templates.md`; add `layout.md` and `design_system.html` for layout/theme work, and `dynamic.md` for Dynamic/Vue screens.
 - Models, queries, schemas, or provider behavior: `crud.md`, then `db.md`; add `datetime.md` for date/time fields and `settings.md` for Site Settings.
 - Assistant, LLM, knowledge base, embedding, or retrieval: `assistant.md`, then only the relevant DB/CRUD/template docs.

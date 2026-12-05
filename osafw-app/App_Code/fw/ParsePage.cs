@@ -1152,7 +1152,7 @@ public class ParsePage
                 }
                 if (attr_count > 0 && hattrs.ContainsKey("nl2br"))
                 {
-                    value = Regex.Replace(value, @"\r?\n", "<br>");
+                    value = Regex.Replace(value, @"\r\n?|\n", "<br>");
                     attr_count -= 1;
                 }
                 if (attr_count > 0 && hattrs.ContainsKey("lower"))
