@@ -22,7 +22,6 @@ public partial class FwDynamicController : FwController
     // Preserve creation context for the existing virtual post-save hook after an insert assigns its id.
     private bool is_new_model_save;
 
-    private static readonly string[] NATIVE_TIME_SECONDS_FORMATS = ["HH:mm:ss", "HH:mm:ss.FFF"];
     protected static readonly string[] DEF_TYPES_STRUCTURE = ["row", "row_end", "col", "col_end", "header", "fieldset", "fieldset_end"];
 
     public override void init(FW fw)
@@ -1585,12 +1584,7 @@ public partial class FwDynamicController : FwController
                 // Vue can already submit numeric seconds. Native inputs submit a time string.
                 var rawValue = fields[field]?.toStr() ?? "";
                 if (rawValue.Contains(":"))
-                {
-                    if (TimeOnly.TryParseExact(rawValue, NATIVE_TIME_SECONDS_FORMATS, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
-                        fields[field] = (int)time.ToTimeSpan().TotalSeconds;
-                    else
-                        fields[field] = FormUtils.timeStrToInt(rawValue);
-                }
+                    fields[field] = FormUtils.timeStrToInt(rawValue);
             }
             else if (type == "date_combo")
             {
