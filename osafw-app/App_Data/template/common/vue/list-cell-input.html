@@ -38,9 +38,10 @@
                :disabled="col.disabled"
                @focus="onFocus"
                @blur="$emit('blur', $event)"
-               @change="$emit('change', $event)"
+               @input="is_enter_change_emitted = false"
+               @change="onNativeChange"
                @keydown.esc.prevent="onCancel"
-               @keydown.enter.prevent="$emit('change', $event)"
+               @keydown.enter.prevent="onEnter"
                @keydown.up="onArrowKey($event, 'up')"
                @keydown.down="onArrowKey($event, 'down')"
                @keyup="$emit('keyup', $event)">
@@ -85,6 +86,7 @@
         emits: ['focus', 'blur', 'change', 'navigate', 'btnClick', 'keyup'],
         data: () => ({
             initial_value: '', //value before change
+            is_enter_change_emitted: false,
         }),
         computed: {
             ...mapStores(fwStore),
@@ -131,8 +133,21 @@
         },
         methods: {
             onFocus(e) {
+                this.is_enter_change_emitted = false;
                 this.initial_value = this.row[this.col.field_name];
                 this.$emit('focus', e);
+            },
+            onEnter(e) {
+                this.is_enter_change_emitted = true;
+                this.$emit('change', e);
+            },
+            onNativeChange(e) {
+                // Moving focus after Enter can commit the same edit a second time.
+                if (this.is_enter_change_emitted) {
+                    this.is_enter_change_emitted = false;
+                    return;
+                }
+                this.$emit('change', e);
             },
             onCancel(e) {
                 this.row[this.col.field_name] = this.initial_value;
