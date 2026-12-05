@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-report-optional-lookup-clear.md` - Lets optional custom report lookups clear to All.
 - `summary-2026-11-30-list-page-after-shrink.md` - Recovered the last available list page when the requested page no longer contains rows.
 - `summary-2026-11-30-scaffold-signed-integer-bounds.md` - Use signed Int32 bounds for ordinary scaffolded int controls.
 - `summary-2026-11-30-scaffold-approximate-number-step.md` - Allowed full fractional values in newly scaffolded approximate-number controls while retaining explicit steps.
