@@ -549,6 +549,51 @@ public class VueInteractionBrowserTests
         await AssertNoClientErrors(page);
     }
 
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task VueAttachmentDrop_RespectsTheFileSelectionLimit(bool multiple)
+    {
+        var browser = await Browser();
+        string flag = multiple ? "true" : "false";
+        var page = await Page(browser, $$"""
+            <form-one-control v-if="fwStore.edit_data?.i?.id"
+                              :def="{type:'att_files_edit',field:'files',multiple:{{flag}},att_upload_url:'/fixture-upload'}"
+                              :lookups="{}" :form="fwStore.edit_data"></form-one-control>
+            """);
+        int uploadCount = 0;
+        await page.RouteAsync("https://vue-tests.invalid/fixture-upload", route =>
+        {
+            int id = System.Threading.Interlocked.Increment(ref uploadCount);
+            return route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = $$"""{"id":{{id}},"iname":"draft.txt","url":"/draft.txt"}"""
+            });
+        });
+        await page.EvaluateAsync("testStore.edit_data = {i:{id:7}, att_files:{}}");
+        var area = page.Locator(".fw-file-drop-area");
+        const string drop = """
+            (area, names) => {
+                const transfer = new DataTransfer();
+                for (const name of names) transfer.items.add(new File(['draft'], name));
+                area.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+            }
+            """;
+
+        await area.EvaluateAsync(drop, new[] { "first.txt", "second.txt" });
+        if (!multiple)
+        {
+            Assert.AreEqual("Please drop one file at a time.", await page.EvaluateAsync<string>("toasts[0] ?? ''"));
+            Assert.AreEqual(0, uploadCount);
+            await area.EvaluateAsync(drop, new[] { "single.txt" });
+        }
+        int expected = multiple ? 2 : 1;
+        await page.WaitForFunctionAsync("expected => testStore.edit_data.att_files.files?.length === expected", expected);
+        Assert.AreEqual(expected, uploadCount);
+        await AssertNoClientErrors(page);
+    }
+
     private static string RepoRoot => TestHelpers.RepoRoot();
 
     private static string Template(string name)

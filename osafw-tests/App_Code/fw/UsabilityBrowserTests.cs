@@ -198,6 +198,57 @@ public class UsabilityBrowserTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ClassicAttachmentDrop_RespectsTheFileSelectionLimit(bool multiple)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var page = await browser.NewPageAsync();
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var fields = new FwDict { ["i"] = new FwDict { ["id"] = 7 }, ["multiple"] = multiple ? 1 : 0 };
+        await page.RouteAsync("**/*", route => route.AbortAsync());
+        await page.SetContentAsync(parser.parse_page("", "common/form/showform/att_files.html", fields));
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
+        await page.EvaluateAsync("""
+            () => {
+                window.dropChanges = [];
+                window.dropErrors = [];
+                fw.error = message => dropErrors.push(message);
+                document.querySelector('input[type=file]').addEventListener('change', event => {
+                    dropChanges.push([...event.target.files].map(file => file.name));
+                });
+                fw.setup_file_drop_area();
+            }
+            """);
+
+        var area = page.Locator(".fw-file-drop-area");
+        const string drop = """
+            (area, names) => {
+                const transfer = new DataTransfer();
+                for (const name of names) transfer.items.add(new File(['draft'], name));
+                area.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+            }
+            """;
+        await area.EvaluateAsync(drop, new[] { "first.txt", "second.txt" });
+        if (multiple)
+        {
+            Assert.AreEqual("first.txt,second.txt", await page.EvaluateAsync<string>("dropChanges[0].join(',')"));
+            Assert.AreEqual(0, await page.EvaluateAsync<int>("dropErrors.length"));
+        }
+        else
+        {
+            Assert.AreEqual("Please drop one file at a time.", await page.EvaluateAsync<string>("dropErrors[0] ?? ''"));
+            Assert.AreEqual(0, await page.EvaluateAsync<int>("dropChanges.length"));
+            await area.EvaluateAsync(drop, new[] { "single.txt" });
+            Assert.AreEqual("single.txt", await page.EvaluateAsync<string>("dropChanges[0].join(',')"));
+        }
+    }
+
+    [TestMethod]
     public async Task SortHeaders_SupportEnterAndSpaceWithoutCapturingChildControls()
     {
         using var playwright = await Playwright.CreateAsync();

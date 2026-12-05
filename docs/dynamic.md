@@ -1493,6 +1493,7 @@ In Vue edit forms and editable list cells, set a native step such as `1` to disp
 #### type: att_files_edit
 - Template: `/common/form/showform/att_files.html`.
 - Options: `att_category` (filter uploads/listing), `att_post_prefix` (defaults to field name), `att_upload_url` (defaults to `/Controller/(SaveAttFiles)/{id}`), `multiple`, `fwentity` (entity code to auto-create in Att), plus layout keys.
+- Set `multiple` to accept several files in one chooser selection or drop. By default, the chooser and drop area accept one file at a time.
 - Common sample:
 ```json
 {
