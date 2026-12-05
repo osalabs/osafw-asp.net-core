@@ -24,6 +24,7 @@ Common config keys include:
 - `related_field_name` – related id field
 - `list_view` – table or SQL used for listing
 - `is_dynamic_index` – enable dynamic list with `view_list_defaults` and `view_list_map`
+- `view_list_map` – field-to-label map for the list and for CSV/XLS export headers. Use plain labels such as `Last, First`.
 - `is_dynamic_index_edit` – allow inline editing (`list_edit`, `edit_list_defaults`)
 - `view_list_custom` – fields visible by default
 - `list_calculated_fields` – virtual list fields and the source columns needed to calculate them
