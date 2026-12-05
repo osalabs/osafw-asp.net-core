@@ -625,7 +625,7 @@ Cherry
   - For `trend="0"`, `truncate` counts the source characters kept from the two ends. The marker is inserted between them.
 - `strip_tags` - remove any html tags from value, use with `noescape`
 - `trim` - remove leading and trailing space from value
-- `nl2br` - convert newline chars to `<br>`
+- `nl2br` - convert LF, CRLF, and CR line endings to `<br>`
 - `count` - ouput count of elements in value instead of value (for arrays only)
 - `lower` - convert value to lowercase
 - `upper` - convert value to uppercase
