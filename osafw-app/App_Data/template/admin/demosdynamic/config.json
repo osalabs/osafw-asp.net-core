@@ -767,6 +767,7 @@
             "field": "ftime",
             "label": "Time",
             "type": "time",
+            "step": 1,
             "conv": "time_from_seconds"
         },
         {

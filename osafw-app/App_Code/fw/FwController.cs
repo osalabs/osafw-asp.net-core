@@ -1542,12 +1542,15 @@ public abstract partial class FwController
         foreach (var fld in Utils.qw(fields))
             headers.Add(view_list_map[fld].toStr());
 
-        string csv_export_headers = string.Join(",", headers.ToArray());
-
         if (export_format == "xls")
-            Utils.writeXLSExport(fw, export_filename + ".xls", csv_export_headers, fields, list_rows);
+        {
+            Utils.writeXLSExportWithHeaders(fw, export_filename + ".xls", headers, fields, list_rows);
+        }
         else
+        {
+            string csv_export_headers = string.Join(",", headers.Select(Utils.escapeCSVCell));
             Utils.writeCSVExport(fw.response, export_filename + ".csv", csv_export_headers, fields, list_rows);
+        }
     }
 
     public virtual void setAddUpdUser(FwDict ps, FwDict item)
