@@ -2,6 +2,7 @@ using Microsoft.Playwright;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
@@ -10,9 +11,9 @@ namespace osafw.Tests;
 [TestClass, TestCategory("Browser")]
 public class UsabilityBrowserTests
 {
-    private static async Task<IPage> FormPage(IBrowser browser)
+    private static async Task<IPage> FormPage(IBrowser browser, bool isOffline = false)
     {
-        var page = await browser.NewPageAsync();
+        var page = await browser.NewPageAsync(new() { Offline = isOffline });
         await page.RouteAsync("https://audit.test/**", route => route.FulfillAsync(new() { ContentType = "text/html", Body = """
             <form id="edit" data-check-changes data-autosave>
               <input id="title" name="title"><textarea id="manual" name="manual" data-noautosave></textarea>
@@ -102,6 +103,61 @@ public class UsabilityBrowserTests
         await page.EvaluateAsync("$('#edit').trigger('change')");
         await page.WaitForFunctionAsync("requests.length === 1");
         Assert.IsTrue(await page.EvaluateAsync<bool>("$('#edit').data('is-changed')"));
+    }
+
+    [TestMethod]
+    public async Task ClassicCheckboxListSearchMatchesQuotedNamesLiterally()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await FormPage(browser, isOffline: true);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot(), IsLangUpdate = false });
+
+        string RenderChoices(string field, string label) =>
+            parser.parse_page("", "common/form/showform/multi.html", new FwDict
+            {
+                ["field"] = field,
+                ["label"] = label,
+                ["multi_datarow"] = new FwList
+                {
+                    new() { ["id"] = 1, ["iname"] = "Acme \"Blue\"", ["field"] = field, ["is_checked"] = true },
+                    new() { ["id"] = 2, ["iname"] = "Acme Blue", ["field"] = field },
+                    new() { ["id"] = 3, ["iname"] = "Other choice", ["field"] = field },
+                },
+            });
+
+        await page.EvaluateAsync("""
+            markup => {
+                document.querySelector('#edit').insertAdjacentHTML('beforeend', markup);
+                fw.setup_handlers();
+            }
+            """, RenderChoices("choices", "Choices") + RenderChoices("other_choices", "Other choices"));
+
+        var search = page.GetByRole(AriaRole.Textbox, new() { Name = "Filter Choices", Exact = true });
+        var groups = page.Locator(".field-multi-value");
+        var primary = groups.Nth(0);
+        var secondary = groups.Nth(1);
+        var visibleLabels = primary.Locator(".form-check:visible label");
+
+        await search.PressSequentiallyAsync("aCmE \"Blue\"");
+        var quotedMatches = (await visibleLabels.AllTextContentsAsync()).ToArray();
+        Assert.AreEqual(3, await secondary.Locator(".form-check:visible").CountAsync());
+
+        await search.PressAsync("Control+a");
+        await search.PressSequentiallyAsync("aCmE");
+        CollectionAssert.AreEqual(new[] { "Acme \"Blue\"", "Acme Blue" }, (await visibleLabels.AllTextContentsAsync()).ToArray());
+        await search.PressSequentiallyAsync("  ");
+        Assert.AreEqual(0, await visibleLabels.CountAsync());
+
+        await search.PressAsync("Control+a");
+        await search.PressAsync("Backspace");
+        Assert.AreEqual(3, await visibleLabels.CountAsync());
+        Assert.IsTrue(await primary.GetByRole(AriaRole.Checkbox, new() { Name = "Acme \"Blue\"", Exact = true }).IsCheckedAsync());
+        await page.Locator("#outside").ClickAsync();
+        Assert.IsFalse(await page.EvaluateAsync<bool>("$('#edit').data('is-changed') === true"));
+        Assert.IsTrue(await page.EvaluateAsync<bool>("!document.querySelector('#edit')._to_autosave"));
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("requests.length"));
+        CollectionAssert.AreEqual(new[] { "Acme \"Blue\"" }, quotedMatches, string.Join(", ", quotedMatches));
     }
 
     [TestMethod]
