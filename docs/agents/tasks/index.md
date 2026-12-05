@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-scaffold-approximate-number-step.md` - Allowed full fractional values in newly scaffolded approximate-number controls while retaining explicit steps.
 - `summary-2026-11-30-scaffold-datetime-show-field.md` - Generate the supported timestamp renderer on Dynamic and Vue Show screens.
 - `summary-2026-11-30-report-number-scientific-notation.md` - Accepts scientific notation in custom report number filters.
 - `summary-2026-11-30-report-createfile-xlsx-output.md` - Write the XLSX workbook at the path returned by the report file helper.
