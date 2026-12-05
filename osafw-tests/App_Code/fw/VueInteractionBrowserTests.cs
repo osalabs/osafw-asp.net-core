@@ -448,6 +448,107 @@ public class VueInteractionBrowserTests
         await AssertNoClientErrors(page);
     }
 
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task AttachmentPickerAllowsSelectionOnlyFromLatestCategory()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, """
+            <form-one-control v-if="fwStore.edit_data"
+                :def="{field: 'att_id', type: 'att_edit', att_category: 'general'}"
+                :form="fwStore.edit_data" :lookups="{}"
+                @update-form-field="fwStore.edit_data.i[$event.field] = $event.value">
+            </form-one-control>
+            """, isRealAttachmentPicker: true);
+        page.SetDefaultTimeout(7500);
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets");
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/js/bootstrap.bundle.min.js") });
+
+        var olderRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseOlder = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync(new Regex(@"^https://vue-tests\.invalid/Admin/Att/\(Select\)\?"), async route =>
+        {
+            var query = new Uri(route.Request.Url).Query;
+            var (categoryId, name) = query switch
+            {
+                "?category=general" => (1, "General attachment"),
+                "?att_categories_id=2" => (2, "Older attachment"),
+                "?att_categories_id=3" => (3, "Latest attachment"),
+                _ => throw new InvalidOperationException("Unexpected attachment picker query"),
+            };
+            if (categoryId == 2)
+            {
+                olderRequested.TrySetResult();
+                await releaseOlder.Task;
+            }
+
+            var data = new
+            {
+                XSS = "fixture",
+                att_categories_id = categoryId,
+                select_att_categories_id = new[] { new { id = 1, iname = "General" }, new { id = 2, iname = "Older" }, new { id = 3, iname = "Latest" } },
+                att_dr = new[]
+                {
+                    new { id = categoryId * 10, iname = name, att_categories_id = categoryId, url_preview = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" },
+                },
+            };
+            await route.FulfillAsync(new() { ContentType = "application/json", Body = Utils.jsonEncode(data) });
+        });
+        await page.EvaluateAsync("""
+            () => {
+                testStore.edit_data = {i: {id: 7, att_id: 0}, attachments: {}};
+                window.attachmentSaves = 0;
+                testStore.saveEditDataDebounced = () => { attachmentSaves++; };
+
+                // Observe body consumption and the following promise continuations in the browser.
+                const fetchResponse = window.fetch.bind(window);
+                window.fetch = async (...args) => {
+                    const response = await fetchResponse(...args);
+                    if (new URL(response.url).searchParams.get('att_categories_id') === '2') {
+                        const readBody = response.json.bind(response);
+                        response.json = async () => {
+                            const data = await readBody();
+                            setTimeout(() => { window.olderAttachmentResponseSettled = true; }, 0);
+                            return data;
+                        };
+                    }
+                    return response;
+                };
+            }
+            """);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Select/Upload" }).ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog);
+        var category = dialog.GetByRole(AriaRole.Combobox);
+        var thumbnails = dialog.Locator(".thumbnail");
+        var latest = dialog.Locator(".thumbnail[title='Latest attachment']");
+        await Assertions.Expect(thumbnails).ToHaveTextAsync("General attachment");
+        await Assertions.Expect(category).ToHaveValueAsync("1");
+
+        int pendingThumbnails;
+        try
+        {
+            await category.SelectOptionAsync("2");
+            await olderRequested.Task.WaitAsync(TimeSpan.FromSeconds(7));
+            pendingThumbnails = await thumbnails.CountAsync();
+            await category.SelectOptionAsync("3");
+            await latest.WaitForAsync();
+        }
+        finally
+        {
+            releaseOlder.TrySetResult();
+        }
+        await page.WaitForFunctionAsync("() => window.olderAttachmentResponseSettled === true");
+        var names = string.Join(", ", await thumbnails.AllTextContentsAsync()).Trim();
+        Assert.AreEqual((0, "3", "Latest attachment"), (pendingThumbnails, await category.InputValueAsync(), names),
+            "Expected no selectable thumbnails while loading, then the newest category and its attachment after the stale response.");
+
+        await latest.ClickAsync();
+        await dialog.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        Assert.AreEqual(30, await page.EvaluateAsync<int>("() => testStore.edit_data.i.att_id"));
+        Assert.AreEqual(1, await page.EvaluateAsync<int>("() => attachmentSaves"));
+        await AssertNoClientErrors(page);
+    }
+
     private static string RepoRoot => TestHelpers.RepoRoot();
 
     private static string Template(string name)
@@ -463,7 +564,7 @@ public class VueInteractionBrowserTests
             .Replace("<~/common/icons/x>", "<span aria-hidden=\"true\">&#215;</span>"); // Preserve nested icon hit targeting without loading fonts.
     }
 
-    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false, bool isRealAutocompleteFilter = false)
+    private static async Task<IPage> Page(IBrowser browser, string markup, FwDict? validationMessages = null, bool isRealListCells = false, bool isRealAutocompleteFilter = false, bool isRealAttachmentPicker = false)
     {
         var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(RepoRoot, "osafw-app/wwwroot/assets");
         if (!File.Exists(Path.Combine(assets, "lib/vue/vue.esm-browser.js"))) Assert.Inconclusive("Restore frontend libraries, or set FW_BROWSER_ASSETS_ROOT to a restored assets directory.");
@@ -493,7 +594,7 @@ public class VueInteractionBrowserTests
             """;
         var imports = """
             <script type="importmap">{"imports":{
-                "vue":"/lib/vue/vue.esm-browser.js","pinia":"/lib/pinia/pinia.esm-browser.js",
+                "vue":"/lib/vue/vue.esm-browser.js","pinia":"/lib/pinia/pinia.esm-browser.js","mande":"/lib/mande/dist/mande.mjs",
                 "Multiselect":"/lib/vueform-multiselect/dist/multiselect.js","vue-demi":"/lib/vue-demi/lib/index.mjs","@vue/devtools-api":"/lib/vue-devtools-api/dist/index.js",
                 "@vue/devtools-shared":"/lib/vue-devtools-shared/dist/index.js","@vue/devtools-kit":"/lib/vue-devtools-kit/dist/index.js",
                 "bootstrap-simple-autocomplete":"/lib/bootstrap-simple-autocomplete/bootstrap-simple-autocomplete.mjs",
@@ -541,6 +642,11 @@ public class VueInteractionBrowserTests
             </script>
             """;
         var components = "";
+        if (isRealAttachmentPicker)
+        {
+            setup = setup.Replace("'att-select', ", "");
+            components += parser.parse_string(Regex.Replace(Template("att-select.html"), @"<~[^>]+>", ""), []);
+        }
         if (isRealAutocompleteFilter)
         {
             setup = setup.Replace("'list-column-filter', ", "");
