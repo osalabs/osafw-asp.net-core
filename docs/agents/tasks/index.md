@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-vue-quick-search-final-selected-id.md` - Open the final record ID when a stock Vue Quick Search label contains the separator.
 - `summary-2026-11-30-classic-quick-search-final-selected-id.md` - Uses the final record ID from a selected Classic Quick Search result.
 - `summary-2026-11-30-vue-customize-columns-cancel.md` - Discards canceled column changes in the Vue list.
 - `summary-2026-11-30-attachment-drop-selection-limit.md` - Applied the configured attachment file-count setting to dropped files in classic and Vue forms.
