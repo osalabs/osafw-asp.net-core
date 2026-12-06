@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-empty-route-redirect-args.md` - Fixed internal page-state redirects that dispatch actions without a record ID.
 - `summary-2026-11-30-dynamic-demo-clear-parent-filter.md` - Restored all eligible parent choices when clearing the Parent DemoDicts Filter in the classic Dynamic demo.
 - `summary-2026-11-30-scaffold-preserve-template-source.md` - Prevented controller scaffolding from copying over, into, or above its selected demo template source.
 - `summary-2026-11-30-controller-scaffold-marker-replacement.md` - Preserved explicit scaffold names containing demo template markers.

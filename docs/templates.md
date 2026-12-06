@@ -70,6 +70,8 @@ All `FW.parser` overloads shallow-copy the supplied page dictionary, preserving 
 
 Layout precedence is unchanged: a nonempty query `_layout` (or form `_layout` when the query value is empty) wins, followed by PJAX detection, followed by the explicit parser layout/controller `_layout`, then the default page layout. Templates see the effective override in render-local `_layout`; ordinary default rendering does not add that key. Controllers must not rely on rendering to modify their original dictionaries. The Home example retains its intentional shared-data cache.
 
+An action can return a server-supplied `_route_redirect` dictionary to dispatch another action in the current request. Set `method` to the action name and optionally provide `controller`. The first element of the `args` array supplies the record ID. Omitting `args` or passing an empty array clears the previous ID and route parameters.
+
 At DEBUG and higher, rendering diagnostics record the response format, selected layout (`none` for JSON), and rendered character count, without page bodies.
 
 ## The Most Important Rule

@@ -79,6 +79,27 @@ public class FwParserIsolationTests
         return fw;
     }
 
+    [TestMethod]
+    [DataRow(false, "")]
+    [DataRow(true, "next")]
+    public void ParserRouteRedirectDispatchesWithItsOwnArguments(bool is_arg_supplied, string expected_id)
+    {
+        using var fw = createRequest();
+        fw.route.id = "previous";
+        fw.route.@params = ["previous"];
+
+        FwDict redirect = new() { ["method"] = "Test" };
+        if (is_arg_supplied)
+            redirect["args"] = new object[] { expected_id };
+
+        fw.parser(new FwDict { ["_route_redirect"] = redirect });
+
+        Assert.AreEqual("Test", fw.route.action);
+        Assert.AreEqual(expected_id, fw.route.id);
+        Assert.HasCount(is_arg_supplied ? 1 : 0, fw.route.@params);
+        StringAssert.Contains(responseBody(fw), "id=" + expected_id + "<br>");
+    }
+
     private static string responseBody(FW fw)
     {
         return Encoding.UTF8.GetString(((MemoryStream)fw.response.Body).ToArray());
