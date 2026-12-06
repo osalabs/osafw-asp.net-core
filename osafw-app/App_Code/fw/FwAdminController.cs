@@ -272,7 +272,7 @@ public class FwAdminController : FwController
             return new FwDict { { "_redirect", base_url } };
 
         var is_edit = reqb("is_edit");
-        var id = FormUtils.idFromAutocomplete(s);
+        var id = FormUtils.idFromAutocomplete(s, reqb("is_quick_search_selection"));
         if (id > 0)
         {
             var item = modelOne(id);

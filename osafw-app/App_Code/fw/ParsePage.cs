@@ -1152,7 +1152,7 @@ public class ParsePage
                 }
                 if (attr_count > 0 && hattrs.ContainsKey("nl2br"))
                 {
-                    value = Regex.Replace(value, @"\r?\n", "<br>");
+                    value = Regex.Replace(value, @"\r\n?|\n", "<br>");
                     attr_count -= 1;
                 }
                 if (attr_count > 0 && hattrs.ContainsKey("lower"))
@@ -1386,12 +1386,12 @@ public class ParsePage
 
             foreach (string line in lines)
             {
-                if (line.Length < 2)
+                var separator = line.IndexOf('|');
+                if (line.Length < 2 || separator < 0)
                     continue;
-                // line.chomp()
-                string[] arr = line.Split("|", 2);
-                string value2 = arr[0].Trim();
-                string desc = arr[1];
+
+                string value2 = line[..separator].Trim();
+                string desc = line[(separator + 1)..];
 
                 if (desc.Length < 1)
                     continue;
@@ -1445,19 +1445,20 @@ public class ParsePage
         int i = 0;
         foreach (string line in lines)
         {
-            // line.chomp()
-            if (line.Length < 2)
+            var separator = line.IndexOf('|');
+            if (line.Length < 2 || separator < 0)
                 continue;
 
-            string[] arr = line.Split("|", 2);
-            string value = arr[0];
-            string desc = arr[1];
+            string value = line[..separator];
+            string desc = line[(separator + 1)..];
 
             if (desc.Length < 1)
                 continue;
 
             FwDict parent_hf = [];
             desc = _parse_page("", hf, desc, parent_hf, attrs, recursionDepth);
+
+            string str_checked = value == sel_value ? " checked='checked' " : "";
 
             if (!attrs.ContainsKey("noescape"))
             {
@@ -1466,12 +1467,6 @@ public class ParsePage
             }
 
             string name_id = name + "$" + i.ToString();
-            string str_checked = "";
-
-            if (value == sel_value)
-            {
-                str_checked = " checked='checked' ";
-            }
 
             // 'Bootstrap 3 style
             // If delim = "inline" Then
@@ -1537,12 +1532,12 @@ public class ParsePage
 
             foreach (string line in lines)
             {
-                if (line.Length < 2)
+                var separator = line.IndexOf('|');
+                if (line.Length < 2 || separator < 0)
                     continue;
-                // line.chomp()
-                string[] arr = line.Split("|", 2);
-                string value = arr[0];
-                string desc = arr[1];
+
+                string value = line[..separator];
+                string desc = line[(separator + 1)..];
 
                 if (desc.Length < 1 | value != sel_value)
                     continue;

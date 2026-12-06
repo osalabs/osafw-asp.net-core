@@ -10,6 +10,168 @@ namespace osafw.Tests;
 [TestClass]
 public class DevCodeGenTests
 {
+    [TestMethod]
+    [DataRow("./choices.sel", false)]
+    [DataRow("choices.sel", false)]
+    [DataRow("/choices.sel", false)]
+    [DataRow("./nested-v1/options_2.sel", false)]
+    [DataRow("/common-v1/options_2.sel", false)]
+    [DataRow("./choices.sel", true)]
+    [DataRow("/choices.sel", true)]
+    public void ExtractedSelectReadsItsConfiguredTemplateAndKeepsTheSelection(string lookup_tpl, bool is_multiple)
+    {
+        var field = new FwDict
+        {
+            ["field"] = "category_id",
+            ["type"] = "select",
+            ["lookup_tpl"] = lookup_tpl,
+            ["multiple"] = is_multiple,
+            ["is_option0"] = true,
+            ["is_option_empty"] = true,
+            ["option0_title"] = "Choose a category",
+            ["class_control"] = "select2",
+            ["attrs_control"] = "data-live-search=\"true\""
+        };
+        string extracted = extractSelectForm(field);
+
+        Assert.IsFalse(extracted.Contains("select_TODO", StringComparison.Ordinal));
+        StringAssert.Contains(extracted, "select=\"i[category_id]\"");
+        Assert.AreEqual(is_multiple, extracted.Contains(" multi>", StringComparison.Ordinal));
+
+        var root = Path.Combine(Path.GetTempPath(), "osafw-select-extract-" + Guid.NewGuid().ToString("N"));
+        var controller_directory = Path.Combine(root, "admin", "items");
+        var form_directory = Path.Combine(controller_directory, "showform");
+        Directory.CreateDirectory(form_directory);
+        try
+        {
+            // The selector exists only at runtime, after extraction. Relative config paths
+            // belong to the controller directory, not the generated form's directory.
+            var selector_root = lookup_tpl.StartsWith('/') ? root : controller_directory;
+            var selector_path = Path.Combine(selector_root, lookup_tpl.TrimStart('.', '/'));
+            Directory.CreateDirectory(Path.GetDirectoryName(selector_path)!);
+            File.WriteAllText(selector_path, "a|Alpha\r\nb|Beta\r\nc|<em>Other & more</em>");
+            File.WriteAllText(Path.Combine(form_directory, "form.html"), extracted);
+
+            var renderer = new ParsePage(new ParsePageOptions { TemplatesRoot = root });
+            var item = new FwDict { ["category_id"] = is_multiple ? "a, b" : "b" };
+            string html = renderer.parse_page("/admin/items/showform", "form.html", new FwDict { ["i"] = item });
+
+            StringAssert.Contains(html, "name=\"item[category_id]\"");
+            StringAssert.Contains(html, "value=\"a\"" + (is_multiple ? " selected" : "") + ">Alpha</option>");
+            StringAssert.Contains(html, "value=\"b\" selected>Beta</option>");
+            StringAssert.Contains(html, "value=\"c\">&lt;em&gt;Other &amp; more&lt;/em&gt;</option>");
+            StringAssert.Contains(html, "value=\"0\">Choose a category</option>");
+            StringAssert.Contains(html, "value=\"\">Choose a category</option>");
+            StringAssert.Contains(html, "class=\"form-select select2\"");
+            StringAssert.Contains(html, "data-live-search=\"true\"");
+            Assert.AreEqual(is_multiple, html.Contains(" multiple", StringComparison.Ordinal));
+
+            item["category_id"] = "c";
+            string changed = renderer.parse_page("/admin/items/showform", "form.html", new FwDict { ["i"] = item });
+            StringAssert.Contains(changed, "value=\"c\" selected>");
+            Assert.IsFalse(changed.Contains("value=\"b\" selected", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("../choices.sel", "category_id")]
+    [DataRow("./../choices.sel", "category_id")]
+    [DataRow("/common/../choices.sel", "category_id")]
+    [DataRow("./common/./choices.sel", "category_id")]
+    [DataRow("//choices.sel", "category_id")]
+    [DataRow("/common//choices.sel", "category_id")]
+    [DataRow("choices\\other.sel", "category_id")]
+    [DataRow("C:/choices.sel", "category_id")]
+    [DataRow("/choices.sel\" noescape", "category_id")]
+    [DataRow("/choices<~payload>.sel", "category_id")]
+    [DataRow("/choices.sel\r\n", "category_id")]
+    [DataRow("/choices%2fsecret.sel", "category_id")]
+    [DataRow("/choices*.sel", "category_id")]
+    [DataRow("/choices.html", "category_id")]
+    [DataRow("/choices.sel", "category_id] noescape")]
+    [DataRow("/choices.sel", "category_id\"><~payload")]
+    [DataRow("/choices.sel", "category[id]")]
+    public void ExtractedSelectRejectsUnsafeDirectiveInputs(string lookup_tpl, string field_name)
+    {
+        var field = new FwDict
+        {
+            ["field"] = field_name,
+            ["type"] = "select",
+            ["lookup_tpl"] = lookup_tpl,
+            ["select_options_path"] = "/unvalidated_template.sel"
+        };
+
+        string extracted = extractSelectForm(field);
+
+        Assert.AreEqual("", field["select_options_path"]);
+        StringAssert.Contains(extracted, "<~select_TODO select=\"i[TODO]\">");
+        Assert.IsFalse(extracted.Contains("unvalidated_template", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow("inline")]
+    [DataRow("lookup_model")]
+    [DataRow("lookup_table")]
+    public void ExtractedSelectKeepsTheManualFallbackForOtherSources(string source)
+    {
+        var field = new FwDict
+        {
+            ["field"] = "category_id",
+            ["type"] = "select"
+        };
+        if (source == "inline")
+        {
+            field["options"] = new FwDict { ["a"] = "Alpha" };
+        }
+        else
+        {
+            // The existing source precedence wins even when lookup_tpl is also present.
+            field[source] = "Categories";
+            field["lookup_tpl"] = "/choices.sel";
+        }
+
+        string extracted = extractSelectForm(field);
+
+        StringAssert.Contains(extracted, "name=\"item[category_id]\"");
+        StringAssert.Contains(extracted, "<~select_TODO select=\"i[TODO]\">");
+    }
+
+    private static string extractSelectForm(FwDict field)
+    {
+        var fields = new FwList { field };
+        DevCodeGen.makeValueTags(fields);
+        var extractor = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        return extractor.parse_page("/admin/items/show", "/common/form/showform/extract/form.html", new FwDict { ["fields"] = fields });
+    }
+
+    [TestMethod]
+    [DataRow("show", "checkbox")]
+    [DataRow("showform", "checkbox")]
+    [DataRow("show", "switch")]
+    public void ExtractedReadOnlyCheckboxTracksTheConfiguredField(string screen, string type)
+    {
+        var field = new FwDict { ["field"] = "is_approved", ["type"] = type };
+        DevCodeGen.makeValueTags(new FwList { field });
+
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        string extracted = parser.parse_page("", $"common/form/{screen}/extract/one_fieldsel.html", field);
+
+        foreach (bool is_approved in new[] { false, true })
+        {
+            string rendered = parser.parse_string(extracted, new FwDict
+            {
+                ["i"] = new FwDict { ["is_approved"] = is_approved, ["TODO"] = !is_approved }
+            });
+
+            StringAssert.Contains(rendered, "disabled");
+            Assert.AreEqual(is_approved, rendered.Contains("checked=\"checked\"", StringComparison.Ordinal));
+        }
+    }
+
     private sealed class MenuDb : DB
     {
         public bool IsMenuWritten;
@@ -24,9 +186,11 @@ public class DevCodeGenTests
     }
 
     [TestMethod]
-    [DataRow("dynamic", "AdminDemosDynamic", "demosdynamic", "FwDynamicController")]
-    [DataRow("vue", "AdminDemosVue", "demosvue", "FwVueController")]
-    public void CreateController_GeneratesSchemaConfigWithoutDemoValidation(string type, string sourceClass, string sourceFolder, string baseClass)
+    [DataRow("dynamic", "AdminDemosDynamic", "demosdynamic", "FwDynamicController", "GeneratedWidgets", false)]
+    [DataRow("vue", "AdminDemosVue", "demosvue", "FwVueController", "GeneratedWidgets", true)]
+    [DataRow("dynamic", "AdminDemosDynamic", "demosdynamic", "FwDynamicController", "ProductDemos", false)]
+    [DataRow("vue", "AdminDemosVue", "demosvue", "FwVueController", "ProductDemos", true)]
+    public void CreateController_PreservesTargetNamesAndExcludesDemoValidation(string type, string sourceClass, string sourceFolder, string baseClass, string modelName, bool rewriteTemplates)
     {
         var repoRoot = TestHelpers.RepoRoot();
         var tempRoot = Path.Combine(Path.GetTempPath(), "osafw-controller-" + Guid.NewGuid().ToString("N"));
@@ -39,6 +203,15 @@ public class DevCodeGenTests
                 Path.Combine(controllerDir, sourceClass + ".cs"));
             Utils.CopyDirectory(Path.Combine(repoRoot, "osafw-app", "App_Data", "template", "admin", sourceFolder),
                 Path.Combine(templateDir, "admin", sourceFolder), true);
+            var targetDir = Path.Combine(templateDir, "admin", modelName.ToLowerInvariant());
+            var oldTemplate = Path.Combine(targetDir, "old-template.html");
+            if (rewriteTemplates)
+            {
+                var targetRelative = Path.GetRelativePath(templateDir, Path.GetFullPath(targetDir));
+                Assert.AreEqual(Path.Combine("admin", modelName.ToLowerInvariant()), targetRelative);
+                Directory.CreateDirectory(targetDir);
+                File.WriteAllText(oldTemplate, "Replace me.");
+            }
             var fw = TestHelpers.CreateFw(new Dictionary<string, string?>
             {
                 ["appSettings:site_root"] = tempRoot,
@@ -58,8 +231,8 @@ public class DevCodeGenTests
             readonlyBitField["ui"] = new FwDict { ["plaintext"] = true };
             var entity = new FwDict
             {
-                ["model_name"] = "GeneratedWidgets", ["table"] = "generated_widgets", ["is_fw"] = true,
-                ["controller"] = new FwDict { ["url"] = "/Admin/GeneratedWidgets", ["title"] = "Widgets", ["type"] = type },
+                ["model_name"] = modelName, ["table"] = "generated_widgets", ["is_fw"] = true,
+                ["controller"] = new FwDict { ["url"] = $"/Admin/{modelName}", ["title"] = "Widgets", ["type"] = type, ["rwtpl"] = rewriteTemplates },
                 ["fields"] = new FwList
                 {
                     Field("id", "int", 0, isNullable: false, isIdentity: true),
@@ -83,15 +256,18 @@ public class DevCodeGenTests
             };
             var db = new MenuDb();
             Assert.IsTrue(new DevCodeGen(fw, db).createController(entity, []));
-            var source = File.ReadAllText(Path.Combine(controllerDir, "AdminGeneratedWidgets.cs"));
-            StringAssert.Contains(source, "AdminGeneratedWidgetsController : " + baseClass);
+            var source = File.ReadAllText(Path.Combine(controllerDir, $"Admin{modelName}.cs"));
+            StringAssert.Contains(source, $"Admin{modelName}Controller : {baseClass}");
+            StringAssert.Contains(source, $"base_url = \"/Admin/{modelName}\";");
+            StringAssert.Contains(source, $"fw.model<{modelName}>()");
             StringAssert.Contains(source, "public override void init(FW fw)");
             Assert.IsFalse(source.Contains("Validate(") || source.Contains("validation-") || source.Contains("DemoOnly"));
             Assert.IsTrue(db.IsMenuWritten);
-            var config = File.ReadAllText(Path.Combine(templateDir, "admin", "generatedwidgets", "config.json"));
+            Assert.IsFalse(File.Exists(oldTemplate));
+            var config = File.ReadAllText(Path.Combine(targetDir, "config.json"));
             Assert.IsFalse(config.Contains("Validation demo:") || config.Contains("validation-both"));
 
-            var generatedConfig = DevEntityBuilder.loadJson<FwDict>(Path.Combine(templateDir, "admin", "generatedwidgets", "config.json"));
+            var generatedConfig = DevEntityBuilder.loadJson<FwDict>(Path.Combine(targetDir, "config.json"));
             var showFields = (FwList)generatedConfig["show_fields"]!;
             var editFields = (FwList)generatedConfig["showform_fields"]!;
             var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
@@ -153,6 +329,67 @@ public class DevCodeGenTests
                 StringAssert.Contains(html, ">17</p>");
                 StringAssert.Contains(html, "<p class=\"form-control-plaintext\"></p>");
             }
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("dynamic", "/Admin/DemosDynamic", false)]
+    [DataRow("vue", "/Admin/DemosVue/", true)]
+    [DataRow("dynamic", "/Admin", true)]
+    [DataRow("vue", "/Admin/DemosVue/Generated", false)]
+    public void CreateController_RejectsOverlappingDemoTemplateDestination(string type, string url, bool rewriteTemplates)
+    {
+        var sourceClass = type == "vue" ? "AdminDemosVue" : "AdminDemosDynamic";
+        var sourceFolder = sourceClass["Admin".Length..].ToLowerInvariant();
+        var repoRoot = TestHelpers.RepoRoot();
+        var tempRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "osafw-controller-" + Guid.NewGuid().ToString("N")));
+        var controllerDir = Path.Combine(tempRoot, "App_Code", "controllers");
+        var templateDir = Path.Combine(tempRoot, "App_Data", "template");
+        var sourceDir = Path.Combine(templateDir, "admin", sourceFolder);
+        var targetDir = Path.GetFullPath(templateDir + url.ToLowerInvariant());
+        var targetRelative = Path.GetRelativePath(templateDir, targetDir);
+        Assert.IsTrue(targetRelative == "admin" || targetRelative.StartsWith("admin" + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+
+        Directory.CreateDirectory(controllerDir);
+        try
+        {
+            var sourcePath = Path.Combine(controllerDir, sourceClass + ".cs");
+            File.Copy(Path.Combine(repoRoot, "osafw-app", "App_Code", "controllers", sourceClass + ".cs"), sourcePath);
+            Utils.CopyDirectory(Path.Combine(repoRoot, "osafw-app", "App_Data", "template", "admin", sourceFolder), sourceDir, true);
+            var sourceFile = File.ReadAllText(sourcePath);
+            var sourceConfigPath = Path.Combine(sourceDir, "config.json");
+            var sourceConfig = File.ReadAllText(sourceConfigPath);
+            var sentinelPath = Path.Combine(sourceDir, "source-sentinel.html");
+            var sentinel = "Source template: " + url;
+            File.WriteAllText(sentinelPath, sentinel);
+
+            var fw = TestHelpers.CreateFw(new Dictionary<string, string?>
+            {
+                ["appSettings:site_root"] = tempRoot,
+                ["appSettings:template"] = templateDir,
+                ["appSettings:log"] = Path.Combine(tempRoot, "main.log")
+            });
+            var entity = new FwDict
+            {
+                ["model_name"] = "GeneratedWidgets", ["table"] = "generated_widgets", ["is_fw"] = true,
+                ["controller"] = new FwDict { ["url"] = url, ["title"] = "Widgets", ["type"] = type, ["rwtpl"] = rewriteTemplates },
+                ["fields"] = new FwList
+                {
+                    Field("id", "int", 0, isNullable: false, isIdentity: true),
+                    Field("iname", "varchar", 80, isNullable: false)
+                }
+            };
+            var db = new MenuDb();
+            var ex = Assert.ThrowsExactly<UserException>(() => new DevCodeGen(fw, db).createController(entity, []));
+            StringAssert.Contains(ex.Message, "source demo template");
+            Assert.AreEqual(sourceFile, File.ReadAllText(sourcePath));
+            Assert.AreEqual(sourceConfig, File.ReadAllText(sourceConfigPath));
+            Assert.AreEqual(sentinel, File.ReadAllText(sentinelPath));
+            Assert.IsFalse(db.IsMenuWritten);
         }
         finally
         {
@@ -234,6 +471,53 @@ public class DevCodeGenTests
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, recursive: true);
         }
+    }
+
+    [TestMethod]
+    public void UpdateControllerConfig_UsesSignedInt32BoundsForOrdinaryIntFields()
+    {
+        var fw = TestHelpers.CreateFw();
+        var bounded = Field("bounded_change", "int", 0, isNullable: false);
+        bounded["ui"] = new FwDict { ["min"] = -10, ["max"] = 20 };
+        var wide = Field("wide_count", "int", 0, isNullable: false);
+        wide["fw_subtype"] = "bigint";
+        var config = new FwDict();
+        var entity = new FwDict
+        {
+            ["model_name"] = "GeneratedCounts",
+            ["table"] = "generated_counts",
+            ["is_fw"] = true,
+            ["controller"] = new FwDict
+            {
+                ["url"] = "/Admin/GeneratedCounts",
+                ["title"] = "Generated Counts",
+                ["type"] = "dynamic"
+            },
+            ["fields"] = new FwList
+            {
+                Field("id", "int", 0, isNullable: false, isIdentity: true),
+                Field("net_change", "int", 0, isNullable: false),
+                bounded,
+                wide
+            },
+            ["foreign_keys"] = new FwList()
+        };
+
+        InvokeUpdateControllerConfig(fw, entity, config);
+
+        var fields = (FwList)config["showform_fields"]!;
+        var signedField = FindField(fields, "net_change");
+        Assert.AreEqual("number", signedField["type"]);
+        Assert.AreEqual(int.MinValue, signedField["min"]);
+        Assert.AreEqual(int.MaxValue, signedField["max"]);
+
+        var explicitField = FindField(fields, "bounded_change");
+        Assert.AreEqual(-10, explicitField["min"]);
+        Assert.AreEqual(20, explicitField["max"]);
+
+        var wideField = FindField(fields, "wide_count");
+        Assert.AreEqual(0, wideField["min"]);
+        Assert.AreEqual(999999, wideField["max"]);
     }
 
     [TestMethod]
@@ -331,6 +615,61 @@ public class DevCodeGenTests
         Assert.AreEqual("font-monospace autoresize", showFormField["class_control"]);
     }
 
+#if isSQLite
+    [TestMethod]
+    [DataRow("dynamic")]
+    [DataRow("vue")]
+    public void UpdateControllerConfig_AllowsFractionalReadingsFromRealColumns(string controllerType)
+    {
+        using var fixture = new SqliteFile();
+        using var database = fixture.CreateDb("main");
+        using var scope = new FwTestScope(name => name == "main" ? database : new RejectingDb(name));
+        database.exec("""
+            CREATE TABLE measurements (
+                id INTEGER PRIMARY KEY,
+                reading REAL NOT NULL,
+                calibrated_reading REAL NOT NULL,
+                count INTEGER NOT NULL,
+                amount DECIMAL(10, 2) NOT NULL
+            )
+            """);
+
+        var entity = DevEntityBuilder.table2entity(database, "measurements")!;
+        entity["controller"] = new FwDict { ["type"] = controllerType };
+        var entityFields = (FwList)entity["fields"]!;
+        entityFields.Add(new FwDict(DevEntityBuilder.ParseField("estimated_amount decimal(10,2)", "")!));
+        entityFields.Add(new FwDict(DevEntityBuilder.ParseField("quoted_price currency", "")!));
+        foreach (FwDict field in entityFields)
+        {
+            if (field["name"].toStr() == "calibrated_reading")
+                field["ui"] = new FwDict { ["step"] = 0.25 };
+        }
+
+        var config = new FwDict();
+        InvokeUpdateControllerConfig(scope.Fw, entity, config);
+
+        var formFields = (FwList)config["showform_fields"]!;
+        var reading = FindField(formFields, "reading");
+        Assert.AreEqual("number", reading["type"]);
+        Assert.AreEqual("any", reading["step"]);
+        Assert.AreEqual(0.25, FindField(formFields, "calibrated_reading")["step"]);
+        Assert.IsFalse(FindField(formFields, "count").ContainsKey("step"));
+        Assert.AreEqual("input", FindField(formFields, "amount")["type"]);
+        Assert.AreEqual(0.1, FindField(formFields, "estimated_amount")["step"]);
+        Assert.AreEqual(0.1, FindField(formFields, "quoted_price")["step"]);
+
+        var parser = new ParsePage(new ParsePageOptions
+        {
+            TemplatesRoot = TestHelpers.TemplateRoot(),
+            IsLangUpdate = false
+        });
+        string html = parser.parse_page("", "common/form/showform/one_fieldsel.html", reading);
+        StringAssert.Contains(html, "type=\"number\"");
+        StringAssert.Contains(html, "name=\"item[reading]\"");
+        StringAssert.Contains(html, "step=\"any\"");
+    }
+#endif
+
     [TestMethod]
     public void UpdateControllerConfig_MakesComputedFieldsReadonlyAndExcludesThemFromSaves()
     {
@@ -385,6 +724,48 @@ public class DevCodeGenTests
     }
 
     [TestMethod]
+    [DataRow(true, " pattern=\"[A-Z]+\" data-noautosave=\"1\" data-testid=\"reference\"")]
+    [DataRow(false, " data-noautosave=\"1\" data-testid=\"reference\"")]
+    public void UpdateControllerConfig_PreservesAllControlAttributes(bool includePattern, string expected)
+    {
+        using var fw = TestHelpers.CreateFw();
+        var reference = Field("reference", "varchar", 30, isNullable: true);
+        var ui = new FwDict { ["data-noautosave"] = "1", ["data-testid"] = "reference" };
+        if (includePattern)
+            ui["pattern"] = "[A-Z]+";
+        reference["ui"] = ui;
+        var config = new FwDict();
+        var entity = new FwDict
+        {
+            ["model_name"] = "GeneratedReferences",
+            ["table"] = "generated_references",
+            ["is_fw"] = true,
+            ["controller"] = new FwDict
+            {
+                ["url"] = "/Admin/GeneratedReferences",
+                ["title"] = "Generated References",
+                ["type"] = "dynamic"
+            },
+            ["fields"] = new FwList
+            {
+                Field("id", "int", 0, isNullable: false, isIdentity: true),
+                reference
+            },
+            ["foreign_keys"] = new FwList()
+        };
+
+        InvokeUpdateControllerConfig(fw, entity, config);
+
+        var field = FindField((FwList)config["showform_fields"]!, "reference");
+        Assert.AreEqual(expected, field["attrs_control"]);
+
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var html = parser.parse_page("", "common/form/showform/one_fieldsel.html", field);
+        StringAssert.Contains(html, "name=\"item[reference]\"");
+        StringAssert.Contains(html, expected);
+    }
+
+    [TestMethod]
     public void BuildLookupInsertSql_ChecksForExistingIcode()
     {
         var fw = TestHelpers.CreateFw();
@@ -405,6 +786,88 @@ public class DevCodeGenTests
         StringAssert.Contains(sql, "INSERT INTO fwcontrollers");
         StringAssert.Contains(sql, "'/Admin/GeneratedLookups'");
     }
+
+#if isSQLite
+    [TestMethod]
+    public void CreateLookup_SqliteWritesReplayableUpdateForNewAndExistingLookups()
+    {
+        var site = Directory.CreateTempSubdirectory("osafw-lookup-scaffold-");
+        try
+        {
+            using var source = new SqliteFile();
+            using var target = new SqliteFile();
+            using var scope = new FwTestScope(source.CreateDb, new Dictionary<string, string?>
+            {
+                ["appSettings:site_root"] = site.FullName,
+            }, TestHelpers.CreateHttpContext());
+            using var targetDb = target.CreateDb("main");
+            var fw = scope.Fw;
+            var sourceDb = fw.db;
+            var schema = File.ReadAllText(Path.Combine(TestHelpers.RepoRoot(), "osafw-app", "App_Data", "sql", "sqlite", "fwdatabase.sql"));
+            sourceDb.execMultipleSQL(schema);
+            targetDb.execMultipleSQL(schema);
+            fw.model<FwControllers>().is_log_changes = false;
+
+            var suffix = Guid.NewGuid().ToString("N");
+            var existingCode = "AdminExistingLookup" + suffix;
+            var newCode = "AdminNewLookup" + suffix;
+            var existingUrl = "/Admin/ExistingLookup" + suffix;
+            var newUrl = "/Admin/NewLookup" + suffix;
+            var existing = DB.h("icode", existingCode, "url", existingUrl, "iname", "Original lookup");
+            sourceDb.insert("fwcontrollers", existing);
+            targetDb.insert("fwcontrollers", existing);
+
+            FwDict Lookup(string url, string title) => new()
+            {
+                ["model_name"] = "DemoDicts",
+                ["controller"] = new FwDict
+                {
+                    ["url"] = url,
+                    ["title"] = title,
+                    ["type"] = "lookup",
+                },
+            };
+
+            const string existingTitle = "Members' priorities";
+            const string newTitle = "Women's; accessories";
+            var generator = new DevCodeGen(fw, sourceDb);
+            generator.createController(Lookup(existingUrl, existingTitle), []);
+            generator.createController(Lookup(newUrl, newTitle), []);
+
+            void AssertLookupRows(DB db, string expectedNewTitle = newTitle)
+            {
+                var rows = db.array("fwcontrollers", [], "icode");
+                Assert.HasCount(2, rows);
+                Assert.AreEqual(existingCode, rows[0]["icode"]);
+                Assert.AreEqual(existingTitle, rows[0]["iname"]);
+                Assert.AreEqual(newCode, rows[1]["icode"]);
+                Assert.AreEqual(expectedNewTitle, rows[1]["iname"]);
+                Assert.AreEqual(1, rows[0]["is_lookup"].toInt());
+                Assert.AreEqual(1, rows[1]["is_lookup"].toInt());
+            }
+
+            AssertLookupRows(sourceDb);
+
+            var updates = Path.Combine(site.FullName, "App_Data", "sql", "sqlite", "updates");
+            var updateFiles = Directory.GetFiles(updates, "upd*.sql");
+            Assert.IsNotEmpty(updateFiles);
+            Array.Sort(updateFiles, StringComparer.Ordinal);
+            var update = string.Concat(Array.ConvertAll(updateFiles, File.ReadAllText));
+
+            targetDb.execMultipleSQL(update);
+            AssertLookupRows(targetDb);
+
+            const string editedTitle = "Accessories";
+            targetDb.update("fwcontrollers", DB.h("iname", editedTitle), DB.h("icode", newCode));
+            targetDb.execMultipleSQL(update);
+            AssertLookupRows(targetDb, editedTitle);
+        }
+        finally
+        {
+            site.Delete(recursive: true);
+        }
+    }
+#endif
 
     [TestMethod]
     public void BuildRowPropertyType_UsesDateTimeOffsetSubtype()
@@ -524,6 +987,58 @@ public class DevCodeGenTests
         {
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("dynamic")]
+    [DataRow("vue")]
+    public void UpdateControllerConfig_GeneratedTemporalFieldsUseStockShowRenderers(string controllerType)
+    {
+        var fw = TestHelpers.CreateFw();
+        var timestamp = Field("starts_at", "datetime", 0, isNullable: true);
+        timestamp["fw_subtype"] = "datetime2";
+        var entity = new FwDict
+        {
+            ["model_name"] = "GeneratedEvents",
+            ["table"] = "generated_events",
+            ["is_fw"] = true,
+            ["controller"] = new FwDict { ["url"] = "/Admin/GeneratedEvents", ["type"] = controllerType },
+            ["fields"] = new FwList
+            {
+                Field("id", "int", 0, isNullable: false, isIdentity: true),
+                Field("iname", "varchar", 80, isNullable: false),
+                timestamp,
+                Field("posted_at", "datetimeoffset", 0, isNullable: true),
+                Field("scheduled_on", "date", 0, isNullable: true),
+            },
+        };
+        var config = new FwDict();
+        InvokeUpdateControllerConfig(fw, entity, config);
+
+        var showFields = (FwList)config["show_fields"]!;
+        var showFormFields = (FwList)config["showform_fields"]!;
+        var parser = new ParsePage(new ParsePageOptions
+        {
+            TemplatesRoot = TestHelpers.TemplateRoot(),
+            DateFormat = "yyyy-MM-dd",
+            DateFormatLong = "yyyy-MM-dd HH:mm:ss",
+            InputTimezone = DateUtils.TZ_UTC,
+            OutputTimezone = DateUtils.TZ_UTC,
+        });
+        foreach (var (name, value, displayType, editType) in new[]
+        {
+            ("starts_at", "2026-04-05 13:14:15", "date_long", "datetime_popup"),
+            ("posted_at", "2026-04-05 16:17:18", "date_long", "datetime_popup"),
+            ("scheduled_on", "2026-04-05", "date", "date_popup"),
+        })
+        {
+            var showField = FindField(showFields, name);
+            showField["value"] = value;
+            var showHtml = parser.parse_page("", "common/form/show/one_fieldsel.html", showField);
+            StringAssert.Contains(showHtml, value, $"Generated Show field '{name}' must render its value.");
+            Assert.AreEqual(displayType, showField["type"]);
+            Assert.AreEqual(editType, FindField(showFormFields, name)["type"]);
         }
     }
 

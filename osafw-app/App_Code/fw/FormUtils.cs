@@ -6,6 +6,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -16,6 +17,8 @@ namespace osafw;
 
 public class FormUtils
 {
+    private static readonly string[] NATIVE_TIME_SECONDS_FORMATS = ["HH:mm:ss", "HH:mm:ss.FFF"];
+
     public const int MAX_PAGE_ITEMS = 25; //default max number of items on list screen
     public const string AUTOCOMPLETE_SEPARATOR = " ::: ";
 
@@ -208,12 +211,12 @@ public class FormUtils
         string[] lines = Utils.getFileLines(path);
         foreach (var line in lines)
         {
-            if (line.Length < 2)
+            int separator = line.IndexOf('|');
+            if (separator < 0 || line.Length < 2)
                 continue;
 
-            string[] arr = line.Split("|", 2);
-            string value = arr[0];
-            string desc = arr[1];
+            string value = line[..separator];
+            string desc = line[(separator + 1)..];
 
             // desc = ParsePage.RX_LANG.Replace(desc, "$1")
             desc = selectLanguageMarker.Replace(desc, "$1");
@@ -255,7 +258,7 @@ public class FormUtils
     // ********************************* validators
     public static bool isEmail(string email)
     {
-        string re = @"^[\w\.\-\+\=]+\@(?:\w[\w-]*\.?){1,4}[a-zA-Z]{2,16}$";
+        string re = @"^[\w\.\-\+\=']+\@(?:\w[\w-]*\.?){1,4}[a-zA-Z]{2,16}$";
         return Regex.IsMatch(email, re);
     }
 
@@ -266,7 +269,7 @@ public class FormUtils
     // xxxxxxxxxx
     public static bool isPhone(string phone)
     {
-        string re = @"^\(?\d{3}\)?[\- ]?\d{3}[\- ]?\d{2}[\- ]?\d{2}$";
+        string re = @"^(?:\(\d{3}\)|\d{3})[\- ]?\d{3}[\- ]?\d{2}[\- ]?\d{2}$";
         return Regex.IsMatch(phone, re);
     }
 
@@ -526,10 +529,15 @@ public class FormUtils
         return h.ToString().PadLeft(2, '0') + ":" + m.ToString().PadLeft(2, '0');
     }
 
-    // input: HH:MM
-    // output: 0-86400 (daily time in seconds)
+    /// <summary>
+    /// Converts form time text to whole seconds. Native times may include seconds and
+    /// fractional seconds. Other inputs retain the legacy hours/minutes conversion.
+    /// </summary>
     public static int timeStrToInt(string hhmm)
     {
+        if (TimeOnly.TryParseExact(hhmm, NATIVE_TIME_SECONDS_FORMATS, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+            return (int)time.ToTimeSpan().TotalSeconds;
+
         string[] a = hhmm.Split(":", 2);
         int result = 0;
         try
@@ -551,6 +559,29 @@ public class FormUtils
     {
         var (_, id) = parseAutocomplete(s);
         return int.TryParse(id, out int result) ? result : 0;
+    }
+
+    /// <summary>
+    /// Reads an explicitly selected suggestion whose label can contain the separator.
+    /// Other searches retain the legacy autocomplete interpretation.
+    /// </summary>
+    internal static int idFromAutocomplete(string s, bool is_selected)
+    {
+        if (is_selected)
+        {
+            var final_separator = s.LastIndexOf(AUTOCOMPLETE_SEPARATOR, StringComparison.Ordinal);
+            if (final_separator > s.IndexOf(AUTOCOMPLETE_SEPARATOR.Trim(), StringComparison.Ordinal))
+            {
+                var suffix = s.AsSpan(final_separator + AUTOCOMPLETE_SEPARATOR.Length);
+                if (int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out int selected_id)
+                    && selected_id > 0 && suffix.SequenceEqual(selected_id.ToString(CultureInfo.InvariantCulture).AsSpan()))
+                {
+                    return selected_id;
+                }
+            }
+        }
+
+        return idFromAutocomplete(s);
     }
 
     /// <summary>
@@ -641,7 +672,7 @@ public class FormUtils
         return result;
     }
 
-    // date and time(HH:MM) fields to date object (or datestr if no time)
+    // Combine the date with the whole seconds supplied by the form time.
     // example: fields("dtfield") = FormUtils.formTimeToDate(itemdb("datefield"), reqh("item")("timefield"))
     public static object formTimeToDate(object datestr, string timestr)
     {
@@ -791,7 +822,7 @@ public class FormUtils
                 string order = string.Empty;
                 Utils.split2(@"\s+", aorderby[i].Trim(), ref field, ref order);
 
-                if (order == "desc")
+                if (string.Equals(order, "desc", StringComparison.OrdinalIgnoreCase))
                     order = "asc";
                 else
                     order = "desc";
