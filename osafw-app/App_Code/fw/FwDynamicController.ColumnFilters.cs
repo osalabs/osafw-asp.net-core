@@ -268,6 +268,20 @@ public partial class FwDynamicController
 
     private void prepareListColumnFilterHeader(FwDict header, FwDict filter)
     {
+        if (filter["type"].toStr() == "date_range")
+        {
+            // The browser needs an IANA ID. Keep the server's UTC fallback for invalid profile zones.
+            var browser_timezone = DateUtils.TZ_UTC;
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(fw.userTimezone, out var zone))
+            {
+                if (zone.HasIanaId)
+                    browser_timezone = zone.Id;
+                else if (TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var iana))
+                    browser_timezone = iana;
+            }
+            filter["quick_timezone"] = browser_timezone;
+        }
+
         filter["search_value"] = header["search_value"];
         var rawSearch = filter["search_value"].toStr();
         var parsed = Utils.jsonDecodeDict(rawSearch);

@@ -333,6 +333,31 @@ public class FwDynamicControllerColumnFilterTests
     }
 
     [TestMethod]
+    [DataRow("UTC", "UTC")]
+    [DataRow("Central Standard Time", "America/Chicago")]
+    [DataRow("America/Chicago", "America/Chicago")]
+    [DataRow("Invalid/Profile", "UTC")]
+    public void DateRangeHeader_ExposesBrowserZoneForProfile(string profileZone, string browserZone)
+    {
+        var fw = TestHelpers.CreateFw();
+        fw.G["timezone"] = profileZone;
+        var config = BuildConfig(fields: ExplicitFilterFields());
+        var classic = BuildController(fw, config);
+        classic.BuildHeaders();
+        var header = classic.HeaderFor("event_utc");
+        Assert.AreEqual(browserZone, FilterFor(header)["quick_timezone"]);
+
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var html = parser.parse_page("", "common/list/filters/date_range.html", header);
+        StringAssert.Contains(html, $"data-column-filter-quick-timezone=\"{browserZone}\"");
+
+        var vue = new TestVueController();
+        vue.InitForTest(fw, config);
+        vue.BuildHeaders();
+        Assert.AreEqual(browserZone, FilterFor(vue.HeaderFor("event_utc"))["quick_timezone"]);
+    }
+
+    [TestMethod]
     public void JsonDateRange_UsesLocalDayBoundariesAndExclusiveDatetimeTo()
     {
         var fw = TestHelpers.CreateFw(new Dictionary<string, string?>

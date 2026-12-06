@@ -475,7 +475,18 @@ window.fw={
       $(this).trigger('click');
     });
 
-    var format_filter_date = function (d) {
+    var format_filter_date = function (d, timeZone) {
+      if (timeZone) {
+        try {
+          const parts = new Intl.DateTimeFormat('en', {
+            timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+          }).formatToParts(d);
+          const { year, month, day } = Object.fromEntries(parts.map(part => [part.type, part.value]));
+          return year + '-' + month + '-' + day;
+        } catch {
+          return d.toISOString().slice(0, 10);
+        }
+      }
       var month = String(d.getMonth() + 1).padStart(2, '0');
       var day = String(d.getDate()).padStart(2, '0');
       return d.getFullYear() + '-' + month + '-' + day;
@@ -591,13 +602,13 @@ window.fw={
     $(document).on('click', '[data-column-filter-quick]', function () {
       var $filter = $(this).closest('.fw-column-filter');
       var quick = $(this).data('column-filter-quick');
-      var to = new Date();
-      var from = new Date(to.getTime());
-      if (quick === 'week') from.setDate(to.getDate() - 6);
-      else if (quick === 30 || quick === '30') from.setDate(to.getDate() - 29);
+      var today = format_filter_date(new Date(), $filter.attr('data-column-filter-quick-timezone'));
+      var from = new Date(today + 'T00:00:00Z');
+      if (quick === 'week') from.setUTCDate(from.getUTCDate() - 6);
+      else if (quick === 30 || quick === '30') from.setUTCDate(from.getUTCDate() - 29);
       $filter.find('[data-column-filter-blank]').val('');
-      $filter.find('[data-column-filter-from]').val(format_filter_date(from));
-      $filter.find('[data-column-filter-to]').val(format_filter_date(to));
+      $filter.find('[data-column-filter-from]').val(from.toISOString().slice(0, 10));
+      $filter.find('[data-column-filter-to]').val(today);
     });
 
     $(document).on('click', '[data-column-filter-apply]', function (e) {
