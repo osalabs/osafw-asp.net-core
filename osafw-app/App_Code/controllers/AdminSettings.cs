@@ -82,6 +82,7 @@ public class AdminSettingsController : FwAdminController
 
     public override FwDict setListPS(FwDict? ps = null)
     {
+        list_user_view = getListUserView();
         ps = base.setListPS(ps);
 
         ps["has_icat_filter"] = list_filter.ContainsKey("icat");
@@ -91,6 +92,20 @@ public class AdminSettingsController : FwAdminController
         ps["is_email_category"] = list_filter["icat"].toStr() == "Email";
 
         return ps;
+    }
+
+    /// <summary>Saves only the current user's Settings list density; this list has no configurable columns.</summary>
+    public virtual FwDict? SaveUserViewsAction()
+    {
+        enforcePost();
+
+        string density = reqs("density");
+        if (density != "table-sm" && density != "table-dense" && density != "table-normal")
+            throw new UserException("Invalid table density.");
+
+        fw.model<UserViews>().updateByIcode(base_url, DB.h("density", density));
+
+        return afterSave(true, null, false, "no_action");
     }
 
     private FwList listVisibleCategories()

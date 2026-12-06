@@ -1,0 +1,5 @@
+# Preserve comma-containing Vue autocomplete filter choices
+
+- The stock Vue autocomplete column filter keeps each selected suggestion and each unchanged saved choice as one value, including a label such as `Sample, North ::: 27`. The existing array retains those boundaries while the user sees its joined text. Editing the text manually still uses comma-separated entries.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Browser -Filter 'FullyQualifiedName~AutocompleteColumnFilterPreservesSelectedLabelsWithCommas'` reproduced the split in the committed filter payload before the fix (run `add5008eb8ff4dd28c2c2a329be70d88`) and passed afterward (run `284a5ec7dd144aaa8721bdd15b2b4b38`). The fixture clicks a real vendor suggestion from an intercepted offline response and tests unchanged reapply, saved sibling choices, manual edits, another selection, and clearing.
+- The final `pwsh -NoProfile -File scripts/test.ps1 -Profile Browser -Filter 'TestCategory=VueBrowser'` run passed all 85 cases with zero build warnings or errors (run `0d9c827a9f7543149d95cff682d94da1`). Verification exercises the Vue list API request with offline responses.

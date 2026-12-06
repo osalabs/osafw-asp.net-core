@@ -165,7 +165,7 @@ public abstract class FwModel : IDisposable
 
         object[] arr = new object[ids.Count - 1 + 1];
         ids.CopyTo(arr, 0);
-        return db.array(table_name, new FwDict() { { "id", db.opIN(arr) } });
+        return db.array(table_name, new FwDict() { { field_id, db.opIN(arr) } });
     }
 
     // Return the previous or next ID from the ordered ID list, wrapping to the end/start if needed.
@@ -454,6 +454,7 @@ public abstract class FwModel : IDisposable
 
     /// <summary>
     /// Converts user-facing form values to database-ready values before add/update.
+    /// Exact empty strings clear nullable numeric fields.
     /// </summary>
     /// <param name="item">Mutable field dictionary keyed by database field name.</param>
     public virtual void convertUserInput(FwDict item)
@@ -469,10 +470,9 @@ public abstract class FwModel : IDisposable
             var fw_type = field_schema["fw_type"].toStr();
             //var fw_subtype = field_schema["fw_subtype"].toStr();
 
-            if (fw_type == "int"
+            if ((fw_type is "int" or "float" or "decimal")
                 && field_schema["is_nullable"].toBool()
-                && item[fieldname] is string intValue
-                && intValue.Length == 0)
+                && item[fieldname] is string { Length: 0 })
             {
                 item[fieldname] = DBNull.Value;
             }
@@ -606,22 +606,8 @@ public abstract class FwModel : IDisposable
                 item_compare = new(item);
                 item_compare.Remove(field_status);
             }
-            item_changes = FormUtils.changesOnly(item_compare, item_old);
-
-            // Standard controller saves already loaded the exact column types in convertUserInput.
-            if (item_changes.Count > 0 && db.dbtype == DB.DBTYPE_SQLSRV && table_schema != null)
-            {
-                foreach (var (field, submitted) in item_compare)
-                {
-                    var is_equivalent_bit = (submitted is "1" && item_old[field] == "True")
-                        || (submitted is "0" && item_old[field] == "False");
-                    if (is_equivalent_bit && table_schema[field.ToLowerInvariant()] is FwDict column_schema
-                        && column_schema["fw_subtype"] is "bit")
-                    {
-                        item_changes.Remove(field);
-                    }
-                }
-            }
+            var sql_server_schema = db.dbtype == DB.DBTYPE_SQLSRV ? table_schema : null;
+            item_changes = FormUtils.changesOnly(item_compare, item_old, sql_server_schema);
         }
 
         if (!string.IsNullOrEmpty(field_upd_time))
@@ -1117,7 +1103,7 @@ ORDER BY {getOrderBy()}";
         FwList result = [];
         if (!string.IsNullOrEmpty(field_prio))
             result.AddRange((from FwDict h in lookup_rows
-                             orderby (h?["_link"] as FwDict)?[field_prio] ?? "", h["is_checked"] descending
+                             orderby h["is_checked"].toBool() descending, ((h["_link"] as IDictionary)?[field_prio]).toInt()
                              select h).ToList());
         else
             result.AddRange((from FwDict h in lookup_rows

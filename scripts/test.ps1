@@ -12,6 +12,8 @@ $project = Join-Path $repo 'osafw-tests/osafw-tests.csproj'
 $previousEnabled = $env:FW_TEST_SQLSERVER
 $previousServer = $env:FW_TEST_SQLSERVER_SERVER
 $failures = 0
+$executedTests = 0
+$allowEmptyStages = $Profile -eq 'Full' -and $Filter
 $fastFilter = 'TestCategory!=Browser&TestCategory!=SqlServer'
 $stages = switch ($Profile) {
     'Fast' { @('Fast') }
@@ -47,9 +49,29 @@ try {
         $resultFile = Join-Path $results 'results.trx'
         if (-not (Test-Path -LiteralPath $resultFile)) { Write-Warning 'No test results produced.'; $failures++; continue }
         [xml]$report = Get-Content -LiteralPath $resultFile -Raw
-        $counts = $report.TestRun.ResultSummary.Counters
-        Write-Host "Executed: $($counts.executed); passed: $($counts.passed); failed: $($counts.failed); unavailable: $($counts.notExecuted)"
-        if ($testExit -ne 0 -or [int]$counts.executed -eq 0 -or [int]$counts.notExecuted -gt 0) { $failures++ }
+        $summary = $report.TestRun.ResultSummary
+        $counts = $summary.Counters
+        $executed = [int]$counts.executed
+        $executedTests += $executed
+        Write-Host "Executed: $executed; passed: $($counts.passed); failed: $($counts.failed); unavailable: $($counts.notExecuted)"
+        if ($testExit -ne 0 -or [int]$counts.failed -gt 0 -or [int]$counts.notExecuted -gt 0) {
+            $failures++
+            continue
+        }
+
+        if ($executed -eq 0) {
+            # VSTest writes a completed report with all counters zero when no tests match.
+            $isEmpty = $summary.outcome -eq 'Completed' -and
+                $counts.total -eq '0' -and $counts.executed -eq '0' -and $counts.passed -eq '0' -and
+                $counts.failed -eq '0' -and $counts.notExecuted -eq '0' -and
+                -not ($counts.Attributes | Where-Object Value -ne '0')
+            if ($allowEmptyStages -and $isEmpty) {
+                Write-Host 'No tests matched the filter in this Full stage.'
+            }
+            else {
+                $failures++
+            }
+        }
     }
 }
 finally {
@@ -58,4 +80,8 @@ finally {
     Write-Host "Results: $runRoot"
 }
 if ($failures -gt 0) { exit 1 }
+if ($executedTests -eq 0) {
+    Write-Warning 'No tests matched the filter in any Full stage.'
+    exit 1
+}
 exit 0
