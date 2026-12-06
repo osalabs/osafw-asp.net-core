@@ -953,6 +953,7 @@ END" + Environment.NewLine;
             else if (fld["fw_type"].toStr() == "int")
             {
                 // int fields could be: foreign keys, yes/no, just a number input
+                var is_boolean = fld["fw_subtype"].toStr() == "boolean" || fld["fw_subtype"].toStr() == "bit";
 
                 // check foreign keys - and make type=select
                 var is_fk = false;
@@ -997,8 +998,11 @@ END" + Environment.NewLine;
                         sff["is_option0"] = true;
                         //sff["class_contents"] = "col-md-4";
                     }
-                    else if (fld["fw_subtype"].toStr() == "boolean" || fld["fw_subtype"].toStr() == "bit" || fld_name.StartsWith("is_") || Regex.IsMatch(fld_name, @"^Is[A-Z]"))
+                    else if (is_boolean || fld_name.StartsWith("is_") || Regex.IsMatch(fld_name, @"^Is[A-Z]"))
                     {
+                        if (is_boolean && !fld["is_nullable"].toBool())
+                            sf["type"] = "plaintext_yesno";
+
                         // make it as yes/no radio
                         sff["type"] = "yesno";
                         sff["is_inline"] = true;
