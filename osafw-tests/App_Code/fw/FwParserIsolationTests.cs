@@ -113,6 +113,25 @@ public class FwParserIsolationTests
     }
 
     [TestMethod]
+    [DataRow("/Items/portal", null, "Items", "portal")]
+    [DataRow("/portal/7", null, "Portal", "7")]
+    [DataRow("/Items/portal", "/portal/Items/portal", "Items", "portal")]
+    [DataRow("/Items/portal", "/portal/Items/7", "Items", "7")]
+    [DataRow("/Items/portal", "/portalized/7", "Portalized", "7")]
+    public void GetRouteMatchesOnlyTheLeadingMountSegment(
+        string request_path, string? explicit_url, string expected_controller, string expected_id)
+    {
+        using var fw = createRequest(path: request_path);
+        fw.request.PathBase = "/portal";
+
+        var route = explicit_url == null ? fw.getRoute() : fw.getRoute(explicit_url);
+
+        Assert.AreEqual(expected_controller, route.controller);
+        Assert.AreEqual(FW.ACTION_SHOW, route.action);
+        Assert.AreEqual(expected_id, route.id);
+    }
+
+    [TestMethod]
     [DataRow("header")]
     [DataRow("route")]
     [DataRow("query")]
