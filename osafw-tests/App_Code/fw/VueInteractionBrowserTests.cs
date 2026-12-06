@@ -1881,6 +1881,106 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("older-first")]
+    [DataRow("older-last")]
+    [DataRow("older-error")]
+    public async Task QuickEditPane_OnlyTheLatestRecordOwnsTheFormAndSpinner(string order)
+    {
+        var page = await DeferredQuickEditPage(await Browser());
+        var quickEdit = page.Locator(".on-quickedit");
+        await quickEdit.Nth(0).ClickAsync();
+        await quickEdit.Nth(1).ClickAsync();
+        await page.WaitForFunctionAsync("() => itemResponses.size === 2");
+        var input = page.Locator(".list-edit-pane [data-fw-field='title'] input");
+
+        if (order == "older-last")
+        {
+            await page.EvaluateAsync("() => completeItemLoad(8)");
+            Assert.AreEqual("Second", await input.InputValueAsync());
+        }
+
+        bool isError = order == "older-error";
+        await page.EvaluateAsync("failed => completeItemLoad(7, failed)", isError);
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => itemErrors.length"));
+        if (order != "older-last")
+        {
+            Assert.IsTrue(await page.Locator(".list-edit-pane .spinner-border").IsVisibleAsync());
+            Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.loading_progress < 100"));
+            await page.EvaluateAsync("failed => completeItemLoad(8, failed)", isError);
+        }
+
+        if (isError)
+        {
+            CollectionAssert.AreEqual(new[] { "loadItem" }, await page.EvaluateAsync<string[]>("() => itemErrors"));
+            Assert.AreEqual(0, await input.CountAsync());
+        }
+        else
+            Assert.AreEqual("Second", await input.InputValueAsync());
+        await page.WaitForFunctionAsync("() => !testStore.is_loading_item");
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow("close")]
+    [DataRow("list")]
+    [DataRow("new")]
+    public async Task QuickEditPane_LeavingWhileLoadingDoesNotRestoreTheOldRecord(string destination)
+    {
+        var page = await DeferredQuickEditPage(await Browser());
+        await page.Locator(".on-quickedit").First.ClickAsync();
+        await page.WaitForFunctionAsync("() => itemResponses.has(7)");
+
+        if (destination == "close")
+            await page.Locator(".list-edit-pane").GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
+        else if (destination == "list")
+            await page.EvaluateAsync("() => testStore.openListScreen()");
+        else
+            await page.EvaluateAsync("async () => { await testStore.openEditScreen(0); testStore.edit_data.i.title = 'New draft'; }");
+
+        await page.EvaluateAsync("() => completeItemLoad(7)");
+        if (destination == "new")
+            Assert.AreEqual("New draft", await page.EvaluateAsync<string>("() => testStore.edit_data.i.title"));
+        else
+            Assert.IsTrue(await page.EvaluateAsync<bool>("() => testStore.edit_data === null"));
+        Assert.IsFalse(await page.EvaluateAsync<bool>("() => testStore.is_list_edit_pane || testStore.is_loading_item"));
+        await AssertNoClientErrors(page);
+    }
+
+    private static async Task<IPage> DeferredQuickEditPage(IBrowser browser)
+    {
+        var page = await Page(browser, "<list-table></list-table>");
+        await page.EvaluateAsync("""
+            () => {
+                testStore.current_screen = 'list';
+                testStore.base_url = '/Items';
+                testStore.capabilities = {edit: true, create: true};
+                testStore.list_rows = [{id: 7}, {id: 8}];
+                testStore.count = 2;
+                testStore.uioptions.list.table.isButtonsLeft = true;
+                testStore.showform_fields = [{field: 'title', type: 'input', label: 'Title'}];
+                window.itemResponses = new Map();
+                window.itemErrors = [];
+                const openings = new Map();
+                const openEditPane = testStore.openEditPane;
+                testStore.openEditPane = id => {
+                    const opening = openEditPane(id);
+                    openings.set(id, opening);
+                    return opening;
+                };
+                testStore.api.get = id => new Promise((resolve, reject) => itemResponses.set(id, {resolve, reject}));
+                testStore.handleError = (_, caller) => itemErrors.push(caller);
+                window.completeItemLoad = async (id, failed = false) => {
+                    const response = itemResponses.get(id);
+                    if (failed) response.reject(new Error('Earlier request failed.'));
+                    else response.resolve({id, i: {id, title: id === 7 ? 'First' : 'Second'}, subtables: {}});
+                    await openings.get(id);
+                };
+            }
+            """);
+        return page;
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task QuickEditSaveRefreshesListAndPreservesFocusedDraftContext()
     {
         var browser = await Browser();
