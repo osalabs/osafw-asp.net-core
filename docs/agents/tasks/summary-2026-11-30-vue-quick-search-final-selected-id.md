@@ -1,0 +1,5 @@
+# Open the selected record from Vue Quick Search
+
+- The Vue edit and view headers use the final valid record ID when a user selects a compound Quick Search suggestion. For example, selecting `Office ::: 17 ::: 42` opens record 42. The selected path checks for a complete positive Int32 suffix. Typed searches and nonmatching suggestions still use the existing parser. Custom suggestions with the exact stock compound format follow the same selection behavior.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Browser -Filter 'FullyQualifiedName~QuickSearchUsesFinalRecordIdOnlyForStockSelections'` reproduced two wrong selection results in seven cases (run `5a38c0ed53d84f0ea94f3807894c21bb`) and passed all seven after the fix (run `3d7e690321e24867b3be1b36e6aed4b7`). The fixture clicks real autocomplete suggestions in the stock headers and also tests existing typed searches and fallback behavior.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Browser -Filter 'TestCategory=VueBrowser'` passed 91 tests with zero build warnings or errors (run `bda51fc52d20407f80ffb63414b8faed`). Browser tests used bundled Chromium and offline responses.

@@ -79,7 +79,7 @@ public class FwCustomReport : FwReportsBase
         foreach (var def in paramDefs)
         {
             var name = def["name"].toStr();
-            if (!is_scheduled_snapshot && string.IsNullOrEmpty(f[name].toStr()))
+            if (!is_scheduled_snapshot && FwReports.shouldApplyParamDefault(def, f))
                 f[name] = FwReports.resolveParamDefault(def, fw.userDateFormat);
 
             def["value"] = f[name].toStr();
@@ -377,7 +377,8 @@ public class FwCustomReport : FwReportsBase
         foreach (var row in list_rows)
         {
             var value = row[field];
-            if (value == null || value == DBNull.Value)
+            // Dictionary database rows represent SQL NULL as an empty string.
+            if (value == null || value == DBNull.Value || value is string { Length: 0 })
                 continue;
 
             if (!tryDecimal(value, out _))
