@@ -450,7 +450,7 @@ window.fw={
 
       //ajax post to save user preference to current url/(SaveUserViews) or custom url
       const url = $this.data('url') || (window.location.pathname.replace(/\/$/, "") + "/(SaveUserViews)");
-      const xssToken = $tbl.closest('form').find("input[name=XSS]").val();
+      const xssToken = $tbl.closest('form').find("input[name=XSS]").val() || $this.data('xss');
       $.ajax({
           url: url,
           type: 'POST',

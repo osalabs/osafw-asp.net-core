@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Playwright;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -744,6 +745,73 @@ public class UsabilityBrowserTests
         await Assertions.Expect(modal).ToHaveCountAsync(0);
         CollectionAssert.AreEqual(new[] { "place_id_iname", "place_id_iname" }, await page.EvaluateAsync<string[]>("window.disposedAutocompleteInputs"));
         CollectionAssert.AreEqual(new[] { "?q=Nor", "?q=Nor" }, requests.ToArray());
+    }
+
+    [TestMethod]
+    public async Task Density_SendsTokenWithoutAContainingFormAndPreservesFormTokenAndReload()
+    {
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var session = new TestHelpers.FakeSession();
+        session.SetString("XSS", "density-token");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot(), Session = session, IsLangUpdate = false });
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        foreach (bool isForm in new[] { false, true })
+        {
+            var state = new FwDict { ["list_user_view"] = new FwDict() };
+            int posts = 0;
+            var page = await browser.NewPageAsync();
+            await page.RouteAsync("**/*", async route =>
+            {
+                string path = new Uri(route.Request.Url).AbsolutePath;
+                if (path == "/jquery.js" || path == "/fw.js")
+                {
+                    await route.FulfillAsync(new() { Path = path == "/jquery.js" ? Path.Combine(assets, "lib/jquery/jquery.min.js") : Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
+                    return;
+                }
+                if (route.Request.Method == "POST")
+                {
+                    Assert.AreEqual("/Admin/Settings/(SaveUserViews)", path);
+                    var fields = QueryHelpers.ParseQuery(route.Request.PostData!);
+                    Assert.AreEqual("density-token", fields["XSS"].ToString());
+                    state["list_user_view"] = new FwDict { ["density"] = fields["density"].ToString() };
+                    posts++;
+                    await route.FulfillAsync(new() { ContentType = "application/json", Body = "{\"success\":true}" });
+                    return;
+                }
+
+                string html;
+                if (isForm)
+                {
+                    // A copied form-based list keeps working even when its toolbar has no token attribute.
+                    html = parser.parse_page("", "common/list/filter_table_buttons.html", state)
+                        + parser.parse_page("", "common/list/form_list.html", state);
+                }
+                else
+                {
+                    html = parser.parse_page("/admin/settings/index", "main.html", state);
+                }
+                html += "<script src='/jquery.js'></script><script src='/fw.js'></script><script>fw.setup_handlers();</script>";
+                await route.FulfillAsync(new() { ContentType = "text/html", Body = html });
+            });
+            await page.GotoAsync("https://density.test/Admin/Settings/");
+            Assert.AreEqual(isForm, await page.Locator("table.list").EvaluateAsync<bool>("table => !!table.closest('form')"));
+            Assert.IsTrue(await page.Locator("table.list").EvaluateAsync<bool>("table => table.classList.contains('table-sm')"));
+            foreach (string density in new[] { "table-dense", "table-normal", "table-sm" })
+            {
+                var response = await page.RunAndWaitForResponseAsync(() => page.Locator(".on-toggle-density").ClickAsync(), response => response.Request.Method == "POST");
+                Assert.IsTrue(response.Ok);
+                Assert.IsTrue(await page.Locator("table.list").EvaluateAsync<bool>("(table, density) => table.classList.contains(density)", density));
+                await page.ReloadAsync();
+                Assert.IsTrue(await page.Locator("table.list").EvaluateAsync<bool>("(table, density) => table.classList.contains(density)", density));
+            }
+            Assert.AreEqual(3, posts);
+            await page.Locator("table.list").EvaluateAsync("table => table.remove()");
+            await page.Locator(".on-toggle-density").ClickAsync();
+            Assert.AreEqual(3, posts, "A toolbar with no list table must not submit a preference.");
+            await page.CloseAsync();
+        }
     }
 
     [TestMethod]
