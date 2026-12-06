@@ -1,0 +1,6 @@
+# Allow empty stages in a filtered Full test run
+
+- `scripts/test.ps1` now permits a successful stage with a completed, all-zero TRX report when `-Filter` is used with `-Profile Full`. One or more tests must execute across the stages. The runner still fails build or test errors, missing or invalid reports, unavailable tests, zero tests in a single profile, and zero tests in any unfiltered Full stage.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Full -Filter 'FullyQualifiedName=osafw.Tests.SQLiteFwTests.NamedModel_UsesDisposableSqlite_ForCrudMappingMissingRowsAndRollback'` exited zero. Fast ran and passed one test, while Default, Browser, and SqlServer each reported zero matches (run `f3a313d1248f477db3da63141cf2e92b`). The command did not run browser or SQL Server tests.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Full -Filter 'FullyQualifiedName=NoTestRunnerMatchExpected'` and the same command with `-Profile Fast` each exited one (runs `46b9c208dc354f02b16c6df4ba57eeaa` and `cb2a61fda679469e8681af405c66b9b3`).
+- Ten temporary controlled runner probes checked valid empty stages and failure handling for missing, malformed, incomplete, aborted, failed, or unavailable reports, nonzero test process outcomes, and unfiltered empty stages. The PowerShell parser, strict text check, and Git whitespace check passed.
