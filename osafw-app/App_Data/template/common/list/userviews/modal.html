@@ -19,7 +19,7 @@
 
 <div class="modal fade" id="modal-create-userview">
   <div class="modal-dialog modal-dialog-scrollable">
-      <div class="modal-content bg-body-tertiary">
+      <form class="modal-content bg-body-tertiary">
           <div class="modal-header">
               <h5 class="modal-title">Save New View</h5>
               <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -28,15 +28,15 @@
               <div class="row">
                 <label class="control-label col-sm-3" for="view_iname">`Title`</label>
                 <div class="col">
-                  <input id="view_iname" name="item[iname]" maxlength="255" value="" type="text" class="form-control">
+                  <input id="view_iname" name="item[iname]" maxlength="255" value="" type="text" class="form-control" required>
                 </div>
               </div>
           </div>
           <div class="modal-footer">
-              <button type="button" class="btn btn-primary on-save-userviews">`Save`</button>
+              <button type="submit" class="btn btn-primary on-save-userviews">`Save`</button>
               <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">`Close`</button>
           </div>
-      </div>
+      </form>
   </div>
 </div>
 
@@ -59,7 +59,8 @@
       });
     });
 
-    $(document).on('click', '.on-save-userviews', function (e) {
+    $(document).on('submit', '#modal-create-userview form', function (e) {
+      e.preventDefault();
       var iname = $('#modal-create-userview').find("#view_iname").val();
       var $cols_modal = $('#modal-custom-cols');
       $cols_modal.find('input[name="item[iname]"]').val(iname);

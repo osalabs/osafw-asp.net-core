@@ -4,7 +4,7 @@
     scope: fw.scopeFromScript(),
     assetsUrls: [
       '<~GLOBAL[ASSETS_URL]>/css/datepicker.css',
-      '<~GLOBAL[ASSETS_URL]>/js/bootstrap-datepicker.js'
+      '<~GLOBAL[ASSETS_URL]>/js/bootstrap-datepicker.js?v<~GLOBAL[SITE_VERSION]>'
     ],
     params: {
       dateFormat: '<~/common/sel/date_format_js.sel selvalue="GLOBAL[date_format]">',
@@ -24,7 +24,7 @@
         $date.data('fw-calendar-inited', true);
 
         $date
-          .datepicker({ format: dateFormat, autoclose: autoClose })
+          .datepicker({ format: dateFormat, autoclose: autoClose, preserveTime: $date.hasClass('datetime') })
           .on('changeDate.fwCalendar', function (e) {
             if (e.viewMode == 'years' || e.viewMode == 'months') return; //do not trigger change yet, while user selecting year/month
             $(this).find('input').trigger('change');
