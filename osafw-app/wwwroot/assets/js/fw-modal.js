@@ -406,6 +406,10 @@
         window.fw.setup_file_drop_area(content);
       }
       executeModalScripts(content);
+      var fw = getFw();
+      if (fw && typeof fw.initAutocompleteInputs === 'function') {
+        fw.initAutocompleteInputs(content);
+      }
       queueModalFocus(modal);
     }
 

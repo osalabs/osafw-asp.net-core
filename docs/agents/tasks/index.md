@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-classic-modal-autocomplete.md` - Initialized classic autocomplete in remotely loaded modals and disposed framework-owned widgets on close.
 - `summary-2026-11-30-classic-modal-attachment-field.md` - Initialized the standard classic attachment chooser and drop area in remotely loaded forms.
 - `summary-2026-11-30-classic-attachment-choose-keyboard.md` - Made the classic form attachment chooser keyboard-operable with the existing upload control.
 - `summary-2026-11-30-list-date-shortcuts-profile-zone.md` - Use the profile timezone for Classic and Vue date filter shortcuts.
