@@ -1,6 +1,8 @@
-<~select_options repeat inline>
-<div class="form-check <~/common/form/showform/cc_inline if="is_inline">">
-  <input type="radio" id="<~field>$<~repeat.index>" name="item[<~field>]" class="form-check-input" value="<~id>" <~/common/attr/checked ifeq="value" vvalue="id">>
-  <label class="form-check-label" for="<~field>$<~repeat.index>"><~iname></label>
+<div role="radiogroup" aria-label="`<~label>`">
+  <~select_options repeat inline>
+  <div class="form-check <~/common/form/showform/cc_inline if="is_inline">">
+    <input type="radio" id="<~field>$<~repeat.index>" name="item[<~field>]" class="form-check-input <~PARSEPAGE.PARENT[class_control]>" value="<~id>" <~/common/attr/checked ifeq="value" vvalue="id"> <~PARSEPAGE.PARENT[attrs_control] noescape>>
+    <label class="form-check-label" for="<~field>$<~repeat.index>"><~iname></label>
+  </div>
+  </~select_options>
 </div>
-</~select_options>
