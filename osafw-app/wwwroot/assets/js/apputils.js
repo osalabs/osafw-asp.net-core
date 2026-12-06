@@ -129,6 +129,14 @@ const AppUtils = {
         return new Intl.DateTimeFormat(this.userLocale(global), opts).format(d);
     },
 
+    // Adapt ungrouped comma decimals for native input without losing precision or changing the stored value.
+    formatNumberInput(value) {
+        if (typeof value === 'string' && /^-?\d+,\d+(?:e[+-]?\d+)?$/i.test(value)) {
+            return value.replace(',', '.');
+        }
+        return value;
+    },
+
     formatDateTimeLocalInput(value) {
         const d = this.dateFromServer(value);
         if (!d) return '';
