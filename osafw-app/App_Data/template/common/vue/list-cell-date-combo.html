@@ -1,7 +1,7 @@
 <script type="text/x-template" id="list-cell-date-combo-template">
     <div class="fdate-combo d-inline-flex flex-nowrap align-items-center gap-1">
         <select class="form-select w-auto"
-                :class="(error ? ' is-invalid' : '')"
+                :class="(validationError ? ' is-invalid' : '')"
                 :aria-label="(col.field_name_visible || col.field_name) + ' - `Day`'"
                 v-model="combo_day"
                 :required="col.required"
@@ -12,7 +12,7 @@
             <option v-for="day in dateComboDays" :key="'cell-day-'+day" :value="day">{{day}}</option>
         </select>
         <select class="form-select w-auto"
-                :class="(error ? ' is-invalid' : '')"
+                :class="(validationError ? ' is-invalid' : '')"
                 :aria-label="(col.field_name_visible || col.field_name) + ' - `Month`'"
                 v-model="combo_mon"
                 :required="col.required"
@@ -23,7 +23,7 @@
             <option v-for="mon in dateComboMonths" :key="'cell-mon-'+mon.id" :value="mon.id">{{mon.iname}}</option>
         </select>
         <select class="form-select w-auto"
-                :class="(error ? ' is-invalid' : '')"
+                :class="(validationError ? ' is-invalid' : '')"
                 :aria-label="(col.field_name_visible || col.field_name) + ' - `Year`'"
                 v-model="combo_year"
                 :required="col.required"
@@ -33,7 +33,7 @@
             <option value="">`- year -`</option>
             <option v-for="year in dateComboYears" :key="'cell-year-'+year" :value="year">{{year}}</option>
         </select>
-        <div v-if="error" class="invalid-tooltip">{{error}}</div>
+        <div v-if="validationError" class="invalid-tooltip">{{validationError}}</div>
     </div>
 </script>
 
@@ -63,12 +63,16 @@
         data: () => ({
             combo_day: '',
             combo_mon: '',
-            combo_year: ''
+            combo_year: '',
+            is_invalid_date: false
         }),
         computed: {
             ...mapStores(fwStore),
             rowValue() {
                 return this.row[this.col.field_name];
+            },
+            validationError() {
+                return this.is_invalid_date ? window.fwConst.ERR_CODES_MAP.INVALID : this.error;
             },
             dateComboDays() {
                 return Array.from({ length: 31 }, (_, i) => String(i + 1));
@@ -91,6 +95,7 @@
             rowValue: {
                 immediate: true,
                 handler(newValue) {
+                    this.is_invalid_date = false;
                     const parts = this.parseDateComboValue(newValue);
                     this.combo_day = parts.day;
                     this.combo_mon = parts.mon;
@@ -100,7 +105,23 @@
         },
         methods: {
             onChange(e) {
-                const nextValue = this.buildDateComboValue(this.combo_year, this.combo_mon, this.combo_day);
+                this.is_invalid_date = false;
+                let nextValue = '';
+                if (this.combo_year && this.combo_mon && this.combo_day) {
+                    nextValue = this.buildDateComboValue(this.combo_year, this.combo_mon, this.combo_day);
+                    if (!nextValue) {
+                        this.is_invalid_date = true;
+                        return;
+                    }
+
+                    // The row can still contain a rejected save.
+                    const current = this.parseDateComboValue(this.rowValue);
+                    if (!this.error && current.year === this.combo_year && current.mon === this.combo_mon && current.day === this.combo_day) {
+                        return;
+                    }
+                } else if (this.col.required || (!this.rowValue && !this.error) || e.target.value !== '') {
+                    return;
+                }
                 this.row[this.col.field_name] = nextValue;
                 this.$emit('change', e);
             },

@@ -447,6 +447,128 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task InlineDateCombo_KeepsPartialDraftWithoutPatching()
+    {
+        var page = await InlineDateComboPage(null);
+        var controls = page.Locator("table.list tbody .fdate-combo select");
+
+        await controls.Nth(0).SelectOptionAsync("12");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => datePatches.length === 0 && testStore.list_rows[0].fdate_combo === null"),
+            "Selecting part of a new date must leave the saved value alone.");
+        Assert.AreEqual("12", await controls.Nth(0).InputValueAsync());
+
+        await controls.Nth(1).SelectOptionAsync("2");
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => datePatches.length"));
+        Assert.AreEqual("12", await controls.Nth(0).InputValueAsync());
+        Assert.AreEqual("2", await controls.Nth(1).InputValueAsync());
+
+        await controls.Nth(2).SelectOptionAsync("2026");
+        CollectionAssert.AreEqual(new[] { "2026-02-12" }, await page.EvaluateAsync<string[]>("() => datePatches"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task InlineDateCombo_KeepsInvalidDraftAndRespectsIntentionalClear(bool isRequired)
+    {
+        var page = await InlineDateComboPage("2026-01-31T00:00:00", isRequired);
+        var cell = page.Locator("table.list tbody .fdate-combo");
+        var day = cell.Locator("select").Nth(0);
+        var month = cell.Locator("select").Nth(1);
+        var feedback = cell.Locator(".invalid-tooltip");
+
+        await month.SelectOptionAsync("2");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => datePatches.length === 0 && testStore.list_rows[0].fdate_combo === '2026-01-31T00:00:00'"),
+            "An impossible date must not erase the stored date.");
+        Assert.AreEqual("31", await day.InputValueAsync());
+        Assert.AreEqual("2", await month.InputValueAsync());
+        await Assertions.Expect(feedback).ToHaveTextAsync("Invalid value");
+
+        await month.SelectOptionAsync("1");
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => datePatches.length"), "Restoring the saved date is a no-op.");
+        await Assertions.Expect(feedback).ToHaveCountAsync(0);
+
+        await month.SelectOptionAsync("2");
+        await day.SelectOptionAsync("28");
+        CollectionAssert.AreEqual(new[] { "2026-02-28" }, await page.EvaluateAsync<string[]>("() => datePatches"));
+        await Assertions.Expect(feedback).ToHaveCountAsync(0);
+
+        await day.SelectOptionAsync("");
+        var expected = isRequired ? new[] { "2026-02-28" } : new[] { "2026-02-28", "" };
+        CollectionAssert.AreEqual(expected, await page.EvaluateAsync<string[]>("() => datePatches"));
+        var saved = isRequired ? "2026-02-28" : "";
+        Assert.AreEqual(saved, await page.EvaluateAsync<string>("() => testStore.list_rows[0].fdate_combo"));
+
+        await day.SelectOptionAsync("");
+        CollectionAssert.AreEqual(expected, await page.EvaluateAsync<string[]>("() => datePatches"), "Selecting an already blank part must not write again.");
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task InlineDateCombo_RetriesRejectedDateAndClear()
+    {
+        var page = await InlineDateComboPage("2026-01-31T00:00:00");
+        await page.EvaluateAsync("""
+            () => {
+                const rejected = new Set();
+                testStore.api.patch = async (_, request) => {
+                    const value = request.item.fdate_combo;
+                    datePatches.push(value);
+                    if (!rejected.has(value)) {
+                        rejected.add(value);
+                        throw { body: { error: { message: 'Try saving again' } } };
+                    }
+                    return { id: 7 };
+                };
+            }
+            """);
+        var cell = page.Locator("table.list tbody .fdate-combo");
+        var day = cell.Locator("select").Nth(0);
+        var month = cell.Locator("select").Nth(1);
+        var feedback = cell.Locator(".invalid-tooltip");
+
+        await month.SelectOptionAsync("2");
+        await day.SelectOptionAsync("28");
+        await Assertions.Expect(feedback).ToHaveTextAsync("Try saving again");
+        await day.SelectOptionAsync("31");
+        await Assertions.Expect(feedback).ToHaveTextAsync("Invalid value");
+        await day.SelectOptionAsync("28");
+        CollectionAssert.AreEqual(new[] { "2026-02-28", "2026-02-28" },
+            await page.EvaluateAsync<string[]>("() => datePatches"), "Correcting a rejected candidate should retry it.");
+        await Assertions.Expect(feedback).ToHaveCountAsync(0);
+
+        await day.SelectOptionAsync("");
+        await Assertions.Expect(feedback).ToHaveTextAsync("Try saving again");
+        await day.SelectOptionAsync("28");
+        await day.SelectOptionAsync("");
+        CollectionAssert.AreEqual(new[] { "2026-02-28", "2026-02-28", "", "" },
+            await page.EvaluateAsync<string[]>("() => datePatches"), "Choosing blank again should retry a rejected optional clear.");
+        await Assertions.Expect(feedback).ToHaveCountAsync(0);
+        await AssertNoClientErrors(page);
+    }
+
+    private static async Task<IPage> InlineDateComboPage(string? initialDate, bool isRequired = false)
+    {
+        var page = await Page(await Browser(), "<list-table v-if='fwStore.count > 0'></list-table>", isRealListCells: true);
+        await page.EvaluateAsync("""
+            ({ initialDate, isRequired }) => {
+                testStore.loadIndex = async () => {};
+                testStore.is_list_edit = true;
+                testStore.list_headers = [{field_name:'fdate_combo',field_name_visible:'Date Combo',input_type:'date_combo',required:isRequired}];
+                testStore.list_rows = [{id:'7',fdate_combo:initialDate}];
+                testStore.count = 1;
+                window.datePatches = [];
+                testStore.api.patch = async (_, request) => {
+                    datePatches.push(request.item.fdate_combo);
+                    return { id: 7 };
+                };
+            }
+            """, new { initialDate, isRequired });
+        return page;
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task InlineDateComboGivesEachSelectADistinctAccessibleName()
     {
         var browser = await Browser();

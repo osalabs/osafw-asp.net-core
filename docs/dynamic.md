@@ -1359,6 +1359,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 - Options: `class_control` (applies to all three selects), plus layout keys.
 - In classic Dynamic forms, a required date combo must submit all three parts of a valid date. Set `required: true` or include the field in the controller's `required_fields`. The classic save applies the combined date after inserting a new row, so its database column needs to allow NULL or have an insert default.
 - Save behavior: normalizes the combined value to SQL `YYYY-MM-DD`. A completed day, month, and year must form a valid calendar date.
+- In Vue inline editing, the cell keeps incomplete or invalid date parts until the date can be saved. Selecting a blank part can clear a saved optional date.
 - Common sample:
 ```json
 {
