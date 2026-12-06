@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-sql-date-invariant-calendar.md` - Parsed canonical SQL dates with the Gregorian calendar under non-Gregorian server cultures.
 - `summary-2026-11-30-classic-date-combo-values.md` - Restored saved and submitted selections for each classic Dynamic date-combo field.
 - `summary-2026-11-30-nullable-numeric-form-values.md` - Saved cleared nullable floating-point and decimal fields as SQL NULL through standard forms.
 - `summary-2026-11-30-classic-datetime-picker-preserve-time.md` - Keeps the existing time when the Classic date-time picker changes the day.
