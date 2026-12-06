@@ -394,6 +394,80 @@ public class FwReportsTests
 #endif
 
     [TestMethod]
+    [DataRow("Pacific Standard Time", DateUtils.DATE_FORMAT_DMY, "8/3/2026", "8/3/2026", "2026-03-08T08:00:00Z", "2026-03-09T07:00:00Z")]
+    [DataRow("UTC", DateUtils.DATE_FORMAT_MDY, "3/8/2026", null, "2026-03-08T00:00:00Z", null)]
+    [DataRow("Pacific Standard Time", DateUtils.DATE_FORMAT_MDY, null, "3/8/2026", null, "2026-03-09T07:00:00Z")]
+    public void SampleReport_DateRangeUsesUserLocalDays(string timezone, int dateFormat, string? from, string? to, string? expectedFrom, string? expectedTo)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-GB");
+
+            var database = new SampleReportQueryDb();
+            using var scope = new FwTestScope(_ => database);
+            scope.Fw.G["timezone"] = timezone;
+            scope.Fw.G["date_format"] = dateFormat;
+            var filters = new FwDict { ["events_id"] = "7" };
+            if (from != null)
+                filters["from_date"] = from;
+            if (to != null)
+                filters["to_date"] = to;
+
+            var report = new SampleReport();
+            report.init(scope.Fw, "sample", filters);
+            report.getData();
+
+            var parameters = database.Parameters ?? throw new AssertFailedException("The report did not query activity logs.");
+            foreach (var (field, comparison, entered, expectedUtc) in new[]
+            {
+                ("from_date", ">=", from, expectedFrom),
+                ("to_date", "<", to, expectedTo),
+            })
+            {
+                var key = "@" + field;
+                var predicate = $"al.add_time{comparison}{key}";
+                if (expectedUtc == null)
+                {
+                    Assert.IsFalse(report.f.ContainsKey(field));
+                    Assert.IsFalse(parameters.ContainsKey(key));
+                    Assert.IsFalse(database.Sql.Contains(predicate, StringComparison.Ordinal));
+                    continue;
+                }
+
+                var expected = DateTime.Parse(expectedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+                var actual = (DateTime)parameters[key]!;
+                Assert.AreEqual(expected, actual);
+                Assert.AreEqual(DateTimeKind.Utc, actual.Kind);
+                StringAssert.Contains(database.Sql, predicate);
+                Assert.AreEqual(entered, report.f[field]);
+            }
+
+            Assert.AreEqual("7", parameters["@events_id"]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
+    private sealed class SampleReportQueryDb : RejectingDb
+    {
+        public string Sql { get; private set; } = string.Empty;
+        public FwDict? Parameters { get; private set; }
+
+        public override DBList arrayp(string sql, FwDict? parameters = null)
+        {
+            if (Parameters != null || !sql.Contains("from activity_logs al", StringComparison.Ordinal) || parameters == null)
+                throw Unexpected("activity log report query");
+
+            Sql = sql;
+            Parameters = parameters;
+            return [];
+        }
+    }
+
+    [TestMethod]
     public void CustomReportSqlParams_AcceptsDateOnlyValueForDatetime()
     {
         var model = new FwReports();

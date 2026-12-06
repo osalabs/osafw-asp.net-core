@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-sample-report-user-date-range.md` - Use the selected local calendar dates in the stock Sample activity report.
 - `summary-2026-11-30-model-junction-sort-priorities.md` - Orders checked model junction choices by integer priority.
 - `summary-2026-11-30-vue-inline-date-combo-draft.md` - Keeps Vue inline date parts local until they can be saved.
 - `summary-2026-11-30-vue-form-date-combo-no-provisional-save.md` - Keeps unfinished dates out of Vue form autosave.
