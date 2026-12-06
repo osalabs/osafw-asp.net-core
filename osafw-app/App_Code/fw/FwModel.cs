@@ -165,7 +165,7 @@ public abstract class FwModel : IDisposable
 
         object[] arr = new object[ids.Count - 1 + 1];
         ids.CopyTo(arr, 0);
-        return db.array(table_name, new FwDict() { { "id", db.opIN(arr) } });
+        return db.array(table_name, new FwDict() { { field_id, db.opIN(arr) } });
     }
 
     // Return the previous or next ID from the ordered ID list, wrapping to the end/start if needed.
