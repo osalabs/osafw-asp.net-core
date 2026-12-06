@@ -619,6 +619,7 @@
             },
             plaintextValue() {
                 if (this.def.lookup_model) return this.lookupValue;
+                if (this.def.lookup_tpl && this.lookupValue) return this.lookupValue;
                 if (this.def.conv === 'time_from_seconds') return AppUtils.formatTime(this.value);
                 return this.value;
             },

@@ -1241,6 +1241,36 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task ShowPlaintextUsesTemplateLabelAndKeepsAnUnknownValue()
+    {
+        var page = await Page(await Browser(), """
+            <main>
+                <form-one-def v-for="(def,index) in fwStore.treeTabbedShowFields" :key="index"
+                              :form="fwStore.edit_data" :def="def" :lookups="fwStore.lookups" />
+            </main>
+            """);
+        await page.EvaluateAsync("""
+            async () => {
+                testStore.current_screen='view';
+                testStore.show_fields=[{field:'status',label:'State',type:'plaintext',lookup_tpl:'./states.sel'}];
+                testStore.edit_data={i:{id:7,status:'0'},lookups_by_field:{status:[{id:'0',iname:'Active'}]}};
+                await new Promise(requestAnimationFrame);
+            }
+            """);
+
+        var output = page.Locator("p.form-control-plaintext");
+        Assert.AreEqual("Active", (await output.InnerTextAsync()).Trim());
+
+        await page.EvaluateAsync("""
+            async () => {
+                testStore.edit_data={i:{id:8,status:'obsolete'}};
+                await new Promise(requestAnimationFrame);
+            }
+            """);
+        Assert.AreEqual("obsolete", (await output.InnerTextAsync()).Trim());
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task LocalizedValidationMessages_ArePlainTextInIssueSummary()
     {
         var browser = await Browser();

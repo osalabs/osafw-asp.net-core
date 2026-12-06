@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-vue-relative-lookup-template.md` - Resolved controller-relative selector files and configured plaintext Show labels in Vue.
 - `summary-2026-11-30-vue-list-yes-no.md` - Display localized Yes/No for Vue read-only cells of type yesno.
 - `summary-2026-11-30-filtered-full-test-runner.md` - Allow a filtered Full test profile to match a subset of its stages.
 - `summary-2026-11-30-classic-valid-submit-button-intent.md` - Keeps blocked Classic save actions out of subsequent submissions.
