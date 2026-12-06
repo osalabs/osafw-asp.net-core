@@ -69,6 +69,9 @@ Disable the constant and rebuild after use; keep it disabled in deployed builds.
 - Generated model `Row` properties use `long` for signed database `bigint`, `ulong` for unsigned `bigint`, `decimal` for decimal/numeric metadata, and `DateTimeOffset` for offset-aware columns. The generator emits `[DBName]` when it must normalize a column into a safe, unique C# property identifier and escapes both attribute strings and database column comments used as XML documentation. Nullable text columns use `string?`; required text uses `string` initialized to `string.Empty`. Identity and computed columns remain present in the typed read shape; computed fields stay excluded from generated save fields.
 
 ## Manual creation from the demo module
+
+The classic Demos form uses a display-only Parent category filter to show how dependent dropdowns work. The filter posts the form through `on-refresh`, and the controller passes the chosen category to the existing parent lookup while keeping the current selection available. The Dynamic demo uses the same relationship through [field configuration](dynamic.md#type-select).
+
 Use this fallback only under the conditions above; otherwise use the built-in CLI. To proceed manually, replicate what the generators do:
 
 1. **Database table**
