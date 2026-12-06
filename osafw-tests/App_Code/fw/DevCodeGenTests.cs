@@ -48,9 +48,11 @@ public class DevCodeGenTests
     }
 
     [TestMethod]
-    [DataRow("dynamic", "AdminDemosDynamic", "demosdynamic", "FwDynamicController")]
-    [DataRow("vue", "AdminDemosVue", "demosvue", "FwVueController")]
-    public void CreateController_ExcludesDemoValidation(string type, string sourceClass, string sourceFolder, string baseClass)
+    [DataRow("dynamic", "AdminDemosDynamic", "demosdynamic", "FwDynamicController", "GeneratedWidgets")]
+    [DataRow("vue", "AdminDemosVue", "demosvue", "FwVueController", "GeneratedWidgets")]
+    [DataRow("dynamic", "AdminDemosDynamic", "demosdynamic", "FwDynamicController", "ProductDemos")]
+    [DataRow("vue", "AdminDemosVue", "demosvue", "FwVueController", "ProductDemos")]
+    public void CreateController_PreservesTargetNamesAndExcludesDemoValidation(string type, string sourceClass, string sourceFolder, string baseClass, string modelName)
     {
         var repoRoot = TestHelpers.RepoRoot();
         var tempRoot = Path.Combine(Path.GetTempPath(), "osafw-controller-" + Guid.NewGuid().ToString("N"));
@@ -71,8 +73,8 @@ public class DevCodeGenTests
             });
             var entity = new FwDict
             {
-                ["model_name"] = "GeneratedWidgets", ["table"] = "generated_widgets", ["is_fw"] = true,
-                ["controller"] = new FwDict { ["url"] = "/Admin/GeneratedWidgets", ["title"] = "Widgets", ["type"] = type },
+                ["model_name"] = modelName, ["table"] = "generated_widgets", ["is_fw"] = true,
+                ["controller"] = new FwDict { ["url"] = $"/Admin/{modelName}", ["title"] = "Widgets", ["type"] = type },
                 ["fields"] = new FwList
                 {
                     Field("id", "int", 0, isNullable: false, isIdentity: true),
@@ -83,12 +85,14 @@ public class DevCodeGenTests
             };
             var db = new MenuDb();
             Assert.IsTrue(new DevCodeGen(fw, db).createController(entity, []));
-            var source = File.ReadAllText(Path.Combine(controllerDir, "AdminGeneratedWidgets.cs"));
-            StringAssert.Contains(source, "AdminGeneratedWidgetsController : " + baseClass);
+            var source = File.ReadAllText(Path.Combine(controllerDir, $"Admin{modelName}.cs"));
+            StringAssert.Contains(source, $"Admin{modelName}Controller : {baseClass}");
+            StringAssert.Contains(source, $"base_url = \"/Admin/{modelName}\";");
+            StringAssert.Contains(source, $"fw.model<{modelName}>()");
             StringAssert.Contains(source, "public override void init(FW fw)");
             Assert.IsFalse(source.Contains("Validate(") || source.Contains("validation-") || source.Contains("DemoOnly"));
             Assert.IsTrue(db.IsMenuWritten);
-            var config = File.ReadAllText(Path.Combine(templateDir, "admin", "generatedwidgets", "config.json"));
+            var config = File.ReadAllText(Path.Combine(templateDir, "admin", modelName.ToLowerInvariant(), "config.json"));
             Assert.IsFalse(config.Contains("Validation demo:") || config.Contains("validation-both"));
         }
         finally
