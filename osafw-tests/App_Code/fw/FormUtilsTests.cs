@@ -421,7 +421,7 @@ namespace osafw.Tests
             var tmpDir = Path.Combine(Path.GetTempPath(), "formutils-tpl", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tmpDir);
             var tplPath = Path.Combine(tmpDir, "status.sel");
-            File.WriteAllText(tplPath, "a|Active\nb|`Inactive`");
+            File.WriteAllText(tplPath, "a|Active\nMissing separator\nb|`Inactive`|Archived\nc|");
 
             var settings = FwConfig.GetCurrentSettings();
             var previousTemplate = settings.TryGetValue("template", out object? value) ? value : null;
@@ -432,9 +432,11 @@ namespace osafw.Tests
                 var name = FormUtils.selectTplName("/status.sel", "b");
                 var options = FormUtils.selectTplOptions("/status.sel");
 
-                Assert.AreEqual("Inactive", name);
-                Assert.HasCount(2, options);
+                Assert.AreEqual("Inactive|Archived", name);
+                Assert.HasCount(3, options);
                 Assert.AreEqual("a", (options[0] as FwDict)?["id"]);
+                Assert.AreEqual("Inactive|Archived", (options[1] as FwDict)?["iname"]);
+                Assert.AreEqual("", (options[2] as FwDict)?["iname"]);
             }
             finally
             {
