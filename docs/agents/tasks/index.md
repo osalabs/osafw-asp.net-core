@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-extract-checkbox-binding.md` - Bound extracted static read-only checkboxes to their configured field.
 - `summary-2026-11-30-parsepage-malformed-selector-rows.md` - Kept native ParsePage selector and label rendering available after malformed option rows.
 - `summary-2026-11-30-select-template-options.md` - Kept select options available when a selector file contains a malformed row.
 - `summary-2026-11-30-attachment-picker-drop.md` - Added modal-scoped single-file drop through the existing Classic multipart picker; preserved category/selection/keyboard behavior and rejected duplicate or multi-file drops.

@@ -10,6 +10,30 @@ namespace osafw.Tests;
 [TestClass]
 public class DevCodeGenTests
 {
+    [TestMethod]
+    [DataRow("show", "checkbox")]
+    [DataRow("showform", "checkbox")]
+    [DataRow("show", "switch")]
+    public void ExtractedReadOnlyCheckboxTracksTheConfiguredField(string screen, string type)
+    {
+        var field = new FwDict { ["field"] = "is_approved", ["type"] = type };
+        DevCodeGen.makeValueTags(new FwList { field });
+
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        string extracted = parser.parse_page("", $"common/form/{screen}/extract/one_fieldsel.html", field);
+
+        foreach (bool is_approved in new[] { false, true })
+        {
+            string rendered = parser.parse_string(extracted, new FwDict
+            {
+                ["i"] = new FwDict { ["is_approved"] = is_approved, ["TODO"] = !is_approved }
+            });
+
+            StringAssert.Contains(rendered, "disabled");
+            Assert.AreEqual(is_approved, rendered.Contains("checked=\"checked\"", StringComparison.Ordinal));
+        }
+    }
+
     private sealed class MenuDb : DB
     {
         public bool IsMenuWritten;
