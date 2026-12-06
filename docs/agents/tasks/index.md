@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-classic-attachment-choose-keyboard.md` - Made the classic form attachment chooser keyboard-operable with the existing upload control.
 - `summary-2026-11-30-list-date-shortcuts-profile-zone.md` - Use the profile timezone for Classic and Vue date filter shortcuts.
 - `summary-2026-11-30-sample-report-user-date-range.md` - Use the selected local calendar dates in the stock Sample activity report.
 - `summary-2026-11-30-model-junction-sort-priorities.md` - Orders checked model junction choices by integer priority.

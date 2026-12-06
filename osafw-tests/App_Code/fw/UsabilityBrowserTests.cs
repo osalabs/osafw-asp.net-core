@@ -500,6 +500,41 @@ public class UsabilityBrowserTests
     }
 
     [TestMethod]
+    [DataRow("Enter")]
+    [DataRow("Space")]
+    public async Task ClassicAttachmentField_OpensFileChooserFromTheKeyboard(string key)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var page = await browser.NewPageAsync();
+        var root = TestHelpers.RepoRoot();
+        var assets = Environment.GetEnvironmentVariable("FW_BROWSER_ASSETS_ROOT") ?? Path.Combine(root, "osafw-app/wwwroot/assets");
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var fields = new FwDict
+        {
+            ["i"] = new FwDict { ["id"] = 7 },
+            ["multiple"] = 1
+        };
+        string attachment = parser.parse_page("", "common/form/showform/att_files.html", fields);
+
+        await page.RouteAsync("**/*", route => route.AbortAsync());
+        await page.SetContentAsync("""<form onsubmit="event.preventDefault(); this.dataset.submitted = 'yes'"><input id="before">""" + attachment + "</form>");
+        await page.AddStyleTagAsync(new() { Path = Path.Combine(assets, "lib/bootstrap/css/bootstrap.min.css") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(assets, "lib/jquery/jquery.min.js") });
+        await page.AddScriptTagAsync(new() { Path = Path.Combine(root, "osafw-app/wwwroot/assets/js/fw.js") });
+        await page.EvaluateAsync("fw.setup_file_drop_area()");
+
+        await page.Locator("#before").FocusAsync();
+        await page.Keyboard.PressAsync("Tab");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("document.activeElement.classList.contains('fake-btn')"));
+        Assert.AreEqual("BUTTON", await page.EvaluateAsync<string>("document.activeElement.tagName"));
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => page.Keyboard.PressAsync(key), new() { Timeout = 3000 });
+
+        Assert.IsTrue(chooser.IsMultiple);
+        Assert.IsNull(await page.Locator("form").GetAttributeAsync("data-submitted"));
+    }
+
+    [TestMethod]
     public async Task SortHeaders_SupportEnterAndSpaceWithoutCapturingChildControls()
     {
         using var playwright = await Playwright.CreateAsync();
