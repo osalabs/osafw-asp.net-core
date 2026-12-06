@@ -218,6 +218,17 @@ public class DevCodeGenTests
                 ["appSettings:template"] = templateDir,
                 ["appSettings:log"] = Path.Combine(tempRoot, "main.log")
             });
+            var bitField = Field("approved", "int", 1, isNullable: false);
+            bitField["fw_subtype"] = "bit";
+            var booleanField = Field("reviewed", "int", 1, isNullable: false);
+            booleanField["fw_subtype"] = "boolean";
+            var nullableBitField = Field("maybe_approved", "int", 1, isNullable: true);
+            nullableBitField["fw_subtype"] = "bit";
+            var nullableBooleanField = Field("maybe_reviewed", "int", 1, isNullable: true);
+            nullableBooleanField["fw_subtype"] = "boolean";
+            var readonlyBitField = Field("confirmed", "int", 1, isNullable: false);
+            readonlyBitField["fw_subtype"] = "bit";
+            readonlyBitField["ui"] = new FwDict { ["plaintext"] = true };
             var entity = new FwDict
             {
                 ["model_name"] = modelName, ["table"] = "generated_widgets", ["is_fw"] = true,
@@ -226,9 +237,22 @@ public class DevCodeGenTests
                 {
                     Field("id", "int", 0, isNullable: false, isIdentity: true),
                     Field("iname", "varchar", 80, isNullable: false),
-                    Field("status", "int", 0, isNullable: false, defaultValue: "0")
+                    Field("status", "int", 0, isNullable: false, defaultValue: "0"),
+                    bitField,
+                    booleanField,
+                    readonlyBitField,
+                    nullableBitField,
+                    nullableBooleanField,
+                    Field("quantity", "int", 0, isNullable: false),
+                    Field("is_legacy", "int", 0, isNullable: false),
+                    Field("IsLegacy", "int", 0, isNullable: false),
+                    Field("is_caption", "varchar", 80, isNullable: false),
+                    Field("category_id", "int", 0, isNullable: false)
                 },
-                ["foreign_keys"] = new FwList()
+                ["foreign_keys"] = new FwList
+                {
+                    new FwDict { ["column"] = "category_id", ["pk_table"] = "categories", ["pk_column"] = "id" }
+                }
             };
             var db = new MenuDb();
             Assert.IsTrue(new DevCodeGen(fw, db).createController(entity, []));
@@ -242,6 +266,69 @@ public class DevCodeGenTests
             Assert.IsFalse(File.Exists(oldTemplate));
             var config = File.ReadAllText(Path.Combine(targetDir, "config.json"));
             Assert.IsFalse(config.Contains("Validation demo:") || config.Contains("validation-both"));
+
+            var generatedConfig = DevEntityBuilder.loadJson<FwDict>(Path.Combine(targetDir, "config.json"));
+            var showFields = (FwList)generatedConfig["show_fields"]!;
+            var editFields = (FwList)generatedConfig["showform_fields"]!;
+            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+            foreach (var fieldName in new[] { "approved", "reviewed", "confirmed" })
+            {
+                var showField = FindField(showFields, fieldName);
+                Assert.AreEqual("plaintext_yesno", showField["type"], fieldName);
+                Assert.AreEqual(fieldName == "confirmed" ? "plaintext" : "yesno", FindField(editFields, fieldName)["type"], fieldName);
+                foreach (var (value, expected) in new (object?, string)[]
+                {
+                    (true, "Yes"), (false, "No"), (1, "Yes"), (0, "No"),
+                    ("1", "Yes"), ("0", "No"), ("True", "Yes"), ("False", "No"), (null, "No")
+                })
+                {
+                    showField["value"] = value;
+                    var html = parser.parse_page("", "common/form/show/one_fieldsel.html", showField);
+                    StringAssert.Contains(html, ">" + expected + "</p>", fieldName + ": " + value);
+                }
+            }
+
+            foreach (var fieldName in new[] { "maybe_approved", "maybe_reviewed" })
+            {
+                var showField = FindField(showFields, fieldName);
+                Assert.AreEqual("plaintext", showField["type"], fieldName);
+                Assert.AreEqual("yesno", FindField(editFields, fieldName)["type"], fieldName);
+                showField["value"] = null;
+                var html = parser.parse_page("", "common/form/show/one_fieldsel.html", showField);
+                StringAssert.Contains(html, "></p>");
+                Assert.IsFalse(html.Contains(">Yes<") || html.Contains(">No<"), fieldName);
+            }
+
+            foreach (var fieldName in new[] { "quantity", "is_legacy", "IsLegacy", "is_caption", "status" })
+                Assert.AreEqual("plaintext", FindField(showFields, fieldName)["type"], fieldName);
+            Assert.AreEqual("number", FindField(editFields, "quantity")["type"]);
+            Assert.AreEqual("yesno", FindField(editFields, "is_legacy")["type"]);
+            Assert.AreEqual("yesno", FindField(editFields, "IsLegacy")["type"]);
+            Assert.AreEqual("input", FindField(editFields, "is_caption")["type"]);
+            Assert.AreEqual("select", FindField(editFields, "status")["type"]);
+            Assert.AreEqual("/common/sel/status.sel", FindField(showFields, "status")["lookup_tpl"]);
+            Assert.AreEqual("plaintext_link", FindField(showFields, "category_id")["type"]);
+            Assert.AreEqual("select", FindField(editFields, "category_id")["type"]);
+            Assert.AreEqual("status", generatedConfig["view_list_custom"]);
+
+            var extractedFields = new FwList
+            {
+                new FwDict(FindField(showFields, "approved")),
+                new FwDict(FindField(showFields, "maybe_approved")),
+                new FwDict(FindField(showFields, "quantity"))
+            };
+            DevCodeGen.makeValueTags(extractedFields);
+            var extractedTemplate = parser.parse_page("", "common/form/show/extract/form.html", new FwDict { ["fields"] = extractedFields });
+            foreach (var (value, expected) in new[] { (true, "Yes"), (false, "No") })
+            {
+                var html = parser.parse_string(extractedTemplate, new FwDict
+                {
+                    ["i"] = new FwDict { ["approved"] = value, ["maybe_approved"] = null, ["quantity"] = 17 }
+                });
+                StringAssert.Contains(html, ">" + expected + "</p>");
+                StringAssert.Contains(html, ">17</p>");
+                StringAssert.Contains(html, "<p class=\"form-control-plaintext\"></p>");
+            }
         }
         finally
         {

@@ -169,6 +169,84 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task GeneratedBooleanShowFieldsRenderYesNoAndPreserveNullableAndOrdinaryFields()
+    {
+        var fw = TestHelpers.CreateFw();
+        var config = new FwDict();
+        new DevCodeGen(fw).updateControllerConfig(new FwDict
+        {
+            ["model_name"] = "GeneratedBooleanWidgets",
+            ["table"] = "generated_boolean_widgets",
+            ["is_fw"] = true,
+            ["controller"] = new FwDict { ["url"] = "/Admin/GeneratedBooleanWidgets", ["type"] = "vue" },
+            ["fields"] = new FwList
+            {
+                new FwDict { ["name"] = "approved", ["fw_type"] = "int", ["fw_subtype"] = "bit", ["is_nullable"] = false },
+                new FwDict { ["name"] = "reviewed", ["fw_type"] = "int", ["fw_subtype"] = "boolean", ["is_nullable"] = false },
+                new FwDict { ["name"] = "maybe_approved", ["fw_type"] = "int", ["fw_subtype"] = "bit", ["is_nullable"] = true },
+                new FwDict { ["name"] = "quantity", ["fw_type"] = "int", ["fw_subtype"] = "int", ["is_nullable"] = false },
+                new FwDict { ["name"] = "is_legacy", ["fw_type"] = "int", ["fw_subtype"] = "int", ["is_nullable"] = false }
+            },
+            ["foreign_keys"] = new FwList()
+        }, config);
+        var demoConfig = DevEntityBuilder.loadJson<FwDict>(Path.Combine(RepoRoot, "osafw-app/App_Data/template/admin/demosvue/config.json"));
+        foreach (FwDict field in (FwList)demoConfig["show_fields_details"]!)
+        {
+            if (field["field"].toStr() == "is_checkbox")
+                ((FwList)config["show_fields"]!).Add(new FwDict(field));
+        }
+        var page = await Page(await Browser(), """
+            <main>
+                <form-one-def v-for="(def,index) in fwStore.treeTabbedShowFields" :key="index"
+                              :form="fwStore.edit_data" :def="def" :lookups="fwStore.lookups" />
+            </main>
+            """);
+        await page.EvaluateAsync("""
+            async config => {
+                testStore.current_screen='view';
+                testStore.show_fields=config.show_fields;
+                testStore.edit_data={i:{id:7,approved:true,reviewed:false,maybe_approved:null,quantity:17,is_legacy:2,is_checkbox:false}};
+                await new Promise(requestAnimationFrame);
+            }
+            """, config);
+
+        var checkboxFailures = new List<string>();
+        foreach (var (value, expected) in new (object, string)[]
+        {
+            (true, "Yes"), (false, "No"), (1, "Yes"), (0, "No"),
+            ("1", "Yes"), ("0", "No"), ("True", "Yes"), ("False", "No")
+        })
+        {
+            await page.EvaluateAsync("""
+                async value => {
+                    testStore.edit_data.i.approved=value;
+                    testStore.edit_data.i.reviewed=value;
+                    testStore.edit_data.i.is_checkbox=value;
+                    await new Promise(requestAnimationFrame);
+                }
+                """, value);
+            foreach (var label in new[] { "Approved", "Reviewed" })
+            {
+                var output = page.Locator(".form-row").Filter(new() { Has = page.GetByText(label, new() { Exact = true }) }).Locator("p.form-control-plaintext");
+                Assert.AreEqual(1, await output.CountAsync(), label + ": " + value);
+                Assert.AreEqual(expected, (await output.InnerTextAsync()).Trim(), label + ": " + value);
+            }
+            var checkbox = page.Locator(".form-row").Filter(new() { Has = page.GetByText("Checkbox", new() { Exact = true }) }).Locator("input[type=checkbox]");
+            if ((expected == "Yes") != await checkbox.IsCheckedAsync())
+                checkboxFailures.Add(value + " (" + value.GetType().Name + "): expected " + expected);
+            Assert.IsTrue(await checkbox.IsDisabledAsync());
+        }
+        Assert.IsEmpty(checkboxFailures, "Readonly checkbox: " + string.Join("; ", checkboxFailures));
+
+        foreach (var (label, expected) in new[] { ("Maybe Approved", ""), ("Quantity", "17"), ("Is Legacy", "2") })
+        {
+            var output = page.Locator(".form-row").Filter(new() { Has = page.GetByText(label, new() { Exact = true }) }).Locator("p.form-control-plaintext");
+            Assert.AreEqual(expected, (await output.InnerTextAsync()).Trim(), label);
+        }
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task SortHeadersSupportKeyboardWithoutCapturingResizeControls()
     {
         var browser = await Browser();

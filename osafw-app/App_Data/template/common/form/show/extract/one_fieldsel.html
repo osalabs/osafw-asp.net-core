@@ -1,4 +1,5 @@
 <~/common/form/show/extract/value ifeq="type" value="plaintext">
+<~generated_yesno ifeq="type" value="plaintext_yesno" inline><p class="form-control-plaintext"><~directive_open inline><</~directive_open>~yblock if="i[<~field>]" inline>Yes</~yblock><~directive_open inline><</~directive_open>~nblock unless="i[<~field>]" inline>No</~nblock></p></~generated_yesno>
 <~/common/form/show/extract/value ifeq="type" value="plaintext_json">
 <~/common/form/show/extract/value ifeq="type" value="markdown">
 <~/common/form/show/extract/value ifeq="type" value="noescape">
