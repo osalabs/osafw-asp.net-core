@@ -79,6 +79,27 @@ public class FwParserIsolationTests
         return fw;
     }
 
+    [TestMethod]
+    [DataRow(false, "")]
+    [DataRow(true, "next")]
+    public void ParserRouteRedirectDispatchesWithItsOwnArguments(bool is_arg_supplied, string expected_id)
+    {
+        using var fw = createRequest();
+        fw.route.id = "previous";
+        fw.route.@params = ["previous"];
+
+        FwDict redirect = new() { ["method"] = "Test" };
+        if (is_arg_supplied)
+            redirect["args"] = new object[] { expected_id };
+
+        fw.parser(new FwDict { ["_route_redirect"] = redirect });
+
+        Assert.AreEqual("Test", fw.route.action);
+        Assert.AreEqual(expected_id, fw.route.id);
+        Assert.HasCount(is_arg_supplied ? 1 : 0, fw.route.@params);
+        StringAssert.Contains(responseBody(fw), "id=" + expected_id + "<br>");
+    }
+
     private static string responseBody(FW fw)
     {
         return Encoding.UTF8.GetString(((MemoryStream)fw.response.Body).ToArray());
@@ -89,6 +110,25 @@ public class FwParserIsolationTests
         using var fw = createRequest(query: query, requestedWith: requestedWith, format: format);
         fw.parser(data);
         return responseBody(fw);
+    }
+
+    [TestMethod]
+    [DataRow("/Items/portal", null, "Items", "portal")]
+    [DataRow("/portal/7", null, "Portal", "7")]
+    [DataRow("/Items/portal", "/portal/Items/portal", "Items", "portal")]
+    [DataRow("/Items/portal", "/portal/Items/7", "Items", "7")]
+    [DataRow("/Items/portal", "/portalized/7", "Portalized", "7")]
+    public void GetRouteMatchesOnlyTheLeadingMountSegment(
+        string request_path, string? explicit_url, string expected_controller, string expected_id)
+    {
+        using var fw = createRequest(path: request_path);
+        fw.request.PathBase = "/portal";
+
+        var route = explicit_url == null ? fw.getRoute() : fw.getRoute(explicit_url);
+
+        Assert.AreEqual(expected_controller, route.controller);
+        Assert.AreEqual(FW.ACTION_SHOW, route.action);
+        Assert.AreEqual(expected_id, route.id);
     }
 
     [TestMethod]

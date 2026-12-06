@@ -1,0 +1,5 @@
+# Keep the current record in Vue quick edit
+
+- The latest record request now owns the Vue form, error notification, and loading indicator. Closing the quick edit pane or accepting a screen change invalidates pending record results and clears their progress timers. A late response cannot replace a new draft.
+- The baseline Chromium run reproduced all six stock Quick Edit link cases (run `4906c7cbc8164a649815738d8dc5bb52`). The fixed focused run passed eight cases including the existing autosave and list refresh tests (run `a7f46913969340d9a4a6ffc5e99e842a`). `pwsh -NoProfile -File scripts/test.ps1 -Profile Browser -Filter 'TestCategory=VueBrowser'` passed all 90 cases (run `9ff811b40484434ab4394ad7ddad0156`). The build reported zero warnings or errors.
+- The independent Vue list ordering patch also applied cleanly in a disposable checkout. `pwsh -NoProfile -File scripts/test.ps1 -Profile Browser -Filter 'FullyQualifiedName~ListLoad|FullyQualifiedName~QuickEditPane|FullyQualifiedName~QuickEditSaveRefreshesList'` passed all 13 cases there (run `a838c6fd3ea24709be939a45f694fb7d`). Browser tests used controlled offline responses.
