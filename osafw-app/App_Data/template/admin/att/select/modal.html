@@ -19,6 +19,37 @@ function modal_att_open($att_category, on_select_callback){
 //setup standard handlers for att selection
  $(document).ready(function() {
 
+    $('#modal-att').off('dragover.modal-att-drop drop.modal-att-drop', '.modal-content')
+        .on('dragover.modal-att-drop drop.modal-att-drop', '.modal-content', function (e) {
+            var transfer = e.originalEvent.dataTransfer;
+            if (!transfer || !Array.from(transfer.types).includes('Files')) {
+                return;
+            }
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            var $content = $(this);
+            var $input = $content.find('input[name="file1"]');
+            if (!$input.length || !$content.find('.msg-uploading').hasClass('d-none')) {
+                transfer.dropEffect = 'none';
+                return;
+            }
+
+            transfer.dropEffect = 'copy';
+            if (e.type !== 'drop') {
+                return;
+            }
+
+            if (transfer.files.length !== 1) {
+                fw.error("Please drop one file at a time.");
+                return;
+            }
+
+            $input[0].files = transfer.files;
+            $input.trigger('change');
+        });
+
     $(document).on('click', '.on-select-att', function (e) {
         var $this = $(this);
         var $form = $(this.form);

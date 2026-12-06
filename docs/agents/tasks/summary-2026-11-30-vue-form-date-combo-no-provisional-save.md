@@ -1,0 +1,6 @@
+# Keep unfinished dates out of Vue form autosave
+
+- Vue edit forms and quick-edit panes keep incomplete and impossible `date_combo` choices local. A valid choice or deliberate optional clear uses the existing save path. An unrelated edit keeps the date already in the form, and loading another record resets the draft and local error.
+- An active tab with a failed save can retry a rejected date or optional clear. Returning an originally null partial draft to blank leaves the model value null and the save count unchanged.
+- The `FormDateCombo_` browser cases reproduced empty date writes (run `05825037785d44a299ee3f7ae6368947`, 0/5) and later reproduced rejected-date retry, null date, and record-switch regressions with the initial draft implementation (runs `1aa5d01ff77148e8abc181ad2a96ac6f`, `d4c958385257419d9e1f3a0a78c0ab6a`, `0b04890e2ed64329a63503156281bb34`). All 11 focused cases passed with the final code (run `8a2088bd48e04298a2e188e0994b7e61`).
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Browser -Filter 'TestCategory=VueBrowser'` passed all 95 tests (run `17186efce54b4e31b4e07b4ce74e1383`). Offline Chromium used stock edit and quick-edit components with controlled API responses.

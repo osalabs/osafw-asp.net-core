@@ -29,11 +29,13 @@ dotnet run --project osafw-app -- scaffold --help
 
 The controller command requires the model to be compiled. A normal second `dotnet run` rebuilds automatically after a separate model command; build first only when using `--no-build`. Controller type options are `dynamic`, `vue`, `lookup`, and `api`. The `api` option is reserved for future support; until an API-specific template exists, selecting it reports that it is not yet available and exits before generating files or database rows.
 
-The command defaults `ASPNETCORE_ENVIRONMENT` to `Development` only when neither ASP.NET Core nor .NET environment is already selected, and it refuses to run unless the resolved application settings have `IS_DEV=true`. Existing generated model/controller source or controller template directories are preserved unless `--force` is explicit. Report targets are always preserved when they already exist.
+The command defaults `ASPNETCORE_ENVIRONMENT` to `Development` only when neither ASP.NET Core nor .NET environment is already selected, and it refuses to run unless the resolved application settings have `IS_DEV=true`. Existing generated model/controller source or controller template directories are preserved unless `--force` is explicit. Choose a controller URL whose template directory is separate from the demo source directory for its type. Report targets are always preserved when they already exist.
 
 Exit code `0` means success or help, `1` means generation/runtime failure, `2` means invalid command usage, and `3` means the resolved environment is not allowed to scaffold.
 
 After generation, inspect the generated diff, customize the controller and `config.json`, prune unused template partials, and build the app. Controller generation also inserts or updates its development-database `menu_items` row, matching `/Dev/Manage` behavior.
+
+Scaffolded number inputs for approximate numeric columns such as SQL Server `FLOAT` and SQLite `REAL` use `step: "any"`. An explicit `ui.step` still sets the generated increment.
 
 ## Browser alternative: Developer Tools at `/Dev/Manage`
 1. **Add the table** to your schema: mirror the demo tables in `osafw-app/App_Data/sql/demo.sql`, then append the `CREATE TABLE` to `osafw-app/App_Data/sql/database.sql` and create a dated script under `osafw-app/App_Data/sql/updates/` for deployments. MySQL provider-specific overrides can use `osafw-app/App_Data/sql/mysql/updates/`. SQLite projects use the matching files under `osafw-app/App_Data/sql/sqlite/` and put SQLite updates under `osafw-app/App_Data/sql/sqlite/updates/`.
@@ -63,6 +65,7 @@ Disable the constant and rebuild after use; keep it disabled in deployed builds.
 - The *Create Model* picker lists application tables and views and omits the framework persistence tables. Explicit CLI model scaffolding remains available when deliberate framework `Row` regeneration is required.
 - `CreateControllerAction` builds a temporary entity with the chosen model and controller options, loads `dev/db.json`, and calls `DevCodeGen.createController`. The generator copies the demo controller/templates (dynamic or Vue), rewrites URLs/titles, regenerates `config.json`, writes the controller class, and appends/updates `menu_items`; lookup scaffolding registers `fwcontrollers` metadata instead of writing a controller class.
 - The built-in `scaffold` command initializes `FW` in offline mode and calls the same entity-builder and code-generator layer without constructing an HTTP request or bypassing the browser actions' POST/XSS protections.
+- Scaffolded ordinary numeric edit fields with the `int` subtype default to the signed Int32 range. Explicit UI `min` or `max` values override the corresponding default.
 - Generated model `Row` properties use `long` for signed database `bigint`, `ulong` for unsigned `bigint`, `decimal` for decimal/numeric metadata, and `DateTimeOffset` for offset-aware columns. The generator emits `[DBName]` when it must normalize a column into a safe, unique C# property identifier and escapes both attribute strings and database column comments used as XML documentation. Nullable text columns use `string?`; required text uses `string` initialized to `string.Empty`. Identity and computed columns remain present in the typed read shape; computed fields stay excluded from generated save fields.
 
 ## Manual creation from the demo module

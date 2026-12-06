@@ -520,6 +520,18 @@ let getters = {
 //merge in fwStoreGetters if defined
 getters = mergeStoreDefaults(getters, fwStoreGetters);
 
+const activeItemLoads = new WeakMap();
+
+function cancelItemLoad(store) {
+    activeItemLoads.delete(store);
+    clearInterval(store.loading_progress_timer);
+    clearTimeout(store.loading_progress_timeout);
+    store.loading_progress_timer = null;
+    store.loading_progress_timeout = null;
+    store.is_loading_item = false;
+    store.loading_progress = 0;
+}
+
 let actions = {
     initApi: createStoreInitApiAction(),
     startItemLoading() {
@@ -528,6 +540,7 @@ let actions = {
         }
         if (this.loading_progress_timeout) {
             clearTimeout(this.loading_progress_timeout);
+            this.loading_progress_timeout = null;
         }
         this.is_loading_item = true;
         this.loading_progress = 10;
@@ -545,6 +558,7 @@ let actions = {
         }
         this.loading_progress = 100;
         this.loading_progress_timeout = setTimeout(() => {
+            this.loading_progress_timeout = null;
             this.is_loading_item = false;
             this.loading_progress = 0;
         }, 180);
@@ -620,6 +634,7 @@ let actions = {
         // console.log("setCurrentScreen:", screen, id);
         const previous_screen = this.current_screen;
         const is_same_mode = (previous_screen === screen) && (screen === 'view' || screen === 'edit');
+        cancelItemLoad(this);
         this.current_screen = screen;
         this.current_id = id ?? 0;
         let suffix = '';
@@ -794,8 +809,10 @@ let actions = {
     onLoadIndexSuccess() { }, // hook for custom actions after loadIndex
     //load single item for view/edit
     async loadItem(id, mode, extraQuery = null) {
+        const request = {};
+        activeItemLoads.set(this, request);
         try {
-            if (!this.is_loading_item) {
+            if (!this.is_loading_item || this.loading_progress_timeout !== null) {
                 this.startItemLoading();
             }
             let query = {};
@@ -809,14 +826,18 @@ let actions = {
 
             const data = await this.api.get(id, options);
             //console.log('loadItem data', data);
+            if (activeItemLoads.get(this) !== request) return;
             this.edit_data = data;
             editFormSavedSnapshots.set(this.edit_data, editFormSaveSnapshot(this.edit_data));
             window.setTimeout(() => document.dispatchEvent(new CustomEvent('fw-page-change')), 0);
 
         } catch (error) {
-            this.handleError(error, 'loadItem');
+            if (activeItemLoads.get(this) === request) this.handleError(error, 'loadItem');
         } finally {
-            this.finishItemLoading();
+            if (activeItemLoads.get(this) === request) {
+                activeItemLoads.delete(this);
+                this.finishItemLoading();
+            }
         }
     },
     // load next/prev id related to id from current list
@@ -996,6 +1017,7 @@ let actions = {
 
     // *** list edit pane support ***
     clearEditData() {
+        cancelItemLoad(this);
         this.edit_data = null;
     },
     async openEditPane(id) {
