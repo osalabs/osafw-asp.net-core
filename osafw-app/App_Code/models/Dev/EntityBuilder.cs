@@ -13,6 +13,19 @@ namespace osafw;
 
 class DevEntityBuilder
 {
+    // Balance nested parameters and consume quoted SQL literals as a unit before looking for UI:.
+    private static readonly Regex RX_FIELD_UI_SUFFIX = new(
+        """
+        \A
+        (?>(?<depth>\()
+          | (?<-depth>\))
+          | (?(depth)(?<![\w@$#])N?'(?>''|[^'])*(?:'|\z)|(?!))
+          | [^(]
+        )*?
+        (?(depth)(?!))
+        (?<=[\s)])(?<ui>UI:)
+        """,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace);
     const string FW_TABLES = "fwsessions fwkeys fwentities fwcron fwcontrollers fwupdates att_categories att att_links users users_cookies settings spages log_types activity_logs user_views user_lists user_lists_items menu_items fwreports kb_articles rag_sources rag_chunks assistant_threads assistant_messages assistant_runs assistant_runs_events assistant_memories assistant_feedback user_filters resources permissions roles roles_resources_permissions users_roles";
 
     public static void createDBJsonFromExistingDB(string dbname, FW fw)
@@ -142,7 +155,7 @@ class DevEntityBuilder
                 }
 
                 // check if this line is index definition
-                var match = Regex.Match(line, @"(UNIQUE INDEX|INDEX)\s+\((.*?)\)");
+                var match = Regex.Match(line, @"^(UNIQUE INDEX|INDEX)\s+\((.*?)\)");
                 if (match.Success)
                 {
                     string indexName = match.Groups[1].Value == "UNIQUE INDEX" ? "UX" : "IX";
@@ -152,7 +165,7 @@ class DevEntityBuilder
                 }
 
                 // check PRIMARY KEY definition
-                match = Regex.Match(line, @"PRIMARY\s*\((.*?)\)", RegexOptions.IgnoreCase);
+                match = Regex.Match(line, @"^PRIMARY\s*\((.*?)\)", RegexOptions.IgnoreCase);
                 if (match.Success)
                 {
                     indexes["PK"] = match.Groups[1].Value;
@@ -339,8 +352,17 @@ class DevEntityBuilder
         var field = new Dictionary<string, object?>();
         if (comment.Length > 0) field["comments"] = comment;
 
-        // Split line into parts
-        var tokens = Regex.Split(line, @"\s+");
+        var ui_suffix = RX_FIELD_UI_SUFFIX.Match(line).Groups["ui"];
+        var declaration = line;
+        var ui = "";
+        if (ui_suffix.Success)
+        {
+            declaration = line[..ui_suffix.Index].TrimEnd();
+            ui = line[(ui_suffix.Index + ui_suffix.Length)..];
+        }
+
+        // Split the schema declaration into parts.
+        var tokens = Regex.Split(declaration, @"\s+");
         if (tokens.Length == 0 || string.IsNullOrWhiteSpace(tokens[0]))
             return null;
 
@@ -351,23 +373,22 @@ class DevEntityBuilder
         bool is_notnull = false;
         bool is_null = false;
         // but if NOT NULL present - enforce it
-        if (Regex.IsMatch(line, @"\bNOT NULL\b", RegexOptions.IgnoreCase))
+        if (Regex.IsMatch(declaration, @"\bNOT NULL\b", RegexOptions.IgnoreCase))
         {
             is_nullable = false;
             is_notnull = true;
         }
-        else if (Regex.IsMatch(line, @"\bNULL\b", RegexOptions.IgnoreCase))
+        else if (Regex.IsMatch(declaration, @"\bNULL\b", RegexOptions.IgnoreCase))
         {
             //check if NULL present - force to true
             is_nullable = true;
             is_null = true;
         }
 
-        field["unique"] = Regex.IsMatch(line, @"\bUNIQUE\b", RegexOptions.IgnoreCase);
-        field["is_primary"] = Regex.IsMatch(line, @"\bPRIMARY\b", RegexOptions.IgnoreCase);
+        field["unique"] = Regex.IsMatch(declaration, @"\bUNIQUE\b", RegexOptions.IgnoreCase);
+        field["is_primary"] = Regex.IsMatch(declaration, @"\bPRIMARY\b", RegexOptions.IgnoreCase);
 
         // extract UI options
-        string ui = Regex.Match(line, @"\bUI:(.*)", RegexOptions.IgnoreCase).Groups[1].Value;
         if (!string.IsNullOrEmpty(ui))
         {
             var uiOptions = ParseUiOptions(ui);
@@ -439,7 +460,7 @@ class DevEntityBuilder
         }
 
         // check and extract DEFAULT value
-        var defaultMatch = Regex.Match(line, @"DEFAULT\((.*?)\)", RegexOptions.IgnoreCase);
+        var defaultMatch = Regex.Match(declaration, @"DEFAULT\((.*?)\)", RegexOptions.IgnoreCase);
         if (defaultMatch.Success)
         {
             //remove anything from open bracket, if any (can happen if user type "getdate()" or "now()")
