@@ -940,16 +940,8 @@ window.fw={
         $form.find('input[name=refresh]').val(1);
       }
 
-      //if button has a name - add it as parameter to submit form
       var bname = $this.attr('name');
-      if (bname>''){
-        var bvalue = $this.attr('value');
-        var $input = $form.find('input[name="' + bname + '"]');
-        if (!$input.length) {
-          $input = $('<input type="hidden" name="' + bname + '">').appendTo($form);
-        }
-        $input.val(bvalue);
-      }
+      var bvalue = $this.attr('value');
 
       var submit_form = function() {
         var form = $form[0];
@@ -958,6 +950,14 @@ window.fw={
           if (!form.reportValidity()) return;
         } else if (typeof form.checkValidity === 'function' && !form.checkValidity()) {
           return;
+        }
+        // Attach the clicked button's value only after browser validation passes.
+        if (bname > '') {
+          var $input = $form.find('input[name="' + bname + '"]');
+          if (!$input.length) {
+            $input = $('<input type="hidden" name="' + bname + '">').appendTo($form);
+          }
+          $input.val(bvalue);
         }
         $form.submit();
       };

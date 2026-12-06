@@ -344,6 +344,50 @@ public class UsabilityBrowserTests
     }
 
     [TestMethod]
+    public async Task ClassicSave_UsesOnlyTheActionOfTheValidButtonClick()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await FormPage(browser);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var buttons = parser.parse_page("", "common/form/btn_top_save_addnew.html", []);
+        await page.EvaluateAsync("""
+            buttons => {
+                document.body.innerHTML = `${buttons}
+                    <iframe name="save-result" hidden></iframe>
+                    <form id="FEdit" method="post" action="/save" target="save-result">
+                      <input id="page-title" name="item[iname]" required>
+                    </form>`;
+                window.invalidTitleCount = 0;
+                document.querySelector('#page-title').addEventListener('invalid', () => invalidTitleCount++);
+            }
+            """, buttons);
+
+        const string saveUrl = "https://audit.test/save";
+        var postCount = 0;
+        await page.RouteAsync(saveUrl, async route =>
+        {
+            postCount++;
+            await route.FulfillAsync(new() { ContentType = "text/html", Body = "<p>Saved</p>" });
+        });
+
+        var addNew = page.GetByRole(AriaRole.Button, new() { Name = "Save and Add New", Exact = true });
+        await addNew.ClickAsync();
+        Assert.AreEqual(1, await page.EvaluateAsync<int>("invalidTitleCount"));
+        Assert.AreEqual(0, postCount);
+
+        await page.Locator("#page-title").FillAsync("Sample page");
+        var save = page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true });
+        var ordinary = await page.RunAndWaitForResponseAsync(() => save.ClickAsync(), response => response.Url == saveUrl);
+        Assert.AreEqual("POST", ordinary.Request.Method);
+        Assert.AreEqual("item%5Biname%5D=Sample+page", ordinary.Request.PostData);
+
+        var another = await page.RunAndWaitForResponseAsync(() => addNew.ClickAsync(), response => response.Url == saveUrl);
+        Assert.AreEqual("item%5Biname%5D=Sample+page&route_return=New", another.Request.PostData);
+        Assert.AreEqual(2, postCount);
+    }
+
+    [TestMethod]
     public async Task Cancel_WaitsForBlurQueueAndRequestThenLeavesWithoutStaleWarning()
     {
         using var playwright = await Playwright.CreateAsync();
