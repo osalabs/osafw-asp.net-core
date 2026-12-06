@@ -33,6 +33,15 @@ public class AdminDemosDynamicController : FwDynamicController
     }
 
     #region DemoOnly
+    /// <summary>Clears the optional parent category filter when the demo's empty option is selected.</summary>
+    public override FwList prepareShowFormFields(FwDict item, FwDict ps)
+    {
+        if (item["parent_demo_dicts_id"] is "")
+            item.Remove("parent_demo_dicts_id");
+
+        return base.prepareShowFormFields(item, ps);
+    }
+
     public override void Validate(int id, FwDict item)
     {
         base.Validate(id, item);
