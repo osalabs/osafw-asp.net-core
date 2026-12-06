@@ -76,14 +76,14 @@ public class SampleReport : FwReportsBase
         if (DateUtils.SQL2Date(fromDateSql) is DateTime fromDate)
         {
             where += " and al.add_time>=@from_date";
-            where_params["@from_date"] = fromDate;
+            where_params["@from_date"] = userDateBoundaryUtc(fromDate);
             f["from_date"] = DateUtils.Date2Str(fromDate, fw.userDateFormat);
         }
         var toDateSql = DateUtils.Str2SQL(f["to_date"].toStr(), fw.userDateFormat);
         if (DateUtils.SQL2Date(toDateSql) is DateTime toDate)
         {
             where += " and al.add_time<@to_date";
-            where_params["@to_date"] = toDate.AddDays(1);
+            where_params["@to_date"] = userDateBoundaryUtc(toDate.AddDays(1));
             f["to_date"] = DateUtils.Date2Str(toDate, fw.userDateFormat);
         }
 
@@ -153,5 +153,12 @@ public class SampleReport : FwReportsBase
             if (payload.Contains("pass") || payload.Contains("pwd"))
                 row["payload"] = "********";
         }
+    }
+
+    private DateTime userDateBoundaryUtc(DateTime localBoundary)
+    {
+        var utc = DateUtils.convertTimezone(localBoundary, fw.userTimezone, DateUtils.TZ_UTC);
+        // Bind an instant so DB converts it to the database timezone.
+        return DateTime.SpecifyKind(utc, DateTimeKind.Utc);
     }
 }

@@ -13,7 +13,19 @@ namespace osafw;
 
 class DevEntityBuilder
 {
-    private const string FIELD_UI_PREFIX = "UI:";
+    // Balance nested parameters and consume quoted SQL literals as a unit before looking for UI:.
+    private static readonly Regex RX_FIELD_UI_SUFFIX = new(
+        """
+        \A
+        (?>(?<depth>\()
+          | (?<-depth>\))
+          | (?(depth)(?<![\w@$#])N?'(?>''|[^'])*(?:'|\z)|(?!))
+          | [^(]
+        )*?
+        (?(depth)(?!))
+        (?<=[\s)])(?<ui>UI:)
+        """,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace);
     const string FW_TABLES = "fwsessions fwkeys fwentities fwcron fwcontrollers fwupdates att_categories att att_links users users_cookies settings spages log_types activity_logs user_views user_lists user_lists_items menu_items fwreports kb_articles rag_sources rag_chunks assistant_threads assistant_messages assistant_runs assistant_runs_events assistant_memories assistant_feedback user_filters resources permissions roles roles_resources_permissions users_roles";
 
     public static void createDBJsonFromExistingDB(string dbname, FW fw)
@@ -340,13 +352,13 @@ class DevEntityBuilder
         var field = new Dictionary<string, object?>();
         if (comment.Length > 0) field["comments"] = comment;
 
-        var ui_start = FindFieldUiOptions(line);
+        var ui_suffix = RX_FIELD_UI_SUFFIX.Match(line).Groups["ui"];
         var declaration = line;
         var ui = "";
-        if (ui_start >= 0)
+        if (ui_suffix.Success)
         {
-            declaration = line[..ui_start].TrimEnd();
-            ui = line[(ui_start + FIELD_UI_PREFIX.Length)..];
+            declaration = line[..ui_suffix.Index].TrimEnd();
+            ui = line[(ui_suffix.Index + ui_suffix.Length)..];
         }
 
         // Split the schema declaration into parts.
@@ -476,58 +488,6 @@ class DevEntityBuilder
                 field["default"] = GetDefaultValueForType(field["fw_type"].toStr());
 
         return field;
-    }
-
-    /// <summary>
-    /// Finds the UI suffix outside schema parameters and their quoted values.
-    /// </summary>
-    private static int FindFieldUiOptions(string line)
-    {
-        var depth = 0;
-        var is_quoted = false;
-        for (var index = 0; index < line.Length; index++)
-        {
-            var character = line[index];
-
-            if (is_quoted)
-            {
-                if (character == '\'')
-                {
-                    if (index + 1 < line.Length && line[index + 1] == '\'')
-                        index++;
-                    else
-                        is_quoted = false;
-                }
-                continue;
-            }
-
-            if (character == '\'' && depth > 0)
-            {
-                var quote_start = index > 1 && (line[index - 1] is 'N' or 'n') ? index - 1 : index;
-                var preceding = line[quote_start - 1];
-                if ((preceding is '(' or ',') || char.IsWhiteSpace(preceding))
-                {
-                    is_quoted = true;
-                    continue;
-                }
-            }
-
-            if (character == '(')
-            {
-                depth++;
-            }
-            else if (character == ')' && depth > 0)
-            {
-                depth--;
-            }
-            else if (depth == 0 && index > 0 && (char.IsWhiteSpace(line[index - 1]) || line[index - 1] == ')')
-                && line.AsSpan(index).StartsWith(FIELD_UI_PREFIX, StringComparison.OrdinalIgnoreCase))
-            {
-                return index;
-            }
-        }
-
-        return -1;
     }
 
     private static bool IsDataType(string token)
@@ -729,7 +689,7 @@ class DevEntityBuilder
     public static string tablenameToModel(string table_name)
     {
         string result = "";
-        string[] pieces = table_name.Split('_');
+        string[] pieces = table_name.Split('_', StringSplitOptions.RemoveEmptyEntries);
         foreach (string piece in pieces)
             result += Utils.capitalize(piece);
         return result;

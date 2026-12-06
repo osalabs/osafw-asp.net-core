@@ -3,6 +3,7 @@ using Microsoft.Extensions.Primitives;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace osafw.Tests;
 
@@ -108,6 +109,45 @@ public class AdminAttControllerTests
         att.Rows[15] = DB.h("id", 15, "status", FwModel.STATUS_INACTIVE, "fwentities_id", 0);
         Assert.ThrowsExactly<AuthException>(() => att.checkAccess(15, "view"));
     }
+
+#if isSQLite
+    [TestMethod]
+    [DataRow(15, 2, true)]
+    [DataRow(15, 4, false)]
+    [DataRow(0, 2, false)]
+    public void ShowForm_KeepsOnlyTheSavedInactiveCategorySelected(int id, int categoryId, bool isSelectedInactive)
+    {
+        using var database = new SqliteFile();
+        using var scope = new FwTestScope(database.CreateDb, context: TestHelpers.CreateHttpContext());
+        var fw = scope.Fw;
+        var schema = Path.Combine(TestHelpers.RepoRoot(), "osafw-app", "App_Data", "sql", "sqlite", "fwdatabase.sql");
+        fw.db.execMultipleSQL(File.ReadAllText(schema));
+        fw.db.insert("att_categories", DB.h("id", 1, "iname", "Active category", "status", FwModel.STATUS_ACTIVE));
+        fw.db.insert("att_categories", DB.h("id", 2, "iname", "Saved category", "status", FwModel.STATUS_INACTIVE));
+        fw.db.insert("att_categories", DB.h("id", 3, "iname", "Other inactive category", "status", FwModel.STATUS_INACTIVE));
+        fw.db.insert("att_categories", DB.h("id", 4, "iname", "Deleted category", "status", FwModel.STATUS_DELETED));
+        if (id > 0)
+            fw.db.insert("att", DB.h("id", id, "icode", "file15", "iname", "Original file", "fsize", 123, "att_categories_id", categoryId));
+        else
+            fw.FORM["item"] = DB.h("att_categories_id", categoryId);
+
+        fw.route.method = "GET";
+        var controller = new AdminAttController();
+        controller.init(fw);
+        var state = controller.ShowFormAction(id);
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var html = parser.parse_page("/admin/att/showform", "form_left.html", state);
+
+        StringAssert.Contains(html, "<option value=\"\">- no category -</option>");
+        StringAssert.Contains(html, "<option value=\"1\">Active category</option>");
+        Assert.IsFalse(html.Contains(">Other inactive category", StringComparison.Ordinal));
+        Assert.IsFalse(html.Contains(">Deleted category", StringComparison.Ordinal));
+        if (isSelectedInactive)
+            StringAssert.Contains(html, "<option value=\"2\" selected>Saved category (inactive)</option>");
+        else
+            Assert.IsFalse(html.Contains(">Saved category", StringComparison.Ordinal));
+    }
+#endif
 
     [TestMethod]
     public void SaveAction_EditMetadataWithoutFileDoesNotRequireUpload()

@@ -83,7 +83,7 @@
         "upd_time": "Updated on",
         "upd_users_id": "Updated by"
     },
-    "view_list_custom": "iname status demo_dicts_iname",
+    "view_list_custom": "iname status demo_dicts_iname fyesno",
     "list_column_filters": {
         "enabled": true,
         "fields": {
@@ -767,6 +767,7 @@
             "field": "ftime",
             "label": "Time",
             "type": "time",
+            "step": 1,
             "conv": "time_from_seconds"
         },
         {

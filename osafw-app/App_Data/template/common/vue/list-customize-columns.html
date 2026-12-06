@@ -1,7 +1,7 @@
 <script type="text/x-template" id="list-customize-columns-template">
     <div id="modal-custom-cols" class="modal fade text-start" tabindex="-1" role="dialog" ref="modal_customize">
         <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
-            <form @submit.prevent="onSave">
+            <form @submit.prevent="onSave(false)">
 
                 <div class="modal-content">
                     <div class="modal-header">
@@ -18,8 +18,8 @@
                         <p></p>
 
                         <div class="col-rows">
-                            <draggable v-model="fwStore.all_list_columns">
-                                <div v-for="(column, index) in fwStore.all_list_columns"
+                            <draggable v-model="draft_columns">
+                                <div v-for="(column, index) in draft_columns"
                                      :key="column.field_name"
                                      class="form-check cb-row">
                                     <input type="checkbox" class="form-check-input"
@@ -62,7 +62,7 @@
 
     <div class="modal fade" ref="modal_create">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <form @submit.prevent="onSave">
+            <form @submit.prevent="onSave(true)">
 
                 <div class="modal-content">
                     <div class="modal-header">
@@ -103,6 +103,7 @@
         data: () => ({
             modal: null,
             modal_create: null,
+            draft_columns: [],
             cb_check_all: false,
             userviews_new_name: ''
         }),
@@ -119,10 +120,11 @@
         methods: {
             //check all/none rows
             onCheckAll(e) {
-                this.fwStore.all_list_columns.forEach(el => el.is_checked = e.target.checked);
+                this.draft_columns.forEach(el => el.is_checked = e.target.checked);
             },
 
             showModal(e) {
+                this.draft_columns = this.fwStore.all_list_columns.map(column => ({ ...column }));
                 if (!this.modal) {
                     this.modal = new bootstrap.Modal(this.$refs.modal_customize);
                 }
@@ -136,16 +138,16 @@
                 this.modal.hide();
                 await this.fwStore.saveUserViews({ is_reset: true });
             },
-            async onSave(e) {
+            async onSave(is_new_view) {
                 // build as "fld[filed_name]"=index ,"fld[filed_name]"=index, ...
                 const fld = {};
-                this.fwStore.all_list_columns.forEach((el, index) => {
+                this.draft_columns.forEach((el, index) => {
                     if (el.is_checked) {
                         fld[el.field_name] = index + 1;
                     }
                 });
                 let params = { fld: fld };
-                if (this.userviews_new_name > '') {
+                if (is_new_view) {
                     params.item = { iname: this.userviews_new_name };
                     this.userviews_new_name = '';
                     this.modal_create.hide();
@@ -156,6 +158,7 @@
             },
 
             onCreateNewView(e) {
+                this.userviews_new_name = '';
                 if (!this.modal_create) {
                     this.modal_create = new bootstrap.Modal(this.$refs.modal_create);
                 }

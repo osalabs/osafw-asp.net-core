@@ -111,6 +111,8 @@ public class DevEntityBuilderTests
             reference varchar(30) DEFAULT(N'Think ) INDEX (outside) UI: later') UNIQUE UI:label(Reference)
             nested varchar(30) DEFAULT(CONCAT('a',N')) UI: later')) UNIQUE UI:label(Combined)
             owner varchar(30) DEFAULT(Bob's) UI:label(Unique owner)
+            combined varchar(30) DEFAULT('a'+') UI: inner') UNIQUE UI:label(Concatenated)
+            unicode varchar(30) DEFAULT(N'a'+N') UI: inner') UNIQUE UI:label(Unicode)
             key_field int NOT NULL
             PRIMARY (key_field)
             """;
@@ -119,7 +121,7 @@ public class DevEntityBuilderTests
         var entity = ((FwList)parse.Invoke(null, [DECLARATIONS, fw])!)[0];
 
         var fields = (List<Dictionary<string, object?>>)entity["fields"]!;
-        Assert.HasCount(5, fields);
+        Assert.HasCount(7, fields);
         Assert.AreEqual(0, fields[0]["is_nullable"]);
         var details = (Dictionary<string, object?>)fields[0]["ui"]!;
         var reference = (Dictionary<string, object?>)fields[1]["ui"]!;
@@ -130,9 +132,13 @@ public class DevEntityBuilderTests
         Assert.AreEqual("Combined", nested["label"]);
         Assert.AreEqual("Unique owner", owner["label"]);
         Assert.AreEqual("Bob's", fields[3]["default"]);
+        var combined = (Dictionary<string, object?>)fields[4]["ui"]!;
+        var unicode = (Dictionary<string, object?>)fields[5]["ui"]!;
+        Assert.AreEqual("Concatenated", combined["label"]);
+        Assert.AreEqual("Unicode", unicode["label"]);
 
         var indexes = (Dictionary<string, string>)entity["indexes"]!;
-        CollectionAssert.AreEquivalent(new[] { "reference", "nested", "key_field" }, indexes.Values.ToArray());
+        CollectionAssert.AreEquivalent(new[] { "reference", "nested", "combined", "unicode", "key_field" }, indexes.Values.ToArray());
         Assert.AreEqual("key_field", indexes["PK"]);
     }
 

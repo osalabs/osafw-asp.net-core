@@ -1,0 +1,5 @@
+# Filter the Sample report by the user's calendar dates
+
+- The stock Sample activity report now binds user-local day boundaries as UTC instants, using the existing database layer to handle the configured storage timezone. It retains the inclusive start and exclusive next-day end on `al.add_time`, and keeps returned filter dates in the user's format.
+- The focused `SampleReport_DateRangeUsesUserLocalDays` tests all failed before the change (run `4031d9f2e2e046b4850f89a02f95fdb7`) and passed 3/3 afterward (run `421b67caa9e94de986a711851494f747`). The fixture checks the Pacific spring-forward day, UTC-kind timestamps, one-sided ranges, returned date text, and the existing event filter through the real report `getData` path.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~FwReportsTests|FullyQualifiedName~FwReportScheduleSqliteTests'` passed all 59 tests (run `dd95a675a12b4fa298abc58e242ec1b7`). Fixed builds reported zero warnings or errors. A strict offline report query fixture captured bound values. No live SQL Server or browser run was part of this verification.
