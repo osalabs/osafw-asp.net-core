@@ -475,7 +475,18 @@ window.fw={
       $(this).trigger('click');
     });
 
-    var format_filter_date = function (d) {
+    var format_filter_date = function (d, timeZone) {
+      if (timeZone) {
+        try {
+          const parts = new Intl.DateTimeFormat('en', {
+            timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+          }).formatToParts(d);
+          const { year, month, day } = Object.fromEntries(parts.map(part => [part.type, part.value]));
+          return year + '-' + month + '-' + day;
+        } catch {
+          return d.toISOString().slice(0, 10);
+        }
+      }
       var month = String(d.getMonth() + 1).padStart(2, '0');
       var day = String(d.getDate()).padStart(2, '0');
       return d.getFullYear() + '-' + month + '-' + day;
@@ -484,6 +495,25 @@ window.fw={
     var split_filter_values = function (value) {
       if (!value) return [];
       return value.split(',').map(function (v) { return v.trim(); }).filter(function (v) { return v.length > 0; });
+    };
+
+    var autocomplete_filter_values = function ($filter) {
+      var $input = $filter.find('[data-column-filter-values-text]');
+      var text = $input.val() || '';
+      if (!text) return [];
+      if ($input.data('column-filter-option') === text) return [text];
+
+      // Keep the applied choices intact when the displayed text was not edited.
+      try {
+        var applied = JSON.parse($filter.find('[data-column-filter-json]').val() || 'null');
+        if (Array.isArray(applied?.values) && applied.values.join(',') === text) {
+          return applied.values;
+        }
+      } catch {
+        // An older filter value can be plain text.
+      }
+
+      return split_filter_values(text);
     };
 
     var read_column_filter_payload = function ($filter) {
@@ -502,7 +532,12 @@ window.fw={
         var to = $filter.find('[data-column-filter-to]').val() || '';
         if (from || to) payload = { type: 'date_range', from: from, to: to };
       } else if (type === 'multi_select' || type === 'autocomplete') {
-        var values = $filter.find('[data-column-filter-values]').val() || split_filter_values($filter.find('[data-column-filter-values-text]').val() || '');
+        var values = $filter.find('[data-column-filter-values]').val();
+        if (!values) {
+          values = type === 'autocomplete'
+            ? autocomplete_filter_values($filter)
+            : split_filter_values($filter.find('[data-column-filter-values-text]').val() || '');
+        }
         if (values.length) payload = { type: type, values: values };
       } else if (type === 'number_conditions') {
         payload = { type: 'number_conditions' };
@@ -542,6 +577,17 @@ window.fw={
       $target.val(payload ? JSON.stringify(payload) : '');
     };
 
+    $(document).on('autocomplete', '[data-column-filter-values-text]', function (e) {
+      var option = e.originalEvent?.detail?.value;
+      if (typeof option === 'string') {
+        $(this).data('column-filter-option', option);
+      }
+    });
+
+    $(document).on('input', '[data-column-filter-values-text]', function () {
+      $(this).removeData('column-filter-option');
+    });
+
     $(document).on('change input', '.fw-column-filter :input', function () {
       var $filter = $(this).closest('.fw-column-filter');
       if ($filter.data('column-filter-type') === 'text') {
@@ -556,13 +602,13 @@ window.fw={
     $(document).on('click', '[data-column-filter-quick]', function () {
       var $filter = $(this).closest('.fw-column-filter');
       var quick = $(this).data('column-filter-quick');
-      var to = new Date();
-      var from = new Date(to.getTime());
-      if (quick === 'week') from.setDate(to.getDate() - 6);
-      else if (quick === 30 || quick === '30') from.setDate(to.getDate() - 29);
+      var today = format_filter_date(new Date(), $filter.attr('data-column-filter-quick-timezone'));
+      var from = new Date(today + 'T00:00:00Z');
+      if (quick === 'week') from.setUTCDate(from.getUTCDate() - 6);
+      else if (quick === 30 || quick === '30') from.setUTCDate(from.getUTCDate() - 29);
       $filter.find('[data-column-filter-blank]').val('');
-      $filter.find('[data-column-filter-from]').val(format_filter_date(from));
-      $filter.find('[data-column-filter-to]').val(format_filter_date(to));
+      $filter.find('[data-column-filter-from]').val(from.toISOString().slice(0, 10));
+      $filter.find('[data-column-filter-to]').val(today);
     });
 
     $(document).on('click', '[data-column-filter-apply]', function (e) {
@@ -583,7 +629,7 @@ window.fw={
       $filter.find('[data-column-filter-from]').val('');
       $filter.find('[data-column-filter-to]').val('');
       $filter.find('[data-column-filter-values]').val([]);
-      $filter.find('[data-column-filter-values-text]').val('');
+      $filter.find('[data-column-filter-values-text]').val('').removeData('column-filter-option');
       $filter.find('[data-column-filter-equal]').val('');
       $filter.find('[data-column-filter-not-equal]').val('');
       $filter.find('[data-column-filter-gte]').val('');
@@ -767,12 +813,14 @@ window.fw={
 
     $(document).on('keyup', '.on-multi-search', function (e) {
       var $this = $(this);
-      var s = $this.val().replace(/"/g, '').toUpperCase();
+      var s = $this.val().toUpperCase();
       var $div = $this.closest('.field-multi-value');
       var $cb = $div.find('[data-s]');
       if (s>''){
           $cb.hide();
-          $cb.filter('[data-s*="'+s+'"]').show();
+          $cb.filter(function () {
+            return this.getAttribute('data-s').includes(s);
+          }).show();
       }else{
           $cb.show();
       }
@@ -1221,7 +1269,12 @@ window.fw={
         });
 
         dropArea.ondrop = (e) => {
-            let files = e.dataTransfer.files;
+            const files = e.dataTransfer.files;
+            if (!fileInput.multiple && files.length > 1) {
+                fw.error('Please drop one file at a time.');
+                return;
+            }
+
             fileInput.files = files;
             fileInput.dispatchEvent(new Event('change', { bubbles: true }))
         };
