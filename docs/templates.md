@@ -778,6 +778,9 @@ Remote modals focus the first visible form control after fetched content is load
 Before replacing modal content or removing a modal, `fw-modal.js` calls `fw.disposeComponents(scope)`. Custom components that attach DOM outside their own scope or need explicit cleanup should either register a component `dispose(scope)` callback or listen for the bubbling `fw-dispose` event.
 
 #### Select/Option List Templates (`/common/sel`)
+
+Selector files use `value|label` rows. ParsePage skips rows without a pipe separator and keeps any later pipes as part of the label.
+
 - **sel/access_level.sel**: List of access levels for user roles. Usage: `<select><~/common/sel/access_level.sel select="access_level"></select>`.
 - **sel/country.sel**: List of countries. Usage: `<select><~/common/sel/country.sel select="country"></select>`.
 - **sel/state.sel**: List of US states. Usage: `<select><~/common/sel/state.sel select="state"></select>`.

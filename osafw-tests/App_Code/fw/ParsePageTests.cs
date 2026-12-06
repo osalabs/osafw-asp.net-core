@@ -529,6 +529,37 @@ namespace osafw.Tests
 
 
         [TestMethod]
+        [DataRow("select=\"selected\"", "value=\"b\" selected")]
+        [DataRow("radio=\"selected\" name=\"choice\"", "value=\"b\" checked='checked'")]
+        [DataRow("selvalue=\"selected\"", "Beta|secondary")]
+        public void FileSelectorIgnoresMalformedRows(string attributes, string expected)
+        {
+            var root = Path.Combine(Path.GetTempPath(), "parsepage-selector-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                File.WriteAllLines(Path.Combine(root, "choices.sel"), new[]
+                {
+                    "a|Alpha",
+                    "Malformed option row",
+                    "b|Beta|secondary"
+                });
+                var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = root });
+
+                string result = parser.parse_string("<~/choices.sel " + attributes + ">",
+                    new FwDict { ["selected"] = "b" });
+
+                StringAssert.Contains(result, expected);
+                StringAssert.Contains(result, "Beta|secondary");
+                Assert.IsFalse(result.Contains("Malformed option row", StringComparison.Ordinal));
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [TestMethod]
         [DataRow("2", "2")]
         [DataRow("R&D", "R&amp;D")]
         public void FileRadioChecksTheStoredValueBeforeEscaping(string selected, string escaped)
