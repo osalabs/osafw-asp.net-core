@@ -11,6 +11,144 @@ namespace osafw.Tests;
 public class DevCodeGenTests
 {
     [TestMethod]
+    [DataRow("./choices.sel", false)]
+    [DataRow("choices.sel", false)]
+    [DataRow("/choices.sel", false)]
+    [DataRow("./nested-v1/options_2.sel", false)]
+    [DataRow("/common-v1/options_2.sel", false)]
+    [DataRow("./choices.sel", true)]
+    [DataRow("/choices.sel", true)]
+    public void ExtractedSelectReadsItsConfiguredTemplateAndKeepsTheSelection(string lookup_tpl, bool is_multiple)
+    {
+        var field = new FwDict
+        {
+            ["field"] = "category_id",
+            ["type"] = "select",
+            ["lookup_tpl"] = lookup_tpl,
+            ["multiple"] = is_multiple,
+            ["is_option0"] = true,
+            ["is_option_empty"] = true,
+            ["option0_title"] = "Choose a category",
+            ["class_control"] = "select2",
+            ["attrs_control"] = "data-live-search=\"true\""
+        };
+        string extracted = extractSelectForm(field);
+
+        Assert.IsFalse(extracted.Contains("select_TODO", StringComparison.Ordinal));
+        StringAssert.Contains(extracted, "select=\"i[category_id]\"");
+        Assert.AreEqual(is_multiple, extracted.Contains(" multi>", StringComparison.Ordinal));
+
+        var root = Path.Combine(Path.GetTempPath(), "osafw-select-extract-" + Guid.NewGuid().ToString("N"));
+        var controller_directory = Path.Combine(root, "admin", "items");
+        var form_directory = Path.Combine(controller_directory, "showform");
+        Directory.CreateDirectory(form_directory);
+        try
+        {
+            // The selector exists only at runtime, after extraction. Relative config paths
+            // belong to the controller directory, not the generated form's directory.
+            var selector_root = lookup_tpl.StartsWith('/') ? root : controller_directory;
+            var selector_path = Path.Combine(selector_root, lookup_tpl.TrimStart('.', '/'));
+            Directory.CreateDirectory(Path.GetDirectoryName(selector_path)!);
+            File.WriteAllText(selector_path, "a|Alpha\r\nb|Beta\r\nc|<em>Other & more</em>");
+            File.WriteAllText(Path.Combine(form_directory, "form.html"), extracted);
+
+            var renderer = new ParsePage(new ParsePageOptions { TemplatesRoot = root });
+            var item = new FwDict { ["category_id"] = is_multiple ? "a, b" : "b" };
+            string html = renderer.parse_page("/admin/items/showform", "form.html", new FwDict { ["i"] = item });
+
+            StringAssert.Contains(html, "name=\"item[category_id]\"");
+            StringAssert.Contains(html, "value=\"a\"" + (is_multiple ? " selected" : "") + ">Alpha</option>");
+            StringAssert.Contains(html, "value=\"b\" selected>Beta</option>");
+            StringAssert.Contains(html, "value=\"c\">&lt;em&gt;Other &amp; more&lt;/em&gt;</option>");
+            StringAssert.Contains(html, "value=\"0\">Choose a category</option>");
+            StringAssert.Contains(html, "value=\"\">Choose a category</option>");
+            StringAssert.Contains(html, "class=\"form-select select2\"");
+            StringAssert.Contains(html, "data-live-search=\"true\"");
+            Assert.AreEqual(is_multiple, html.Contains(" multiple", StringComparison.Ordinal));
+
+            item["category_id"] = "c";
+            string changed = renderer.parse_page("/admin/items/showform", "form.html", new FwDict { ["i"] = item });
+            StringAssert.Contains(changed, "value=\"c\" selected>");
+            Assert.IsFalse(changed.Contains("value=\"b\" selected", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("../choices.sel", "category_id")]
+    [DataRow("./../choices.sel", "category_id")]
+    [DataRow("/common/../choices.sel", "category_id")]
+    [DataRow("./common/./choices.sel", "category_id")]
+    [DataRow("//choices.sel", "category_id")]
+    [DataRow("/common//choices.sel", "category_id")]
+    [DataRow("choices\\other.sel", "category_id")]
+    [DataRow("C:/choices.sel", "category_id")]
+    [DataRow("/choices.sel\" noescape", "category_id")]
+    [DataRow("/choices<~payload>.sel", "category_id")]
+    [DataRow("/choices.sel\r\n", "category_id")]
+    [DataRow("/choices%2fsecret.sel", "category_id")]
+    [DataRow("/choices*.sel", "category_id")]
+    [DataRow("/choices.html", "category_id")]
+    [DataRow("/choices.sel", "category_id] noescape")]
+    [DataRow("/choices.sel", "category_id\"><~payload")]
+    [DataRow("/choices.sel", "category[id]")]
+    public void ExtractedSelectRejectsUnsafeDirectiveInputs(string lookup_tpl, string field_name)
+    {
+        var field = new FwDict
+        {
+            ["field"] = field_name,
+            ["type"] = "select",
+            ["lookup_tpl"] = lookup_tpl,
+            ["select_options_path"] = "/unvalidated_template.sel"
+        };
+
+        string extracted = extractSelectForm(field);
+
+        Assert.AreEqual("", field["select_options_path"]);
+        StringAssert.Contains(extracted, "<~select_TODO select=\"i[TODO]\">");
+        Assert.IsFalse(extracted.Contains("unvalidated_template", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow("inline")]
+    [DataRow("lookup_model")]
+    [DataRow("lookup_table")]
+    public void ExtractedSelectKeepsTheManualFallbackForOtherSources(string source)
+    {
+        var field = new FwDict
+        {
+            ["field"] = "category_id",
+            ["type"] = "select"
+        };
+        if (source == "inline")
+        {
+            field["options"] = new FwDict { ["a"] = "Alpha" };
+        }
+        else
+        {
+            // The existing source precedence wins even when lookup_tpl is also present.
+            field[source] = "Categories";
+            field["lookup_tpl"] = "/choices.sel";
+        }
+
+        string extracted = extractSelectForm(field);
+
+        StringAssert.Contains(extracted, "name=\"item[category_id]\"");
+        StringAssert.Contains(extracted, "<~select_TODO select=\"i[TODO]\">");
+    }
+
+    private static string extractSelectForm(FwDict field)
+    {
+        var fields = new FwList { field };
+        DevCodeGen.makeValueTags(fields);
+        var extractor = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        return extractor.parse_page("/admin/items/show", "/common/form/showform/extract/form.html", new FwDict { ["fields"] = fields });
+    }
+
+    [TestMethod]
     [DataRow("show", "checkbox")]
     [DataRow("showform", "checkbox")]
     [DataRow("show", "switch")]

@@ -326,3 +326,4 @@ Search this compact index before opening full historical task summaries. Each en
 - `summary-2026-09-08-template-selector-cache.md` - Bounded select-template label caching preserves first-match behavior and reloads changed files.
 - `summary-2026-09-08-configured-environment.md` - Consistent host-resolved environment selection with scoped override state and offline fallbacks.
 - `summary-2026-09-08-nullable-conversion-contracts.md` - Nullable conversion inputs and schema-aligned optional Row descriptions and audit IDs.
+- `summary-2026-11-30-extract-static-selector-options.md` - Extracted static select fields now retain safe file-backed options and runtime single/multiple selection, with controller-relative paths and manual-source fallbacks preserved.

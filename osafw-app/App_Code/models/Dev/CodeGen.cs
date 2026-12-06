@@ -1875,6 +1875,29 @@ END" + Environment.NewLine;
                         break;
                     }
 
+                case "select":
+                    {
+                        def["value"] = tag + ">";
+                        def["select_options_path"] = "";
+                        string lookup_tpl = def["lookup_tpl"].toStr();
+                        string field = def["field"].toStr();
+
+                        // Only prepare paths for ordinary file-backed selectors. Model/table
+                        // lookups retain precedence and the existing manual-extraction placeholder.
+                        if (!def.ContainsKey("lookup_table") && !def.ContainsKey("lookup_model")
+                            && Regex.IsMatch(lookup_tpl, @"\A(?:/|\./)?[A-Za-z0-9_-]+(?:[./][A-Za-z0-9_-]+)*\.sel\z")
+                            && Regex.IsMatch(field, @"\A[A-Za-z_][A-Za-z0-9_]*\z"))
+                        {
+                            // Config-relative selectors belong to the controller root; the extracted
+                            // form is one directory below it in showform. Never accept input traversal.
+                            def["select_options_path"] = lookup_tpl.StartsWith('/')
+                                ? lookup_tpl
+                                : "./../" + (lookup_tpl.StartsWith("./") ? lookup_tpl[2..] : lookup_tpl);
+                        }
+
+                        break;
+                    }
+
                 case "checkbox":
                 case "switch":
                     {
