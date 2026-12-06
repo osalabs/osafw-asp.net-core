@@ -48,11 +48,11 @@ public class DevCodeGenTests
     }
 
     [TestMethod]
-    [DataRow("dynamic", "AdminDemosDynamic", "demosdynamic", "FwDynamicController", "GeneratedWidgets")]
-    [DataRow("vue", "AdminDemosVue", "demosvue", "FwVueController", "GeneratedWidgets")]
-    [DataRow("dynamic", "AdminDemosDynamic", "demosdynamic", "FwDynamicController", "ProductDemos")]
-    [DataRow("vue", "AdminDemosVue", "demosvue", "FwVueController", "ProductDemos")]
-    public void CreateController_PreservesTargetNamesAndExcludesDemoValidation(string type, string sourceClass, string sourceFolder, string baseClass, string modelName)
+    [DataRow("dynamic", "AdminDemosDynamic", "demosdynamic", "FwDynamicController", "GeneratedWidgets", false)]
+    [DataRow("vue", "AdminDemosVue", "demosvue", "FwVueController", "GeneratedWidgets", true)]
+    [DataRow("dynamic", "AdminDemosDynamic", "demosdynamic", "FwDynamicController", "ProductDemos", false)]
+    [DataRow("vue", "AdminDemosVue", "demosvue", "FwVueController", "ProductDemos", true)]
+    public void CreateController_PreservesTargetNamesAndExcludesDemoValidation(string type, string sourceClass, string sourceFolder, string baseClass, string modelName, bool rewriteTemplates)
     {
         var repoRoot = TestHelpers.RepoRoot();
         var tempRoot = Path.Combine(Path.GetTempPath(), "osafw-controller-" + Guid.NewGuid().ToString("N"));
@@ -65,6 +65,15 @@ public class DevCodeGenTests
                 Path.Combine(controllerDir, sourceClass + ".cs"));
             Utils.CopyDirectory(Path.Combine(repoRoot, "osafw-app", "App_Data", "template", "admin", sourceFolder),
                 Path.Combine(templateDir, "admin", sourceFolder), true);
+            var targetDir = Path.Combine(templateDir, "admin", modelName.ToLowerInvariant());
+            var oldTemplate = Path.Combine(targetDir, "old-template.html");
+            if (rewriteTemplates)
+            {
+                var targetRelative = Path.GetRelativePath(templateDir, Path.GetFullPath(targetDir));
+                Assert.AreEqual(Path.Combine("admin", modelName.ToLowerInvariant()), targetRelative);
+                Directory.CreateDirectory(targetDir);
+                File.WriteAllText(oldTemplate, "Replace me.");
+            }
             var fw = TestHelpers.CreateFw(new Dictionary<string, string?>
             {
                 ["appSettings:site_root"] = tempRoot,
@@ -74,7 +83,7 @@ public class DevCodeGenTests
             var entity = new FwDict
             {
                 ["model_name"] = modelName, ["table"] = "generated_widgets", ["is_fw"] = true,
-                ["controller"] = new FwDict { ["url"] = $"/Admin/{modelName}", ["title"] = "Widgets", ["type"] = type },
+                ["controller"] = new FwDict { ["url"] = $"/Admin/{modelName}", ["title"] = "Widgets", ["type"] = type, ["rwtpl"] = rewriteTemplates },
                 ["fields"] = new FwList
                 {
                     Field("id", "int", 0, isNullable: false, isIdentity: true),
@@ -92,8 +101,70 @@ public class DevCodeGenTests
             StringAssert.Contains(source, "public override void init(FW fw)");
             Assert.IsFalse(source.Contains("Validate(") || source.Contains("validation-") || source.Contains("DemoOnly"));
             Assert.IsTrue(db.IsMenuWritten);
-            var config = File.ReadAllText(Path.Combine(templateDir, "admin", modelName.ToLowerInvariant(), "config.json"));
+            Assert.IsFalse(File.Exists(oldTemplate));
+            var config = File.ReadAllText(Path.Combine(targetDir, "config.json"));
             Assert.IsFalse(config.Contains("Validation demo:") || config.Contains("validation-both"));
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("dynamic", "/Admin/DemosDynamic", false)]
+    [DataRow("vue", "/Admin/DemosVue/", true)]
+    [DataRow("dynamic", "/Admin", true)]
+    [DataRow("vue", "/Admin/DemosVue/Generated", false)]
+    public void CreateController_RejectsOverlappingDemoTemplateDestination(string type, string url, bool rewriteTemplates)
+    {
+        var sourceClass = type == "vue" ? "AdminDemosVue" : "AdminDemosDynamic";
+        var sourceFolder = sourceClass["Admin".Length..].ToLowerInvariant();
+        var repoRoot = TestHelpers.RepoRoot();
+        var tempRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "osafw-controller-" + Guid.NewGuid().ToString("N")));
+        var controllerDir = Path.Combine(tempRoot, "App_Code", "controllers");
+        var templateDir = Path.Combine(tempRoot, "App_Data", "template");
+        var sourceDir = Path.Combine(templateDir, "admin", sourceFolder);
+        var targetDir = Path.GetFullPath(templateDir + url.ToLowerInvariant());
+        var targetRelative = Path.GetRelativePath(templateDir, targetDir);
+        Assert.IsTrue(targetRelative == "admin" || targetRelative.StartsWith("admin" + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+
+        Directory.CreateDirectory(controllerDir);
+        try
+        {
+            var sourcePath = Path.Combine(controllerDir, sourceClass + ".cs");
+            File.Copy(Path.Combine(repoRoot, "osafw-app", "App_Code", "controllers", sourceClass + ".cs"), sourcePath);
+            Utils.CopyDirectory(Path.Combine(repoRoot, "osafw-app", "App_Data", "template", "admin", sourceFolder), sourceDir, true);
+            var sourceFile = File.ReadAllText(sourcePath);
+            var sourceConfigPath = Path.Combine(sourceDir, "config.json");
+            var sourceConfig = File.ReadAllText(sourceConfigPath);
+            var sentinelPath = Path.Combine(sourceDir, "source-sentinel.html");
+            var sentinel = "Source template: " + url;
+            File.WriteAllText(sentinelPath, sentinel);
+
+            var fw = TestHelpers.CreateFw(new Dictionary<string, string?>
+            {
+                ["appSettings:site_root"] = tempRoot,
+                ["appSettings:template"] = templateDir,
+                ["appSettings:log"] = Path.Combine(tempRoot, "main.log")
+            });
+            var entity = new FwDict
+            {
+                ["model_name"] = "GeneratedWidgets", ["table"] = "generated_widgets", ["is_fw"] = true,
+                ["controller"] = new FwDict { ["url"] = url, ["title"] = "Widgets", ["type"] = type, ["rwtpl"] = rewriteTemplates },
+                ["fields"] = new FwList
+                {
+                    Field("id", "int", 0, isNullable: false, isIdentity: true),
+                    Field("iname", "varchar", 80, isNullable: false)
+                }
+            };
+            var db = new MenuDb();
+            var ex = Assert.ThrowsExactly<UserException>(() => new DevCodeGen(fw, db).createController(entity, []));
+            StringAssert.Contains(ex.Message, "source demo template");
+            Assert.AreEqual(sourceFile, File.ReadAllText(sourcePath));
+            Assert.AreEqual(sourceConfig, File.ReadAllText(sourceConfigPath));
+            Assert.AreEqual(sentinel, File.ReadAllText(sentinelPath));
+            Assert.IsFalse(db.IsMenuWritten);
         }
         finally
         {

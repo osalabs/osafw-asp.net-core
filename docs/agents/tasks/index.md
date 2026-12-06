@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-scaffold-preserve-template-source.md` - Prevented controller scaffolding from copying over, into, or above its selected demo template source.
 - `summary-2026-11-30-controller-scaffold-marker-replacement.md` - Preserved explicit scaffold names containing demo template markers.
 - `summary-2026-11-30-scaffold-preserve-control-attributes.md` - Preserves all configured control attributes in Dev Tools scaffolding.
 - `summary-2026-11-30-extract-checkbox-binding.md` - Bound extracted static read-only checkboxes to their configured field.

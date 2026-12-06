@@ -29,7 +29,7 @@ dotnet run --project osafw-app -- scaffold --help
 
 The controller command requires the model to be compiled. A normal second `dotnet run` rebuilds automatically after a separate model command; build first only when using `--no-build`. Controller type options are `dynamic`, `vue`, `lookup`, and `api`. The `api` option is reserved for future support; until an API-specific template exists, selecting it reports that it is not yet available and exits before generating files or database rows.
 
-The command defaults `ASPNETCORE_ENVIRONMENT` to `Development` only when neither ASP.NET Core nor .NET environment is already selected, and it refuses to run unless the resolved application settings have `IS_DEV=true`. Existing generated model/controller source or controller template directories are preserved unless `--force` is explicit. Report targets are always preserved when they already exist.
+The command defaults `ASPNETCORE_ENVIRONMENT` to `Development` only when neither ASP.NET Core nor .NET environment is already selected, and it refuses to run unless the resolved application settings have `IS_DEV=true`. Existing generated model/controller source or controller template directories are preserved unless `--force` is explicit. Choose a controller URL whose template directory is separate from the demo source directory for its type. Report targets are always preserved when they already exist.
 
 Exit code `0` means success or help, `1` means generation/runtime failure, `2` means invalid command usage, and `3` means the resolved environment is not allowed to scaffold.
 
