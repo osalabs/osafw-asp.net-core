@@ -379,6 +379,53 @@ public class FwModelLookupTests
     }
 
     [TestMethod]
+    public void SortByCheckedPrio_HandlesNumericPrioritiesAndMissingLink()
+    {
+        var model = BuildModel(new FakeDb());
+        model.field_prio = "prio";
+        var rows = model.sortByCheckedPrio(
+        [
+            new() { ["id"] = 1, ["is_checked"] = true, ["_link"] = new FwDict { ["prio"] = 10 } },
+            new() { ["id"] = 2, ["is_checked"] = false },
+            new() { ["id"] = 3, ["is_checked"] = true, ["_link"] = new FwDict { ["prio"] = 2 } },
+        ]);
+
+        CollectionAssert.AreEqual(new[] { 3, 1, 2 }, rows.Select(row => row["id"].toInt()).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ListLinkedByMainId_OrdersCheckedOptionsWithOptionalPriority(bool isPrioritized)
+    {
+        var db = new FakeDb();
+        db.Results.Enqueue(
+        [
+            new DBRow(new FwDict { ["id"] = 1, ["iname"] = "Later priority", ["status"] = 0 }),
+            new DBRow(new FwDict { ["id"] = 3, ["iname"] = "First unchecked", ["status"] = 0 }),
+            new DBRow(new FwDict { ["id"] = 4, ["iname"] = "First tie", ["status"] = 0 }),
+            new DBRow(new FwDict { ["id"] = 2, ["iname"] = "Second tie", ["status"] = 0 }),
+            new DBRow(new FwDict { ["id"] = 5, ["iname"] = "Second unchecked", ["status"] = 0 }),
+        ]);
+        var fw = TestHelpers.CreateFw();
+        fw.db = db;
+        var junction = new JunctionModel(fw, new LookupModel(fw),
+        [
+            new DBRow(new FwDict { ["main_id"] = 10, ["lookup_key"] = 1, ["prio"] = 10 }),
+            new DBRow(new FwDict { ["main_id"] = 10, ["lookup_key"] = 2, ["prio"] = 2 }),
+            new DBRow(new FwDict { ["main_id"] = 10, ["lookup_key"] = 4, ["prio"] = 2 }),
+        ])
+        {
+            field_prio = isPrioritized ? "prio" : "",
+        };
+
+        var rows = junction.listLinkedByMainId(10);
+
+        var expected = isPrioritized ? new[] { 4, 2, 1, 3, 5 } : new[] { 1, 4, 2, 3, 5 };
+        CollectionAssert.AreEqual(expected, rows.Select(row => row["id"].toInt()).ToArray());
+    }
+
+    [TestMethod]
     public void ListLinkedByMainId_UsesNormalizedOptionIdForCustomLookupKey()
     {
         var fw = TestHelpers.CreateFw();
