@@ -65,7 +65,8 @@
             },
             checkedAll: {
                 get: function () {
-                    return this.fwStore.list_rows.length > 0 && this.fwStore.list_rows.length === Object.keys(this.fwStore.hchecked_rows).length;
+                    const { list_rows, hchecked_rows, field_id } = this.fwStore;
+                    return list_rows.length > 0 && list_rows.every(row => hchecked_rows[row[field_id]]);
                 },
                 set: function (val) {
                     this.cb_check_all = val;

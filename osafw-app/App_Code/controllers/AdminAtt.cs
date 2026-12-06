@@ -105,7 +105,8 @@ public class AdminAttController : FwAdminController
         if (item["is_image"].toInt() == 1)
             ps["url_m"] = model.getUrl(id, "m");
 
-        ps["select_options_att_categories_id"] = fw.model<AttCategories>().listSelectOptions();
+        ps["select_options_att_categories_id"] = fw.model<AttCategories>().listSelectOptions(
+            selected_id: id > 0 ? item["att_categories_id"] : null);
 
         return ps;
     }

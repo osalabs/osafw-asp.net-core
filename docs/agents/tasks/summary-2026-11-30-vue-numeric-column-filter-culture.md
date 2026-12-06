@@ -1,0 +1,5 @@
+# Preserve numeric values in Vue column filters
+
+- Vue's native number inputs send JSON numbers for numeric filter clauses. The shared column-filter parser now uses decoded decimals and integers directly for the existing decimal query parameters. This keeps a JSON value such as `1.25` from becoming `125` on a comma-decimal server. The existing invariant parsing for string values and raw filter header state are preserved.
+- The focused `JsonNumberConditions_BindValuesIndependentlyOfCurrentCulture` regression failed for numeric JSON under `de-DE` and `fr-FR` before the change, while the legacy string control passed (run `200b724d43c948aa90385fdae2773225`). The tests check decimal equality, negative range bounds, an integer bound, raw header data, and filter activation.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~FwDynamicControllerColumnFilterTests'` passed all 31 cases with zero build warnings or errors (run `24a85a6357d849d1b8cbf6bf1f283e11`). Verification inspected the production filter SQL and parameters in an offline controller fixture.

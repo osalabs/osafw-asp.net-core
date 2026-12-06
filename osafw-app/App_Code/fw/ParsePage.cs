@@ -1152,7 +1152,7 @@ public class ParsePage
                 }
                 if (attr_count > 0 && hattrs.ContainsKey("nl2br"))
                 {
-                    value = Regex.Replace(value, @"\r?\n", "<br>");
+                    value = Regex.Replace(value, @"\r\n?|\n", "<br>");
                     attr_count -= 1;
                 }
                 if (attr_count > 0 && hattrs.ContainsKey("lower"))
@@ -1458,6 +1458,8 @@ public class ParsePage
             FwDict parent_hf = [];
             desc = _parse_page("", hf, desc, parent_hf, attrs, recursionDepth);
 
+            string str_checked = value == sel_value ? " checked='checked' " : "";
+
             if (!attrs.ContainsKey("noescape"))
             {
                 value = Utils.htmlescape(value);
@@ -1465,12 +1467,6 @@ public class ParsePage
             }
 
             string name_id = name + "$" + i.ToString();
-            string str_checked = "";
-
-            if (value == sel_value)
-            {
-                str_checked = " checked='checked' ";
-            }
 
             // 'Bootstrap 3 style
             // If delim = "inline" Then

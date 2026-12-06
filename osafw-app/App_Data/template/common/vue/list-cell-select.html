@@ -19,8 +19,8 @@
                 :disabled="col.disabled"
                 @focus="onFocus"
                 @blur="$emit('blur', $event)">
-            <option v-if="col.is_option0" value="0"></option>
-            <option v-if="col.is_option_empty" value=""></option>
+            <option v-if="col.is_option0" value="0">{{col.option0_title ?? ''}}</option>
+            <option v-if="col.is_option_empty" value="">{{col.option0_title ?? ''}}</option>
             <option v-for="lrow in options"
                     :key="col.field_name+'#'+lrow.id"
                     :value="lrow.id">
