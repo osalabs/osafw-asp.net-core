@@ -227,10 +227,9 @@
 
             if (cd.types.contains && cd.types.contains('text/html') || cd.types.indexOf && cd.types.indexOf('text/html') > -1) {
               var data = cd.getData('text/html');
-              var bodyHtml = /<body.*?>([\s\S]*)<\/body>/.exec(data)[1];
+              var body = /<body\b[^>]*>([\s\S]*)<\/body>/i.exec(data);
 
-              //console.log('data before:', bodyHtml)
-              data = turndownService.turndown(bodyHtml);
+              data = turndownService.turndown(body ? body[1] : data);
               //console.log('data after:', data)
 
               //data = toMarkdown(data, { gfm: true });

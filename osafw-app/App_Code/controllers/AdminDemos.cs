@@ -90,7 +90,15 @@ public class AdminDemosController : FwAdminController
 
         // read dropdowns lists from db
         var item = ps["i"] as FwDict ?? [];
-        ps["select_options_parent_id"] = model.listSelectOptionsParent();
+        var parent_category_id = item["parent_demo_dicts_id"].toInt();
+        FwDict? parent_filter = null;
+        if (parent_category_id > 0)
+        {
+            parent_filter = DB.h("demo_dicts_id", parent_category_id);
+        }
+
+        ps["select_options_parent_id"] = model.listSelectOptionsParent(
+            DB.h("lookup_params", "parent"), parent_filter, item["parent_id"]);
         ps["select_options_demo_dicts_id"] = model_related.listSelectOptions();
         ps["dict_link_auto_id_iname"] = model_related.iname(item["dict_link_auto_id"]);
         ps["multi_datarow"] = model_related.listWithChecked(item["dict_link_multi"].toStr());
