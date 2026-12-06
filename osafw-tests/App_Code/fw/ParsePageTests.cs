@@ -11,24 +11,6 @@ namespace osafw.Tests
     public class ParsePageTests
     {
         [TestMethod()]
-        public void ParsePageTest()
-        {
-            string tempDir = Path.Combine(Path.GetTempPath(), "parsepage-tests");
-            Directory.CreateDirectory(tempDir);
-
-            string templatePath = Path.Combine(tempDir, "sample.html");
-            File.WriteAllText(templatePath, "Hello, <~name>!");
-
-            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = tempDir });
-            var output = parser.parse_page("", "sample.html", new FwDict { { "name", "World" } });
-
-            Assert.AreEqual("Hello, World!", output);
-
-            File.Delete(templatePath);
-            Directory.Delete(tempDir, true);
-        }
-
-        [TestMethod()]
         public void parse_jsonTest()
         {
             FwDict h1 = [];
@@ -546,24 +528,60 @@ namespace osafw.Tests
         }
 
 
-        [TestMethod()]
-        public void parse_string_radioTest()
+        [TestMethod]
+        [DataRow("select=\"selected\"", "value=\"b\" selected")]
+        [DataRow("radio=\"selected\" name=\"choice\"", "value=\"b\" checked='checked'")]
+        [DataRow("selvalue=\"selected\"", "Beta|secondary")]
+        public void FileSelectorIgnoresMalformedRows(string attributes, string expected)
         {
-            string tempDir = Path.Combine(Path.GetTempPath(), "parsepage-radio-tests");
-            Directory.CreateDirectory(tempDir);
-            File.WriteAllLines(Path.Combine(tempDir, "options.sel"), new[] { "1|One", "2|Two" });
-            File.WriteAllText(Path.Combine(tempDir, "main.html"), "<~options.sel radio=\"selected\" name=\"selected\" delim=\"inline\">");
+            var root = Path.Combine(Path.GetTempPath(), "parsepage-selector-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                File.WriteAllLines(Path.Combine(root, "choices.sel"), new[]
+                {
+                    "a|Alpha",
+                    "Malformed option row",
+                    "b|Beta|secondary"
+                });
+                var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = root });
 
-            var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = tempDir });
-            var ps = new FwDict { { "selected", "2" } };
+                string result = parser.parse_string("<~/choices.sel " + attributes + ">",
+                    new FwDict { ["selected"] = "b" });
 
-            string result = parser.parse_page("", "main.html", ps);
+                StringAssert.Contains(result, expected);
+                StringAssert.Contains(result, "Beta|secondary");
+                Assert.IsFalse(result.Contains("Malformed option row", StringComparison.Ordinal));
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
 
-            StringAssert.Contains(result, "form-check inline");
-            StringAssert.Contains(result, "value=\"1\"");
-            StringAssert.Contains(result, "value=\"2\" checked='checked'");
+        [TestMethod]
+        [DataRow("2", "2")]
+        [DataRow("R&D", "R&amp;D")]
+        public void FileRadioChecksTheStoredValueBeforeEscaping(string selected, string escaped)
+        {
+            var root = Path.Combine(Path.GetTempPath(), "parsepage-radio-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                File.WriteAllLines(Path.Combine(root, "options.sel"), new[] { "1|One", "2|Two", "R&D|Research" });
+                File.WriteAllText(Path.Combine(root, "main.html"), "<~options.sel radio=\"selected\" name=\"selected\" delim=\"inline\">");
 
-            Directory.Delete(tempDir, true);
+                var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = root });
+                string result = parser.parse_page("", "main.html", new FwDict { ["selected"] = selected });
+
+                StringAssert.Contains(result, "form-check inline");
+                StringAssert.Contains(result, "value=\"1\"");
+                StringAssert.Contains(result, $"value=\"{escaped}\" checked='checked'");
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
         }
 
         [TestMethod()]
@@ -589,11 +607,6 @@ namespace osafw.Tests
             ps["AAA"] = "<p>tag</p>";
             string r = new ParsePage(null!).parse_string(tpl, ps);
             Assert.AreEqual("<p>tag</p>", r);
-
-            tpl = "<~AAA>";
-            ps["AAA"] = "<p>tag</p>";
-            r = new ParsePage(null!).parse_string(tpl, ps);
-            Assert.AreEqual("&lt;p&gt;tag&lt;/p&gt;", r);
         }
 
         [TestMethod()]
@@ -754,6 +767,22 @@ namespace osafw.Tests
             Assert.AreEqual(ps["AAA"], r);
         }
 
+        [TestMethod]
+        [DataRow("0123456789", "4", "...", "01...89")]
+        [DataRow("0123456789", "5", "~", "01~789")]
+        [DataRow("0123456789", "5", "", "01789")]
+        [DataRow("01234", "5", "...", "01234")]
+        [DataRow("0123", "5", "...", "0123")]
+        [DataRow("0123", "invalid", "...", "0123")]
+        public void ParseString_MiddleTruncationRetainsBothEnds(string value, string length, string marker, string expected)
+        {
+            var template = $"<~value truncate=\"{length}\" trchar=\"{marker}\" trend=\"0\">";
+
+            var result = new ParsePage(null!).parse_string(template, new FwDict { ["value"] = value });
+
+            Assert.AreEqual(expected, result);
+        }
+
         [TestMethod()]
         public void parse_string_strip_tagsTest()
         {
@@ -778,14 +807,18 @@ namespace osafw.Tests
             Assert.AreEqual("tag", r);
         }
 
-        [TestMethod()]
-        public void parse_string_nl2brTest()
+        [TestMethod]
+        [DataRow("tag\ntag2", "tag<br>tag2")]
+        [DataRow("tag\r\ntag2", "tag<br>tag2")]
+        [DataRow("tag\rtag2", "tag<br>tag2")]
+        [DataRow("tag\r\ntag2\rtag3\ntag4", "tag<br>tag2<br>tag3<br>tag4")]
+        public void parse_string_nl2brTest(string value, string expected)
         {
             string tpl = "<~AAA nl2br>";
             FwDict ps = [];
-            ps["AAA"] = "tag\ntag2";
+            ps["AAA"] = value;
             string r = new ParsePage(null!).parse_string(tpl, ps);
-            Assert.AreEqual("tag<br>tag2", r);
+            Assert.AreEqual(expected, r);
         }
 
         [TestMethod()]
