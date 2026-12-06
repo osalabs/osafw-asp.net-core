@@ -624,9 +624,10 @@ Cherry
   - Real datetimes are still timezone-converted before formatting, so midnight `datetime` values can legitimately move to the previous or next day for another user timezone.
 - `truncate` - truncates a variable to a character length (default 80), optionally - append trchar if truncated, truncate at word boundary (trword), truncate at end or in the middle (trend)
   - `<~tag truncate="80" trchar="..." trword="1" trend="1">` - default values
+  - For `trend="0"`, `truncate` counts the source characters kept from the two ends. The marker is inserted between them.
 - `strip_tags` - remove any html tags from value, use with `noescape`
 - `trim` - remove leading and trailing space from value
-- `nl2br` - convert newline chars to `<br>`
+- `nl2br` - convert LF, CRLF, and CR line endings to `<br>`
 - `count` - ouput count of elements in value instead of value (for arrays only)
 - `lower` - convert value to lowercase
 - `upper` - convert value to uppercase
@@ -779,6 +780,9 @@ Remote modals focus the first visible form control after fetched content is load
 Before replacing modal content or removing a modal, `fw-modal.js` calls `fw.disposeComponents(scope)`. Custom components that attach DOM outside their own scope or need explicit cleanup should either register a component `dispose(scope)` callback or listen for the bubbling `fw-dispose` event.
 
 #### Select/Option List Templates (`/common/sel`)
+
+Selector files use `value|label` rows. ParsePage skips rows without a pipe separator and keeps any later pipes as part of the label.
+
 - **sel/access_level.sel**: List of access levels for user roles. Usage: `<select><~/common/sel/access_level.sel select="access_level"></select>`.
 - **sel/country.sel**: List of countries. Usage: `<select><~/common/sel/country.sel select="country"></select>`.
 - **sel/state.sel**: List of US states. Usage: `<select><~/common/sel/state.sel select="state"></select>`.
@@ -871,6 +875,8 @@ Used for the add/edit (form) page. Typical files:
 
 ## Select-template label lookups
 
+When loading option lists, `FormUtils.selectTplOptions` skips rows without a pipe separator. It keeps the order of valid rows and treats any later pipes as part of the label. To provide a blank label for a value, use `value|`.
+
 `FormUtils.selectTplName` caches parsed labels for up to 128 canonical template paths. Each lookup checks the file's UTC modification time and length; replacing a file must change at least one of these values. Deleted files invalidate their cached labels. A temporary read failure retains the last successful parse until the file can be read again. A file with no successful parse returns an empty label on failure.
 
-Lines use `value|description`. Malformed lines and empty descriptions are skipped, language markers are removed, and the first nonempty description for a duplicate value wins. Values match exactly, including whitespace and case. Relative template paths still require a base path. Resolved paths must remain under the configured template directory. Cache entries are shared by path across configuration scopes and contain only the unlocalized template labels.
+For single-label lookups, lines use `value|description`. Malformed lines and empty descriptions are skipped, language markers are removed, and the first nonempty description for a duplicate value wins. Values match exactly, including whitespace and case. Relative template paths still require a base path. Resolved paths must remain under the configured template directory. Cache entries are shared by path across configuration scopes and contain only the unlocalized template labels.

@@ -91,14 +91,18 @@ To enable SQLite:
 
 1. Define `isSQLite` in `osafw-app/osafw-app.csproj` or pass `-p:DefineConstants=isSQLite` when building.
 2. The project file includes the `Microsoft.Data.Sqlite` package automatically when `isSQLite` is defined.
-3. Configure the main database:
+3. Configure `appSettings.db.main` in the applicable `appsettings*.json` file:
 
 ```json
-"db": {
-  "main": {
-    "connection_string": "Data Source=App_Data/db/osafw.sqlite;Mode=ReadWriteCreate;Foreign Keys=True;Default Timeout=30;Pooling=True;",
-    "type": "SQLite",
-    "timezone": "UTC"
+{
+  "appSettings": {
+    "db": {
+      "main": {
+        "connection_string": "Data Source=App_Data/db/osafw.sqlite;Mode=ReadWriteCreate;Foreign Keys=True;Default Timeout=30;Pooling=True;",
+        "type": "SQLite",
+        "timezone": "UTC"
+      }
+    }
   }
 }
 ```
@@ -121,11 +125,13 @@ Fresh schema files are destructive initialization inputs, not upgrade scripts: t
 - SQLite scans only `osafw-app/App_Data/sql/sqlite/updates/` and does not replay SQL Server updates.
 - MySQL scans the SQL Server/root update folder first, then `osafw-app/App_Data/sql/mysql/updates/`; a same-named MySQL file overrides the root file.
 
-When a schema change applies to a provider, update its fresh-install schema and add the provider-appropriate additive script. Verify the exact runtime/provider path rather than assuming SQL syntax or schema parity. The default test run does not compile SQLite-only tests; for SQLite changes, run a focused variant such as:
+When a schema change applies to a provider, update its fresh-install schema and add the provider-appropriate additive script. Verify the exact runtime/provider path rather than assuming SQL syntax or schema parity. A bare `dotnet test` run omits SQLite-only tests. The repository test runner's default Fast profile includes them. For a focused Fast run:
 
 ```powershell
-dotnet test osafw-tests/osafw-tests.csproj -p:DefineConstants=isSQLite
+pwsh -NoProfile -File scripts/test.ps1 -Filter 'FullyQualifiedName~SQLiteFwTests'
 ```
+
+Use `-p:EnableSqliteTests=true` when running the test project directly.
 
 ## API summary
 
