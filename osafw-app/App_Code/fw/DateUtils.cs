@@ -167,6 +167,10 @@ public class DateUtils
         return null;
     }
 
+    /// <summary>
+    /// Parses SQL dates and datetimes using the Gregorian calendar. The result has an unspecified time zone,
+    /// or is null when the value is missing or invalid.
+    /// </summary>
     public static DateTime? SQL2Date(string str)
     {
         DateTime? result = null;
@@ -177,7 +181,7 @@ public class DateUtils
         // Only accept SQL formats
         if (isDateSQL(str))
         {
-            if (DateTime.TryParse(str, out DateTime tmpdate))
+            if (DateTime.TryParse(str, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime tmpdate))
                 result = tmpdate;
         }
         return result;

@@ -668,7 +668,7 @@ class DevEntityBuilder
     public static string tablenameToModel(string table_name)
     {
         string result = "";
-        string[] pieces = table_name.Split('_');
+        string[] pieces = table_name.Split('_', StringSplitOptions.RemoveEmptyEntries);
         foreach (string piece in pieces)
             result += Utils.capitalize(piece);
         return result;

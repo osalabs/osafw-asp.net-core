@@ -454,6 +454,7 @@ public abstract class FwModel : IDisposable
 
     /// <summary>
     /// Converts user-facing form values to database-ready values before add/update.
+    /// Exact empty strings clear nullable numeric fields.
     /// </summary>
     /// <param name="item">Mutable field dictionary keyed by database field name.</param>
     public virtual void convertUserInput(FwDict item)
@@ -469,10 +470,9 @@ public abstract class FwModel : IDisposable
             var fw_type = field_schema["fw_type"].toStr();
             //var fw_subtype = field_schema["fw_subtype"].toStr();
 
-            if (fw_type == "int"
+            if ((fw_type is "int" or "float" or "decimal")
                 && field_schema["is_nullable"].toBool()
-                && item[fieldname] is string intValue
-                && intValue.Length == 0)
+                && item[fieldname] is string { Length: 0 })
             {
                 item[fieldname] = DBNull.Value;
             }
