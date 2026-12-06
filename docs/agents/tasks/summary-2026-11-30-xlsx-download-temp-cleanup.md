@@ -1,0 +1,5 @@
+# Remove temporary XLSX files after a download
+
+- The browser export deletes its own generated XLSX file after the response send completes or fails. The file remains available throughout the send. Explicit file output stays owned by the caller, and the existing successful-download housekeeping still runs.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~ExportNativeExcel_DownloadRemovesTemporaryWorkbook'` found a leftover workbook in both the successful and failed send cases before the fix (run `4202372332c349feb134b276f51648e7`) and passed both afterward (run `75ff70fbf18b474b949cca2bfc4df757`). The regression exercises the export and HTTP response path, checks workbook bytes and headers, and verifies the original send error.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Fast -Filter 'FullyQualifiedName~ConvUtilsTests'` passed all six tests with zero build warnings or errors (run `13f77c64cbcf4c16b57543ddffa55f2b`). The tests use a dedicated temporary directory and in-memory responses.

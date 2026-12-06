@@ -555,6 +555,21 @@ public class VueInteractionBackendTests
         }
     }
 
+    [TestMethod]
+    public void VuePageKeepsRecordScreenWhenControllerMatchesMountPath()
+    {
+        var (fw, _, controller) = buildController(basicSaveDefinition([], "title"));
+        fw.request.Method = "GET";
+        fw.request.Headers.Accept = "text/html";
+        fw.request.PathBase = "/portal";
+        fw.request.Path = "/portal/7";
+
+        var page = controller.IndexAction();
+
+        Assert.AreEqual("view", page["screen"]);
+        Assert.AreEqual("7", page["id"]);
+    }
+
     private static FwDict basicSaveDefinition(FwList fields, string saveFields) => new()
     {
         ["is_dynamic_showform"] = true,
