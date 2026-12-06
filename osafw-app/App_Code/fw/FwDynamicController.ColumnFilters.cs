@@ -268,6 +268,20 @@ public partial class FwDynamicController
 
     private void prepareListColumnFilterHeader(FwDict header, FwDict filter)
     {
+        if (filter["type"].toStr() == "date_range")
+        {
+            // The browser needs an IANA ID. Keep the server's UTC fallback for invalid profile zones.
+            var browser_timezone = DateUtils.TZ_UTC;
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(fw.userTimezone, out var zone))
+            {
+                if (zone.HasIanaId)
+                    browser_timezone = zone.Id;
+                else if (TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var iana))
+                    browser_timezone = iana;
+            }
+            filter["quick_timezone"] = browser_timezone;
+        }
+
         filter["search_value"] = header["search_value"];
         var rawSearch = filter["search_value"].toStr();
         var parsed = Utils.jsonDecodeDict(rawSearch);
@@ -279,7 +293,10 @@ public partial class FwDynamicController
 
         if (filter["type"].toStr() is "multi_select" or "autocomplete")
         {
-            var values = listColumnFilterValuesFrom(filter["values_csv"]);
+            var rawValues = filter["values_csv"];
+            if (filter["type"].toStr() == "autocomplete" && filter["blank_op"].toStr().Length == 0)
+                rawValues = parsed?["values"] ?? rawValues;
+            var values = listColumnFilterValuesFrom(rawValues);
             filter["values_count"] = values.Count;
             filter["selected_options"] = listColumnFilterSelectedOptions(filter, values);
         }
@@ -761,6 +778,16 @@ public partial class FwDynamicController
 
     private static bool tryGetListColumnFilterNumber(object? raw, out decimal value)
     {
+        switch (raw)
+        {
+            case decimal number:
+                value = number;
+                return true;
+            case long integer:
+                value = integer;
+                return true;
+        }
+
         value = 0;
         var str = raw.toStr().Trim();
         return str.Length > 0 && decimal.TryParse(str, NumberStyles.Number, CultureInfo.InvariantCulture, out value);

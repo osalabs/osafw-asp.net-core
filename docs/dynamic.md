@@ -24,6 +24,7 @@ Common config keys include:
 - `related_field_name` – related id field
 - `list_view` – table or SQL used for listing
 - `is_dynamic_index` – enable dynamic list with `view_list_defaults` and `view_list_map`
+- `view_list_map` – field-to-label map for the list and for CSV/XLS export headers. Use plain labels such as `Last, First`.
 - `is_dynamic_index_edit` – allow inline editing (`list_edit`, `edit_list_defaults`)
 - `view_list_custom` – fields visible by default
 - `list_calculated_fields` – virtual list fields and the source columns needed to calculate them
@@ -125,7 +126,7 @@ Supported types are `text`, `date_range`, `multi_select`, `autocomplete`, `numbe
 
 Text filters preserve the legacy `search[field]` syntax (`abc`, `=abc`, `!=abc`, `!abc`, `^abc` for starts-with, `$abc` for ends-with, `!^abc` for does-not-start-with, and `!$abc` for does-not-end-with) and also accept JSON such as `{"type":"text","op":"starts_with","value":"abc"}`. Number conditions support `equal`, `not_equal`, `gte`, `lte`, inclusive `from`/`to`, and strict `not_between_from`/`not_between_to`. Typed filters submit JSON through the same `search[field]` key and are converted to parameterized SQL server-side.
 
-`fields` is optional. When it is omitted, Dynamic infers typed filters for visible simple fields from form definitions and table schema. Fields declared in `list_calculated_fields` are always non-filterable. Other aliases, dotted fields, and expressions need an explicit entry. `filter_field` can point a visible list alias to the real simple list column used in SQL predicates. `lookup_model`, `lookup_tpl`, and inline `options` reuse the same option conventions as form fields; lookup models load active rows by default, so use explicit `type: "autocomplete"` for large lookup tables. Date range filters use user-local date input and apply the framework timezone rules for real datetime columns; set `is_date_only: true` when a datetime-backed field is semantically a date-only UI value.
+`fields` is optional. When it is omitted, Dynamic infers typed filters for visible simple fields from form definitions and table schema. Fields declared in `list_calculated_fields` are always non-filterable. Other aliases, dotted fields, and expressions need an explicit entry. `filter_field` can point a visible list alias to the real simple list column used in SQL predicates. `lookup_model`, `lookup_tpl`, and inline `options` reuse the same option conventions as form fields; lookup models load active rows by default, so use explicit `type: "autocomplete"` for large lookup tables. Date range filters use user-local date input and apply the framework timezone rules for real datetime columns; set `is_date_only: true` when a datetime-backed field is semantically a date-only UI value. Date shortcuts use the profile timezone and fill editable date fields. Applying a shortcut saves the chosen calendar dates.
 
 To customize an inferred filter, add the field under `list_column_filters.fields` and override only the parts that differ:
 
@@ -1040,6 +1041,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 #### type: number
 - Template: `/common/form/showform/number.html`.
 - Options: `min`, `max`, `step`, `maxlength`, `placeholder`, `required`, `validate` (`isfloat`), `class_control`, `attrs_control`.
+- Vue renders existing comma-decimal strings in editable number fields using the native decimal point. It recognizes digits on both sides of a single comma, with an optional leading minus and an optional exponent. Supply ungrouped values because a single comma between digits is always treated as a decimal separator. The form keeps the original string until the user edits the field.
 - Common sample:
 ```json
 {
@@ -1356,7 +1358,9 @@ Remote modals focus the first visible form control after content loads. Use `dat
 #### type: date_combo
 - Template: `/common/form/showform/date_combo.html`.
 - Options: `class_control` (applies to all three selects), plus layout keys.
-- Save behavior: normalizes the combined value to SQL `YYYY-MM-DD`.
+- In classic Dynamic forms, a required date combo must submit all three parts of a valid date. Set `required: true` or include the field in the controller's `required_fields`. The classic save applies the combined date after inserting a new row, so its database column needs to allow NULL or have an insert default.
+- Save behavior: normalizes the combined value to SQL `YYYY-MM-DD`. A completed day, month, and year must form a valid calendar date.
+- In Vue inline editing, the cell keeps incomplete or invalid date parts until the date can be saved. Selecting a blank part can clear a saved optional date.
 - Common sample:
 ```json
 {
@@ -1379,6 +1383,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 #### type: datetime_popup
 - Template: `/common/form/showform/datetime_popup.html`.
 - Options: `default_time` (preselects time part), `class_control`, `attrs_control`, plus layout keys.
+- Choosing a different day keeps the existing time. A blank date-time uses the configured `default_time`.
 - Save behavior: keeps datetime semantics and converts between `fw.userTimezone` and UTC.
 - Backing DB notes: use ordinary `datetime`/`datetime2` for DB-local wall-time storage normalized by the framework, `_utc` field names for UTC instants that must not be shifted through the DB timezone, and SQL Server `datetimeoffset` when the stored value must retain an offset-aware instant.
 - Common sample:
@@ -1419,7 +1424,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 
 #### type: time
 - Template: `/common/form/showform/time.html`.
-- Options: `min`, `max`, `step`, `required`, `class_control`, `attrs_control`. On save, values are converted to seconds; set `conv: "time_from_seconds"` in the Show configuration to display seconds as `HH:mm:ss`.
+- Supports `min`, `max`, `step`, `required`, `class_control`, and `attrs_control`. Values are saved in whole seconds. In classic ShowForm, use `conv: "time_from_seconds"` to format stored seconds. Set a native step such as `1` to preserve seconds on edit. The default native step is 60 seconds.
 - Common sample:
 ```json
 {
@@ -1428,6 +1433,8 @@ Remote modals focus the first visible form control after content loads. Use `dat
   "label": "Start Time"
 }
 ```
+In Vue edit forms and editable list cells, set a native step such as `1` to display and enter seconds. The default input displays hours and minutes. Saves use whole seconds.
+
 - Full sample for second-based storage:
 ```json
 {
@@ -1436,7 +1443,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
   "label": "Duration",
   "min": "00:00",
   "max": "12:00",
-  "step": "00:05",
+  "step": 300,
   "help_text": "Saved as seconds; pair with conv:\"time_from_seconds\" on Show"
 }
 ```
@@ -1491,6 +1498,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 #### type: att_files_edit
 - Template: `/common/form/showform/att_files.html`.
 - Options: `att_category` (filter uploads/listing), `att_post_prefix` (defaults to field name), `att_upload_url` (defaults to `/Controller/(SaveAttFiles)/{id}`), `multiple`, `fwentity` (entity code to auto-create in Att), plus layout keys.
+- Set `multiple` to accept several files in one chooser selection or drop. By default, the chooser and drop area accept one file at a time.
 - Common sample:
 ```json
 {

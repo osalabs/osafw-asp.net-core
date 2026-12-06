@@ -26,3 +26,5 @@ No browser or provider integration is required for this pure extraction/renderin
 ## Review / residual limits
 
 The implementation owner inspected the complete scoped diff against the consumer-contract and security-boundary criteria, including the established Extract call chain and template reader. Independent review and supplemental summary audit remain with the primary agent. No claim is made that inline/model-backed extraction, unusual field/path syntax, or filesystem-link policy is supported by this change.
+
+- Reconciled extraction with the checkbox binding on master. CodeGen prepares the validated selector path and the existing extraction template emits the directive for the generated form. All 118 CodeGen and ParsePage tests passed, including extraction followed by runtime rendering.

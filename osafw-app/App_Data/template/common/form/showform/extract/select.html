@@ -1,7 +1,7 @@
 <select id="<~field>" name="item[<~field>]" class="form-select <~class_control>" <~/common/attr/multiple if="multiple"> <~attrs_control noescape>>
   <~option0 if="is_option0" inline><option value="0"><~option0_title default="- select -"></option></~option0>
   <~option_empty if="is_option_empty" inline><option value=""><~option0_title default="- select -"></option></~option_empty>
-  <~select_options_tag noescape>
-  <~./select_np unless="select_options_tag" noparse>
+  <~file_options if="select_options_path" inline><~selector_open inline><</~selector_open>~<~select_options_path> select="i[<~field>]"<~multiple_options if="multiple" inline> multi</~multiple_options>></~file_options>
+  <~./select_np unless="select_options_path" noparse>
 </select>
 <~/common/form/showform/help_block if="help_text">
