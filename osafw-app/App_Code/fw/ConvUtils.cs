@@ -538,7 +538,9 @@ public class ConvUtils
                 }
 
                 _WorksheetPart.Worksheet = new Worksheet();
-                _WorksheetPart.Worksheet.Append(xlxsAutoSizeCells(rows, fields));
+                var columns = xlxsAutoSizeCells(rows, fields);
+                if (columns.HasChildren)
+                    _WorksheetPart.Worksheet.Append(columns);
                 _WorksheetPart.Worksheet.Append(_SheetData);
             }
 
@@ -552,7 +554,15 @@ public class ConvUtils
 
         if (is_browser)
         {
-            fw.fileResponse(fileName, out_filename + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "attachment");
+            try
+            {
+                fw.fileResponse(fileName, out_filename + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "attachment");
+            }
+            finally
+            {
+                Utils.deleteFile(fileName);
+            }
+
             Utils.cleanupTmpFiles();
         }
 
