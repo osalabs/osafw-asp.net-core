@@ -1296,6 +1296,77 @@ public class VueInteractionBrowserTests
     }
 
     [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
+    public async Task InlineNumberRendersCommaDecimalAndPreservesCancelAndPatchValues()
+    {
+        var browser = await Browser();
+        var page = await Page(browser, "<list-table v-if='fwStore.is_list_edit'></list-table>", isRealListCells: true);
+        await page.EvaluateAsync("""
+            () => {
+                const fields = [
+                    {field:'ffloat', type:'number', label:'Float', min:0, max:2, step:0.25},
+                    {field:'precise', type:'number', label:'Precision', step:'any'},
+                    {field:'grouped', type:'number', label:'Grouped', step:'any'},
+                    {field:'description', type:'input', label:'Description'},
+                    {field:'level', type:'range', label:'Level', min:0, max:10, step:1}
+                ];
+                window.inlinePatches = [];
+                testStore.XSS = 'list-token';
+                testStore.api.get = async (path, {query}) => {
+                    if (path !== '' || query.is_list_edit !== true) throw new Error('Expected an editable list request');
+                    return {
+                        is_list_edit:true,
+                        list_headers:fields.map(({field,label}) => ({field_name:field, field_name_visible:label})),
+                        showform_fields:fields,
+                        list_rows:[{
+                            id:'7', ffloat:'1,25', precise:'0.100000000000000000001',
+                            grouped:'1.234,56', description:'1,25', level:'3'
+                        }],
+                        count:1
+                    };
+                };
+                testStore.api.patch = async (id, request) => {
+                    inlinePatches.push({id, request:JSON.parse(JSON.stringify(request))});
+                    return {id};
+                };
+                testStore.is_list_edit = true;
+            }
+            """);
+
+        var amount = page.Locator("#cell-7-ffloat");
+        Assert.AreEqual("1.25", await amount.InputValueAsync());
+        Assert.AreEqual("0.25", await amount.GetAttributeAsync("step"));
+        Assert.IsTrue(await amount.EvaluateAsync<bool>("input => input.validity.valid"));
+        Assert.AreEqual("0.100000000000000000001", await page.Locator("#cell-7-precise").InputValueAsync());
+        Assert.AreEqual("", await page.Locator("#cell-7-grouped").InputValueAsync());
+        Assert.AreEqual("1,25", await page.Locator("#cell-7-description").InputValueAsync());
+        Assert.AreEqual("3", await page.Locator("#cell-7-level").InputValueAsync());
+        Assert.AreEqual("1,25", await page.EvaluateAsync<string>("() => testStore.list_rows[0].ffloat"));
+
+        await amount.FillAsync("1.75");
+        await amount.PressAsync("Escape");
+        Assert.AreEqual("1.25", await amount.InputValueAsync());
+        Assert.AreEqual("1,25", await page.EvaluateAsync<string>("() => testStore.list_rows[0].ffloat"));
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => inlinePatches.length"));
+
+        await amount.FillAsync("1.50");
+        await amount.PressAsync("Enter");
+        await page.WaitForFunctionAsync("() => inlinePatches.length === 1");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("""
+            () => {
+                const {id, request} = inlinePatches[0];
+                return id === '7' && request.XSS === 'list-token' && request.item.ffloat === 1.5
+                    && Object.keys(request.item).length === 1;
+            }
+            """));
+
+        await amount.FillAsync("");
+        await amount.PressAsync("Enter");
+        await page.WaitForFunctionAsync("() => inlinePatches.length === 2");
+        Assert.IsTrue(await page.EvaluateAsync<bool>("() => inlinePatches[1].request.item.ffloat === ''"));
+        await AssertNoClientErrors(page);
+    }
+
+    [TestMethod, TestCategory("VueBrowser"), TestCategory("Browser")]
     public async Task InlineTextEnterSavesOnceAndMovesFocus()
     {
         var browser = await Browser();

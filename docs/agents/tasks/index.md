@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-vue-inline-number-culture.md` - Keep localized decimal values visible in stock Vue inline list number editors.
 - `summary-2026-11-30-vue-native-number-display-culture.md` - Fixed comma-decimal rendering in Vue number fields while preserving the original row data and save types.
 - `summary-2026-11-30-sql-date-invariant-calendar.md` - Parsed canonical SQL dates with the Gregorian calendar under non-Gregorian server cultures.
 - `summary-2026-11-30-classic-date-combo-values.md` - Restored saved and submitted selections for each classic Dynamic date-combo field.

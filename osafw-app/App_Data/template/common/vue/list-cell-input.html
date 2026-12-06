@@ -120,6 +120,9 @@
                     if (this.inputType === 'datetime-local') {
                         return AppUtils.formatDateTimeLocalInput(value);
                     }
+                    if (this.inputType === 'number') {
+                        return AppUtils.formatNumberInput(value);
+                    }
                     return value;
                 },
                 set(newValue) {
