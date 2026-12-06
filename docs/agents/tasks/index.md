@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-attachment-picker-drop.md` - Added modal-scoped single-file drop through the existing Classic multipart picker; preserved category/selection/keyboard behavior and rejected duplicate or multi-file drops.
 - `summary-2026-11-30-attachment-picker-retry.md` - Restored attachment-picker upload feedback and same-file retry after JSON, HTTP, and network failures; preserved multipart and selection behavior in focused browser checks.
 - `summary-2026-11-30-classic-autocomplete-label.md` - Associated classic Dynamic autocomplete labels with the visible textbox and verified accessible names and focus in Chromium.
 - `summary-2026-11-30-classic-modal-autocomplete.md` - Initialized classic autocomplete in remotely loaded modals and disposed framework-owned widgets on close.
