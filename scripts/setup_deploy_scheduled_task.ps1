@@ -23,7 +23,14 @@ function Test-IsAdministrator {
 function Get-FullSetupPath {
     param([Parameter(Mandatory = $true)][string]$Path)
 
-    return [System.IO.Path]::GetFullPath($Path).TrimEnd("\")
+    $fullPath = [System.IO.Path]::GetFullPath($Path)
+    $trimmedPath = $fullPath.TrimEnd("\")
+    $rootPath = [System.IO.Path]::GetPathRoot($fullPath)
+    if ($trimmedPath -eq $rootPath.TrimEnd("\")) {
+        return $fullPath
+    }
+
+    return $trimmedPath
 }
 
 function ConvertTo-TaskTitle {

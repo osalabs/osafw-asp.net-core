@@ -17,8 +17,6 @@ $modal.find('select[name="item[att_categories_id]"]').on('change', function(e){
 });
 
 $modal.find('input[type=file]').on('change', function(e){
-    $modal.find('.msg-button').hide();
-    $modal.find('.msg-uploading').removeClass('d-none');
     $modal.find('form').submit();
 });
 
@@ -33,10 +31,9 @@ $modal.find('form').ajaxForm({
             fw.error("Please select file first!");
             return false;
         }
-    // The array of form data takes the following form:
-    // [ { name: 'username', value: 'jresig' }, { name: 'password', value: 'secret' } ]
 
-    // return false to cancel submit
+        $modal.find('.msg-button').hide();
+        $modal.find('.msg-uploading').removeClass('d-none');
     },
     success  : function (data) {
         if (!data.error){
@@ -45,5 +42,13 @@ $modal.find('form').ajaxForm({
         }else{
             fw.error(data.error?.message??'Server error');
         }
+    },
+    error: function (response) {
+        fw.error(response.responseJSON?.error?.message ?? 'Server error');
+    },
+    complete: function () {
+        $modal.find('.msg-button').show();
+        $modal.find('.msg-uploading').addClass('d-none');
+        $modal.find('input[type=file]').val('');
     }
 });
