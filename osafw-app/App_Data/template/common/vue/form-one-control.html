@@ -346,7 +346,7 @@
              :key="lrow.id"
              class="form-check"
              :class="def.is_inline ? 'form-check-inline' : ''">
-            <input type="radio" :id="controlId+'-'+index" class="form-check-input" :value="lrow.id" v-model="value">
+            <input type="radio" :id="controlId+'-'+index" :name="controlId" class="form-check-input" :value="lrow.id" v-model="value">
             <label class="form-check-label" :for="controlId+'-'+index">{{lrow.iname}}</label>
         </div>
     </template>
@@ -356,7 +356,7 @@
              :key="lrow.id"
              class="form-check"
              :class="def.is_inline ? 'form-check-inline' : ''">
-            <input type="radio" :id="controlId+'-'+index" class="form-check-input" :value="lrow.id" v-model="value">
+            <input type="radio" :id="controlId+'-'+index" :name="controlId" class="form-check-input" :value="lrow.id" v-model="value">
             <label class="form-check-label" :for="controlId+'-'+index">{{lrow.iname}}</label>
         </div>
     </template>
@@ -471,7 +471,14 @@
             },
             inputValue: {
                 get() {
-                    return this.def.type === 'datetime_local' ? AppUtils.formatDateTimeLocalInput(this.value) : this.value;
+                    const value = this.value;
+                    if (this.def.type === 'datetime_local') {
+                        return AppUtils.formatDateTimeLocalInput(value);
+                    }
+                    if (this.def.type === 'number' && this.fwStore.current_screen !== 'view') {
+                        return AppUtils.formatNumberInput(value);
+                    }
+                    return value;
                 },
                 set(new_value) {
                     this.value = new_value;
@@ -495,10 +502,10 @@
             },
             timeValue: {
                 get() {
-                    return AppUtils.formatTime(this.value);
+                    return AppUtils.formatTime(this.value, AppUtils.timeStepIncludesSeconds(this.def.step));
                 },
                 set(new_value) {
-                    this.$emit('update-form-field', { field: this.def.field, value: AppUtils.timeToSeconds(new_value) });
+                    this.$emit('update-form-field', { field: this.def.field, value: AppUtils.timeToSeconds(new_value, true) });
                 }
             },
             multi_rows() {
@@ -780,6 +787,11 @@
                 this.is_dragover = false;
                 const files = e.dataTransfer?.files;
                 if (!files || !files.length) return;
+                if (!this.$refs.fileInput?.multiple && files.length > 1) {
+                    Toast('`Please drop one file at a time.`', { theme: 'text-bg-warning' });
+                    return;
+                }
+
                 await this.uploadFiles(files);
             },
             async uploadFiles(files) {
