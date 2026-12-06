@@ -891,6 +891,46 @@ public class AdminSettingsControllerTests
         CollectionAssert.AreEquivalent(expectedCategories, categories.Select(row => row["icat"].toStr()).ToArray());
     }
 
+    [TestMethod]
+    public void SaveUserViews_EnforcesPostAndTokenAndReloadsOnlyCurrentUserDensity()
+    {
+        using var fixture = new TransferFixture();
+        fixture.Fw.request.Headers.Accept = "application/json";
+        fixture.Db.insert("user_views", DB.h("icode", "/Admin/Settings", "add_users_id", 2, "density", "table-normal"));
+        fixture.Fw.FORM["density"] = "table-dense";
+        fixture.Fw.route.method = "GET";
+        fixture.Fw.request.Method = "GET";
+        Assert.ThrowsExactly<AuthException>(() => fixture.Controller.SaveUserViewsAction());
+        fixture.Fw.route.method = "POST";
+        fixture.Fw.request.Method = "POST";
+        fixture.Fw.FORM["XSS"] = "wrong";
+        Assert.ThrowsExactly<AuthException>(() => fixture.Controller.SaveUserViewsAction());
+        fixture.Fw.FORM.Remove("XSS");
+        Assert.ThrowsExactly<AuthException>(() => fixture.Controller.SaveUserViewsAction());
+        fixture.Fw.FORM["XSS"] = "token";
+        foreach (string density in new[] { "", "table", "table-sm table-dense" })
+        {
+            fixture.Fw.FORM["density"] = density;
+            Assert.ThrowsExactly<UserException>(() => fixture.Controller.SaveUserViewsAction());
+        }
+        Assert.AreEqual(1, fixture.Db.value("user_views", DB.h(), "count(*)").toInt());
+
+        foreach (string density in new[] { "table-dense", "table-normal", "table-sm" })
+        {
+            fixture.Fw.FORM["density"] = density;
+            var response = fixture.Controller.SaveUserViewsAction();
+            Assert.IsTrue(((FwDict)response!["_json"]!)["success"].toBool());
+            Assert.AreEqual(density, fixture.Db.value("user_views", DB.h("icode", "/Admin/Settings", "add_users_id", 1), "density").toStr());
+            Assert.AreEqual("table-normal", fixture.Db.value("user_views", DB.h("add_users_id", 2), "density").toStr());
+
+            var reloaded = new AdminSettingsController();
+            reloaded.init(fixture.Fw);
+            var state = reloaded.IndexAction()!;
+            Assert.AreEqual(density, ((FwDict)state["list_user_view"]!)["density"].toStr());
+        }
+        Assert.AreEqual(2, fixture.Db.value("user_views", DB.h(), "count(*)").toInt());
+    }
+
     private sealed class TransferFixture : IDisposable
     {
         private readonly string path;
@@ -935,6 +975,23 @@ public class AdminSettingsControllerTests
                   upd_users_id INTEGER DEFAULT 0
                 );
                 CREATE UNIQUE INDEX UX_settings_icode ON settings (icode);
+                """);
+            Db.exec("""
+                CREATE TABLE user_views (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  icode TEXT NOT NULL,
+                  iname TEXT NOT NULL DEFAULT '',
+                  fields TEXT NOT NULL DEFAULT '',
+                  is_system INTEGER NOT NULL DEFAULT 0,
+                  is_shared INTEGER NOT NULL DEFAULT 0,
+                  density TEXT NOT NULL DEFAULT '',
+                  widths TEXT NOT NULL DEFAULT '{}',
+                  status INTEGER NOT NULL DEFAULT 0,
+                  add_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                  add_users_id INTEGER NOT NULL DEFAULT 0,
+                  upd_time DATETIME,
+                  upd_users_id INTEGER
+                )
                 """);
             Db.exec("CREATE TABLE fwkeys (id INTEGER PRIMARY KEY AUTOINCREMENT, itype INTEGER NOT NULL, iname TEXT NOT NULL, XmlValue TEXT NOT NULL, upd_time DATETIME)");
             var context = TestHelpers.CreateHttpContext("settings-controller-tests");

@@ -33,6 +33,7 @@
 		this.element = $(element);
 		this.format = DPGlobal.parseFormat(options.format||this.element.data('date-format')||'mm/dd/yyyy');
 		this.autoclose = options.autoclose ? true : false;
+		this.preserveTime = options.preserveTime === true;
 		this.picker = $(DPGlobal.template)
 							.appendTo('body')
 							.on({
@@ -151,15 +152,22 @@
 			this.picker.attr('style','');
 		},
 
-		set: function() {
+		set: function(isCalendarChange) {
 			var formated = DPGlobal.formatDate(this.date, this.format);
-			if (!this.isInput) {
-				if (this.component){
-					this.element.find('input').prop('value', formated);
+			var $input = this.isInput ? this.element : this.component && this.element.find('input');
+			if ($input) {
+				var inputValue = formated;
+				if (isCalendarChange && this.preserveTime) {
+					var previousValue = $input.prop('value') || '';
+					var timeStart = previousValue.search(/\s+\d{1,2}:\d{2}/);
+					if (timeStart >= 0) {
+						inputValue += previousValue.slice(timeStart);
+					}
 				}
+				$input.prop('value', inputValue);
+			}
+			if (!this.isInput) {
 				this.element.data('date', formated);
-			} else {
-				this.element.prop('value', formated);
 			}
 		},
 
@@ -315,7 +323,7 @@
 									DPGlobal.modes[this.viewMode].navStep * (target[0].className === 'prev' ? -1 : 1)
 								);
 								this.fill();
-								this.set();
+								this.set(true);
 								break;
 						}
 						break;
@@ -337,7 +345,7 @@
 						}
 						this.showMode(-1);
 						this.fill();
-						this.set();
+						this.set(true);
 						break;
 					case 'td':
 						if (target.is('.day') && !target.is('.disabled')){
@@ -352,7 +360,7 @@
 							this.date = new Date(year, month, day,0,0,0,0);
 							this.viewDate = new Date(year, month, Math.min(28, day),0,0,0,0);
 							this.fill();
-							this.set();
+							this.set(true);
 							this.element.trigger({
 								type: 'changeDate',
 								date: this.date,

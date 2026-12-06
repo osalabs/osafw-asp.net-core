@@ -43,6 +43,8 @@ namespace osafw.Tests
             Assert.IsFalse(FormUtils.isPhone("123.456.7890"));
             Assert.IsTrue(FormUtils.isPhone("(123) 456-7890"));
             Assert.IsFalse(FormUtils.isPhone("123-456-7890 ext123"));
+            Assert.IsFalse(FormUtils.isPhone("(123 456-7890"));
+            Assert.IsFalse(FormUtils.isPhone("123) 456-7890"));
 
         }
 
@@ -423,7 +425,7 @@ namespace osafw.Tests
             var tmpDir = Path.Combine(Path.GetTempPath(), "formutils-tpl", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tmpDir);
             var tplPath = Path.Combine(tmpDir, "status.sel");
-            File.WriteAllText(tplPath, "a|Active\nb|`Inactive`");
+            File.WriteAllText(tplPath, "a|Active\nMissing separator\nb|`Inactive`|Archived\nc|");
 
             var settings = FwConfig.GetCurrentSettings();
             var previousTemplate = settings.TryGetValue("template", out object? value) ? value : null;
@@ -434,9 +436,11 @@ namespace osafw.Tests
                 var name = FormUtils.selectTplName("/status.sel", "b");
                 var options = FormUtils.selectTplOptions("/status.sel");
 
-                Assert.AreEqual("Inactive", name);
-                Assert.HasCount(2, options);
+                Assert.AreEqual("Inactive|Archived", name);
+                Assert.HasCount(3, options);
                 Assert.AreEqual("a", (options[0] as FwDict)?["id"]);
+                Assert.AreEqual("Inactive|Archived", (options[1] as FwDict)?["iname"]);
+                Assert.AreEqual("", (options[2] as FwDict)?["iname"]);
             }
             finally
             {
@@ -477,6 +481,9 @@ namespace osafw.Tests
         {
             Assert.AreEqual("01:05", FormUtils.intToTimeStr(3900));
             Assert.AreEqual(3660, FormUtils.timeStrToInt("01:01"));
+            Assert.AreEqual(3720, FormUtils.timeStrToInt("1:2"));
+            Assert.AreEqual(86400, FormUtils.timeStrToInt("24:00"));
+            Assert.AreEqual(3667, FormUtils.timeStrToInt("01:01:07.999"));
 
             FwDict item = new() { { "occurred", new DateTime(2024, 1, 1, 3, 15, 10) } };
             Assert.IsTrue(FormUtils.timeToForm(item, "occurred"));
@@ -501,6 +508,7 @@ namespace osafw.Tests
 
             var combined = FormUtils.formTimeToDate("2024-01-01", "01:30");
             Assert.AreEqual(new DateTime(2024, 1, 1, 1, 30, 0), combined);
+            Assert.AreEqual(new DateTime(2024, 1, 1, 1, 30, 7), FormUtils.formTimeToDate("2024-01-01", "01:30:07"));
         }
 
         [TestMethod]
@@ -604,6 +612,12 @@ namespace osafw.Tests
             StringAssert.StartsWith(asc.Trim(), "[nm]");
             StringAssert.EndsWith(desc.Trim(), "asc");
             StringAssert.Contains(desc, "[created]");
+
+            sortmap["mixed"] = "created DESC, id ASC, status";
+            Assert.AreEqual("[created] DESC, [id] ASC, [status]",
+                FormUtils.sqlOrderBy(db, "mixed", "asc", sortmap).TrimEnd());
+            Assert.AreEqual("[created] asc, [id] desc, [status] desc",
+                FormUtils.sqlOrderBy(db, "mixed", "desc", sortmap));
         }
     }
 }
