@@ -439,7 +439,7 @@ public class FwReports : FwModel<FwReports.Row>
         {
             var name = def["name"].toStr();
             var value = f[name].toStr();
-            if (!is_frozen && string.IsNullOrEmpty(value))
+            if (!is_frozen && shouldApplyParamDefault(def, f))
                 value = resolveParamDefault(def, userDateFormat);
 
             if (string.IsNullOrEmpty(value))
@@ -738,7 +738,9 @@ ORDER BY {lookupDb.qid("iname")}";
             case "lookup_tpl":
                 return value;
             case "number":
-                if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var decimalValue)
+                // Native number inputs can send exponents without group separators.
+                if (!decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var decimalValue)
+                    && !decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out decimalValue)
                     && !decimal.TryParse(value, NumberStyles.Number, CultureInfo.CurrentCulture, out decimalValue))
                     throw new UserException("Invalid decimal number for @" + name);
                 return decimalValue;
@@ -757,6 +759,14 @@ ORDER BY {lookupDb.qid("iname")}";
             default:
                 return value;
         }
+    }
+
+    /// <summary>Preserves an explicit All selection on an optional lookup.</summary>
+    internal static bool shouldApplyParamDefault(FwDict def, FwDict filters)
+    {
+        var name = def["name"].toStr();
+        return string.IsNullOrEmpty(filters[name].toStr())
+            && (!filters.ContainsKey(name) || def["required"].toBool() || !isLookupParamType(def["type"].toStr()));
     }
 
     /// <summary>

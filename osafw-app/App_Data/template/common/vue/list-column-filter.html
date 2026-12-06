@@ -54,13 +54,13 @@
         </button>
         <div class="dropdown-menu p-2 shadow fw-column-filter-menu">
             <template v-if="filterType==='date_range'">
-                <select class="form-select form-select-sm mb-2" v-model="blankOp">
+                <select aria-label="`Date range mode`" class="form-select form-select-sm mb-2" v-model="blankOp">
                     <option value="">`date range`</option>
                     <option value="blank">`blank`</option>
                     <option value="not_blank">`not blank`</option>
                 </select>
-                <input type="date" class="form-control form-control-sm mb-2" v-model="from">
-                <input type="date" class="form-control form-control-sm mb-2" v-model="to">
+                <input type="date" aria-label="`From date`" class="form-control form-control-sm mb-2" v-model="from">
+                <input type="date" aria-label="`To date`" class="form-control form-control-sm mb-2" v-model="to">
                 <div class="btn-group btn-group-sm w-100 mb-2" role="group">
                     <button type="button" class="btn btn-sm btn-outline-secondary" title="Today" @click="quick('today')">`Today`</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" title="Last 7 days" @click="quick('week')">`Week`</button>
@@ -333,7 +333,10 @@
                 }
 
                 if (this.filterType === 'autocomplete') {
-                    const values = this.valuesText.split(',').map(v => v.trim()).filter(v => v.length);
+                    // Selected and restored options may contain commas in their labels.
+                    const values = this.valuesText === this.values.join(',')
+                        ? this.values
+                        : this.valuesText.split(',').map(v => v.trim()).filter(v => v.length);
                     return values.length ? { type: 'autocomplete', values: values } : null;
                 }
 
@@ -362,7 +365,10 @@
                 return null;
             },
             setAutocompleteValue(value) {
-                this.valuesText = value || this.valuesText;
+                if (!value) return;
+
+                this.values = [value];
+                this.valuesText = value;
             },
             quick(mode) {
                 const today = this.formatDate(new Date(), this.filter.quick_timezone);
