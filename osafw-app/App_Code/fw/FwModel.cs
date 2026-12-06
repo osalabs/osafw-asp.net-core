@@ -606,7 +606,8 @@ public abstract class FwModel : IDisposable
                 item_compare = new(item);
                 item_compare.Remove(field_status);
             }
-            item_changes = FormUtils.changesOnly(item_compare, item_old);
+            var sql_server_schema = db.dbtype == DB.DBTYPE_SQLSRV ? table_schema : null;
+            item_changes = FormUtils.changesOnly(item_compare, item_old, sql_server_schema);
         }
 
         if (!string.IsNullOrEmpty(field_upd_time))

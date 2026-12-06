@@ -708,8 +708,14 @@ public class FormUtils
     /// leave in only those item keys, which are absent/different from itemold
     /// </summary>
     /// <remarks>Submitted timestamps include the time in the comparison. Date-only submissions compare calendar dates.</remarks>
-    /// TODO: if itemold has a bit field, it returned from db as "True", but item from the form as "1" - so it's always different
-    public static FwDict changesOnly(FwDict item, FwDict itemold)
+    public static FwDict changesOnly(FwDict item, FwDict itemold) => changesOnly(item, itemold, null);
+
+    /// <summary>Returns submitted values that differ from the existing row.</summary>
+    /// <param name="item">Submitted values.</param>
+    /// <param name="itemold">Existing row values.</param>
+    /// <param name="sql_server_schema">Cached SQL Server column metadata keyed by lowercase field name, if available.</param>
+    /// <remarks>The schema allows equivalent form and stored representations of BIT values to compare equal.</remarks>
+    public static FwDict changesOnly(FwDict item, FwDict itemold, FwDict? sql_server_schema)
     {
         var result = new FwDict();
 
@@ -717,6 +723,13 @@ public class FormUtils
         {
             object? vnew = item[key];
             object? vold = itemold.TryGetValue(key, out object? value) ? value : null;
+
+            var is_equivalent_bit = (vnew is "1" && vold is "True") || (vnew is "0" && vold is "False");
+            if (is_equivalent_bit && sql_server_schema?[key.ToLowerInvariant()] is FwDict column_schema
+                && column_schema["fw_subtype"] is "bit")
+            {
+                continue;
+            }
 
             var is_timestamp = vnew switch
             {

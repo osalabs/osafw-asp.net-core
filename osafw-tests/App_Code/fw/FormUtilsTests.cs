@@ -555,6 +555,24 @@ namespace osafw.Tests
         }
 
         [TestMethod]
+        public void ChangesOnly_UsesSqlServerBitMetadataWhenSupplied()
+        {
+            var submitted = new FwDict { ["IsEnabled"] = "1", ["label"] = "1" };
+            var stored = new FwDict { ["IsEnabled"] = "True", ["label"] = "True" };
+            var schema = new FwDict
+            {
+                ["isenabled"] = new FwDict { ["fw_subtype"] = "bit" },
+                ["label"] = new FwDict { ["fw_subtype"] = "nvarchar" }
+            };
+
+            Assert.HasCount(2, FormUtils.changesOnly(submitted, stored));
+
+            var changes = FormUtils.changesOnly(submitted, stored, schema);
+            Assert.HasCount(1, changes);
+            Assert.AreEqual("1", changes["label"]);
+        }
+
+        [TestMethod]
         public void ChangesOnly_DistinguishesTimestampEditsFromDateOnlyFormValues()
         {
             var stored = new DateTime(2024, 1, 1, 13, 45, 0, DateTimeKind.Utc);

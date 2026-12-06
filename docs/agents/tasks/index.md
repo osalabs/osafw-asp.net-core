@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-bit-audit-equivalent-values.md` - Suppress false record history updates from equivalent SQL Server BIT values.
 - `summary-2026-11-30-scaffold-boolean-display.md` - Scaffolded nonnullable Boolean Show fields as Yes/No, preserved nullable blanks/static extraction, and verified Dynamic/Vue generation, Chromium rendering and disposable SQLite CLI output.
 - `summary-2026-11-30-validate-email-apostrophe-local-part.md` - Allows ordinary apostrophes in account email addresses.
 - `summary-2026-11-30-vue-relative-lookup-template.md` - Resolved controller-relative selector files and configured plaintext Show labels in Vue.
