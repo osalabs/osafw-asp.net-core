@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-dynamic-demo-list-flags.md` - Demonstrated Yes/No Boolean labels using the Dynamic demo custom list cell.
 - `summary-2026-11-30-markdown-paste-fragments.md` - Fixed conversion of pasted formatted HTML fragments in the classic Markdown editor.
 - `summary-2026-11-30-route-pathbase-matching.md` - Preserved application-relative controller names and record IDs under PathBase.
 - `summary-2026-11-30-settings-density-save.md` - Saved Admin Settings list density with POST/token guards, current-user preferences and reload rendering; preserved form-based density controls.
