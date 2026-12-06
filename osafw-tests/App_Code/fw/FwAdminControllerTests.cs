@@ -17,6 +17,7 @@ public class FwAdminControllerTests
     {
         public int Added { get; private set; }
         public int Updated { get; private set; }
+        public int? MissingId { get; init; }
 
         public StubModel() : base() => table_name = "stub";
 
@@ -37,7 +38,7 @@ public class FwAdminControllerTests
             return true;
         }
 
-        public override DBRow one(int id) => new DBRow(new FwDict { ["id"] = id.toStr(), ["iname"] = "existing" });
+        public override DBRow one(int id) => id == MissingId ? [] : new DBRow(new FwDict { ["id"] = id.toStr(), ["iname"] = "existing" });
     }
 
     private class TestAdminController : FwAdminController
@@ -52,6 +53,16 @@ public class FwAdminControllerTests
         }
     }
 
+    private class TestDynamicGoController : FwDynamicController
+    {
+        public TestDynamicGoController(FW fw, StubModel model)
+        {
+            init(fw);
+            model0 = model;
+            base_url = "/admin/items";
+        }
+    }
+
     private static (FW fw, StubModel model, TestAdminController controller) BuildController(bool expectJson = false)
     {
         var fw = TestHelpers.CreateFw();
@@ -63,6 +74,52 @@ public class FwAdminControllerTests
         TestHelpers.RegisterModel(fw, (Users)new StubUsers());
         var controller = new TestAdminController(fw, model);
         return (fw, model, controller);
+    }
+
+    [TestMethod]
+    [DataRow("Office ::: 17 ::: 42", true, 0, 42)]
+    [DataRow("Office ::: 17 ::: 42", false, 0, 17)]
+    [DataRow("Office ::: 17 ::: 42", true, 42, 0)]
+    [DataRow("Office ::: 17 ::: 2147483647", true, 0, int.MaxValue)]
+    [DataRow("Office ::: 17 ::: 2147483648", true, 0, 17)]
+    [DataRow("Office ::: 17 ::: 42X", true, 0, 17)]
+    [DataRow("Office ::: 17 ::: 042", true, 0, 17)]
+    [DataRow("Warehouse ::: 68", true, 0, 68)]
+    public void ClassicQuickSearchGoUsesFinalCanonicalIdForSelectionOnly(string s, bool is_selected, int missingId, int expectedId)
+    {
+        foreach (var is_dynamic in new[] { false, true })
+        {
+            using var fw = TestHelpers.CreateFw();
+            fw.route.method = "GET";
+            TestHelpers.RegisterModel(fw, (Users)new StubUsers());
+            fw.FORM["s"] = s;
+            fw.FORM["is_edit"] = "1";
+            fw.FORM["related_id"] = "8";
+            fw.FORM["return_url"] = "/admin/parent";
+            fw.FORM["return_title"] = "Parent";
+            if (is_selected)
+                fw.FORM["is_quick_search_selection"] = "1";
+            var model = new StubModel { MissingId = missingId };
+
+            var result = is_dynamic
+                ? new TestDynamicGoController(fw, model).GoAction()
+                : new TestAdminController(fw, model).GoAction();
+
+            if (expectedId > 0)
+            {
+                Assert.AreEqual(expectedId, result["id"]);
+                StringAssert.StartsWith(result["_redirect"].toStr(), $"/admin/items/{expectedId}/edit?");
+            }
+            else
+            {
+                Assert.IsNull(result["id"]);
+                StringAssert.StartsWith(result["_redirect"].toStr(), "/admin/items/?dofilter=1&f[s]=" + Utils.urlescape(s));
+            }
+
+            StringAssert.Contains(result["_redirect"].toStr(), "related_id=8");
+            StringAssert.Contains(result["_redirect"].toStr(), "return_url=" + Utils.urlescape("/admin/parent"));
+            StringAssert.Contains(result["_redirect"].toStr(), "return_title=Parent");
+        }
     }
 
     [TestMethod]
