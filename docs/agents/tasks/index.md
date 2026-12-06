@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-vue-form-date-combo-no-provisional-save.md` - Keeps unfinished dates out of Vue form autosave.
 - `summary-2026-11-30-vue-numeric-column-filter-culture.md` - Keep Vue numeric column filter values independent of server culture.
 - `summary-2026-11-30-vue-list-edit-pane-current-row.md` - Keep the latest Vue quick edit record and loading state when record requests overlap.
 - `summary-2026-11-30-model-multi-uses-field-id.md` - Uses the configured model identity for batch record lookup.

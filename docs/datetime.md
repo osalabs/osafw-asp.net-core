@@ -76,6 +76,7 @@ Use `FwController.modelAddOrUpdate` plus `FwModel.convertUserInput(item)` before
 - `datetimeoffset` fields -> parsed like `datetime`, then passed as UTC `DateTimeOffset` values.
 - `datetime_local` Dynamic/Vue controls submit browser-native `YYYY-MM-DDTHH:mm`; the backend treats that as a user-local datetime and uses the same UTC save pipeline.
 - Dynamic form fields with type `date`, `date_popup`, or `date_combo` are normalized to SQL `YYYY-MM-DD` on save even if the backing DB column is `datetime`, so semantically date-only fields do not pick up per-user timezone shifts later.
+- Vue edit and quick-edit date combos keep unfinished dates local. Autosave keeps the existing date until you choose a valid replacement or deliberately clear an optional date.
 
 Notes:
 - If a value is already a `DateTime` (UTC) or `DB.NOW`, form conversion leaves it alone; DB helpers resolve `DB.NOW` with field metadata so `_utc` fields use current UTC time.
