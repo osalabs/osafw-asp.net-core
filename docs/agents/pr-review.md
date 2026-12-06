@@ -24,7 +24,7 @@ Obtain the PR's repository, number, target branch, current base and head commit 
 
    A localized browser interaction fix can qualify for merge eligibility with a focused regression in a real browser. Exercise the affected component and verify the user-visible outcome. For response-order fixes, include an older response arriving late and verify that it cannot change the active view or its loading state.
 
-   Agents handle routine test maintenance within the implementation and review loop. For a runner fix that changes which stages can pass, verify a legitimate selection and a control that must still fail, such as a filter that matches nothing.
+   Agents handle routine test and test runner maintenance within the implementation and review loop. Check that the fix preserves required verification and identifiable regression coverage. For a runner fix that affects test selection or pass criteria, verify a legitimate selection and a control that must still fail, such as a filter that matches nothing. Route changes to required verification or enforcement to the owner.
 
 4. Apply the following dispositions in order. Record the technical verdict separately. A clean technical review can still leave a decision for the owner. Review the published head for the PR record. Local-only fixes stay pending until an authorized push and review of the resulting head.
 
@@ -51,6 +51,12 @@ When publishing is authorized, replace only the following marked section in the 
 **Verification** — commands or check links, results and relevant omissions
 <!-- pr-review:end -->
 ```
+
+## Unattended intake
+
+Set the repository's intake cap in the policy as a positive whole number in `limits.maxPendingOwnerPullRequests`. The framework starts at 10. Use the live PR inventory for the configured target and count active PRs that require a human decision or action to proceed, including drafts and blocked PRs when they need that input. An owner may explicitly park a PR outside the active queue. An eligible PR waiting on automated work frees its slot once review establishes that no human action is required.
+
+Before starting or assigning more work, account for those PRs and reserve a slot for each in-flight task whose disposition is unknown or still requires human action. Coordinate the count and reservations across workers and count each task once as it moves into the PR queue. Pause intake when the cap is reached or the queue cannot be established. Continue authorized review, fixes and merges for work in progress and report the pending decisions that hold intake. Resume when the live count and reservations leave capacity and the objective remains authorized. Completed PRs free capacity regardless of the cumulative number opened.
 
 ## Merge and copied applications
 

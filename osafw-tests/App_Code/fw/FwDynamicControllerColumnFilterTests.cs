@@ -2,6 +2,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 
 namespace osafw.Tests;
@@ -332,6 +333,31 @@ public class FwDynamicControllerColumnFilterTests
     }
 
     [TestMethod]
+    [DataRow("UTC", "UTC")]
+    [DataRow("Central Standard Time", "America/Chicago")]
+    [DataRow("America/Chicago", "America/Chicago")]
+    [DataRow("Invalid/Profile", "UTC")]
+    public void DateRangeHeader_ExposesBrowserZoneForProfile(string profileZone, string browserZone)
+    {
+        var fw = TestHelpers.CreateFw();
+        fw.G["timezone"] = profileZone;
+        var config = BuildConfig(fields: ExplicitFilterFields());
+        var classic = BuildController(fw, config);
+        classic.BuildHeaders();
+        var header = classic.HeaderFor("event_utc");
+        Assert.AreEqual(browserZone, FilterFor(header)["quick_timezone"]);
+
+        var parser = new ParsePage(new ParsePageOptions { TemplatesRoot = TestHelpers.TemplateRoot() });
+        var html = parser.parse_page("", "common/list/filters/date_range.html", header);
+        StringAssert.Contains(html, $"data-column-filter-quick-timezone=\"{browserZone}\"");
+
+        var vue = new TestVueController();
+        vue.InitForTest(fw, config);
+        vue.BuildHeaders();
+        Assert.AreEqual(browserZone, FilterFor(vue.HeaderFor("event_utc"))["quick_timezone"]);
+    }
+
+    [TestMethod]
     public void JsonDateRange_UsesLocalDayBoundariesAndExclusiveDatetimeTo()
     {
         var fw = TestHelpers.CreateFw(new Dictionary<string, string?>
@@ -371,6 +397,40 @@ public class FwDynamicControllerColumnFilterTests
         Assert.AreEqual(3m, controller.WhereParams["cf_amount_notfrom_2"]);
         Assert.AreEqual(7m, controller.WhereParams["cf_amount_notto_3"]);
         Assert.AreEqual(1, controller.WhereParams["cf_flag_bool_4"]);
+    }
+
+    [TestMethod]
+    [DataRow("de-DE", false)]
+    [DataRow("fr-FR", false)]
+    [DataRow("de-DE", true)]
+    public void JsonNumberConditions_BindValuesIndependentlyOfCurrentCulture(string culture, bool useStringValues)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            var wire = useStringValues
+                ? """{"type":"number_conditions","equal":"1.25","from":"-2.5","to":"7"}"""
+                : """{"type":"number_conditions","equal":1.25,"from":-2.5,"to":7}""";
+            var search = new FwDict { ["amount"] = wire };
+            var controller = BuildController(config: BuildConfig(fields: ExplicitFilterFields()));
+            controller.ApplySearch(search);
+
+            StringAssert.Contains(controller.WhereSql, "[amount] = @cf_amount_eq_0");
+            StringAssert.Contains(controller.WhereSql, "([amount] >= @cf_amount_from_1 AND [amount] <= @cf_amount_to_2)");
+            Assert.AreEqual(1.25m, controller.WhereParams["cf_amount_eq_0"]);
+            Assert.AreEqual(-2.5m, controller.WhereParams["cf_amount_from_1"]);
+            Assert.AreEqual(7m, controller.WhereParams["cf_amount_to_2"]);
+
+            controller.BuildHeaders(search);
+            var header = controller.HeaderFor("amount");
+            Assert.AreEqual(wire, header["search_value"]);
+            Assert.IsTrue(FilterFor(header)["is_active"].toBool());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
     }
 
     [TestMethod]

@@ -1,4 +1,13 @@
 <div class="row form-row">
+  <label class="col-form-label col-md-3" for="parent_demo_dicts_id">`Parent category filter`</label>
+  <div class="col-md-3">
+    <select id="parent_demo_dicts_id" name="item[parent_demo_dicts_id]" class="form-select on-refresh">
+      <option value="">`All categories`</option>
+      <~select_options_demo_dicts_id select="i[parent_demo_dicts_id]">
+    </select>
+  </div>
+</div>
+<div class="row form-row">
   <label class="col-form-label col-md-3" for="parent_id">`Parent`</label>
   <div class="col-md-3">
     <select id="parent_id" name="item[parent_id]" class="form-select">
@@ -10,13 +19,10 @@
 <div class="row form-row">
   <label class="col-form-label col-md-3" for="demo_dicts_id">`DemoDicts`</label>
   <div class="col-md-3">
-    <select id="demo_dicts_id" name="item[demo_dicts_id]" class="form-select on-refresh">
+    <select id="demo_dicts_id" name="item[demo_dicts_id]" class="form-select">
       <option value=""></option>
       <~select_options_demo_dicts_id select="i[demo_dicts_id]">
     </select>
-  </div>
-  <div class="col-md-6">
-    <p class="form-control-plaintext text-muted">add .on-refresh class if field change need to reload the form</p>
   </div>
 </div>
 

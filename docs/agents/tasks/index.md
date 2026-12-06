@@ -3,6 +3,64 @@
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
 - `summary-2026-12-04-pr-review-workflow.md` - Prepare a repository-owned eligibility policy, PR review workflow and read-only Git facts tool for the manual pilot.
+- `summary-2026-11-30-entity-builder-ui-schema-keywords.md` - Keeps Entity Builder UI option text separate from schema declarations.
+- `summary-2026-11-30-bit-audit-equivalent-values.md` - Suppress false record history updates from equivalent SQL Server BIT values.
+- `summary-2026-11-30-scaffold-boolean-display.md` - Scaffolded nonnullable Boolean Show fields as Yes/No, preserved nullable blanks/static extraction, and verified Dynamic/Vue generation, Chromium rendering and disposable SQLite CLI output.
+- `summary-2026-11-30-validate-email-apostrophe-local-part.md` - Allows ordinary apostrophes in account email addresses.
+- `summary-2026-11-30-vue-relative-lookup-template.md` - Resolved controller-relative selector files and configured plaintext Show labels in Vue.
+- `summary-2026-11-30-vue-list-yes-no.md` - Display localized Yes/No for Vue read-only cells of type yesno.
+- `summary-2026-11-30-filtered-full-test-runner.md` - Allow a filtered Full test profile to match a subset of its stages.
+- `summary-2026-11-30-classic-valid-submit-button-intent.md` - Keeps blocked Classic save actions out of subsequent submissions.
+- `summary-2026-11-30-classic-dependent-lookup-demo.md` - Demonstrated a dependent Parent select in the classic Demos form with an unsaved category filter.
+- `summary-2026-11-30-dynamic-demo-list-flags.md` - Demonstrated Yes/No Boolean labels using the Dynamic demo custom list cell.
+- `summary-2026-11-30-markdown-paste-fragments.md` - Fixed conversion of pasted formatted HTML fragments in the classic Markdown editor.
+- `summary-2026-11-30-route-pathbase-matching.md` - Preserved application-relative controller names and record IDs under PathBase.
+- `summary-2026-11-30-settings-density-save.md` - Saved Admin Settings list density with POST/token guards, current-user preferences and reload rendering; preserved form-based density controls.
+- `summary-2026-11-30-empty-route-redirect-args.md` - Fixed internal page-state redirects that dispatch actions without a record ID.
+- `summary-2026-11-30-dynamic-demo-clear-parent-filter.md` - Restored all eligible parent choices when clearing the Parent DemoDicts Filter in the classic Dynamic demo.
+- `summary-2026-11-30-scaffold-preserve-template-source.md` - Prevented controller scaffolding from copying over, into, or above its selected demo template source.
+- `summary-2026-11-30-controller-scaffold-marker-replacement.md` - Preserved explicit scaffold names containing demo template markers.
+- `summary-2026-11-30-scaffold-preserve-control-attributes.md` - Preserves all configured control attributes in Dev Tools scaffolding.
+- `summary-2026-11-30-extract-checkbox-binding.md` - Bound extracted static read-only checkboxes to their configured field.
+- `summary-2026-11-30-parsepage-malformed-selector-rows.md` - Kept native ParsePage selector and label rendering available after malformed option rows.
+- `summary-2026-11-30-select-template-options.md` - Kept select options available when a selector file contains a malformed row.
+- `summary-2026-11-30-attachment-picker-drop.md` - Added modal-scoped single-file drop through the existing Classic multipart picker; preserved category/selection/keyboard behavior and rejected duplicate or multi-file drops.
+- `summary-2026-11-30-attachment-picker-retry.md` - Restored attachment-picker upload feedback and same-file retry after JSON, HTTP, and network failures; preserved multipart and selection behavior in focused browser checks.
+- `summary-2026-11-30-classic-autocomplete-label.md` - Associated classic Dynamic autocomplete labels with the visible textbox and verified accessible names and focus in Chromium.
+- `summary-2026-11-30-classic-modal-autocomplete.md` - Initialized classic autocomplete in remotely loaded modals and disposed framework-owned widgets on close.
+- `summary-2026-11-30-classic-modal-attachment-field.md` - Initialized the standard classic attachment chooser and drop area in remotely loaded forms.
+- `summary-2026-11-30-classic-attachment-choose-keyboard.md` - Made the classic form attachment chooser keyboard-operable with the existing upload control.
+- `summary-2026-11-30-list-date-shortcuts-profile-zone.md` - Use the profile timezone for Classic and Vue date filter shortcuts.
+- `summary-2026-11-30-sample-report-user-date-range.md` - Use the selected local calendar dates in the stock Sample activity report.
+- `summary-2026-11-30-model-junction-sort-priorities.md` - Orders checked model junction choices by integer priority.
+- `summary-2026-11-30-vue-inline-date-combo-draft.md` - Keeps Vue inline date parts local until they can be saved.
+- `summary-2026-11-30-vue-form-date-combo-no-provisional-save.md` - Keeps unfinished dates out of Vue form autosave.
+- `summary-2026-11-30-vue-numeric-column-filter-culture.md` - Keep Vue numeric column filter values independent of server culture.
+- `summary-2026-11-30-vue-list-edit-pane-current-row.md` - Keep the latest Vue quick edit record and loading state when record requests overlap.
+- `summary-2026-11-30-model-multi-uses-field-id.md` - Uses the configured model identity for batch record lookup.
+- `summary-2026-11-30-vue-inline-number-culture.md` - Keep localized decimal values visible in stock Vue inline list number editors.
+- `summary-2026-11-30-vue-native-number-display-culture.md` - Fixed comma-decimal rendering in Vue number fields while preserving the original row data and save types.
+- `summary-2026-11-30-sql-date-invariant-calendar.md` - Parsed canonical SQL dates with the Gregorian calendar under non-Gregorian server cultures.
+- `summary-2026-11-30-classic-date-combo-values.md` - Restored saved and submitted selections for each classic Dynamic date-combo field.
+- `summary-2026-11-30-nullable-numeric-form-values.md` - Saved cleared nullable floating-point and decimal fields as SQL NULL through standard forms.
+- `summary-2026-11-30-classic-datetime-picker-preserve-time.md` - Keeps the existing time when the Classic date-time picker changes the day.
+- `summary-2026-11-30-required-classic-date-combo.md` - Validate submitted parts of required classic Dynamic date combo fields.
+- `summary-2026-11-30-classic-date-combo-invalid-validation.md` - Blocked saves for completed classic date combinations that cannot represent a calendar date.
+- `summary-2026-11-30-vue-quick-search-final-selected-id.md` - Open the final record ID when a stock Vue Quick Search label contains the separator.
+- `summary-2026-11-30-classic-quick-search-final-selected-id.md` - Uses the final record ID from a selected Classic Quick Search result.
+- `summary-2026-11-30-vue-customize-columns-cancel.md` - Discards canceled column changes in the Vue list.
+- `summary-2026-11-30-attachment-drop-selection-limit.md` - Applied the configured attachment file-count setting to dropped files in classic and Vue forms.
+- `summary-2026-11-30-vue-attachment-picker-latest-category.md` - Keeps Vue attachment selection in the currently requested category.
+- `summary-2026-11-30-attachment-preserve-inactive-category.md` - Preserved the saved inactive upload category when editing attachment metadata.
+- `summary-2026-11-30-vue-inline-select-empty-option-title.md` - Shows configured blank-option labels in Vue inline selects.
+- `summary-2026-11-30-xlsx-download-temp-cleanup.md` - Remove each browser-owned XLSX workbook after its response send.
+- `summary-2026-11-30-vue-inline-enter-single-save.md` - Prevents duplicate Vue inline saves when Enter moves focus.
+- `summary-2026-11-30-classic-save-named-view-require-title.md` - Requires a title when saving a new Classic column view.
+- `summary-2026-11-30-report-optional-lookup-clear.md` - Lets optional custom report lookups clear to All.
+- `summary-2026-11-30-list-page-after-shrink.md` - Recovered the last available list page when the requested page no longer contains rows.
+- `summary-2026-11-30-scaffold-signed-integer-bounds.md` - Use signed Int32 bounds for ordinary scaffolded int controls.
+- `summary-2026-11-30-scaffold-approximate-number-step.md` - Allowed full fractional values in newly scaffolded approximate-number controls while retaining explicit steps.
+- `summary-2026-11-30-scaffold-datetime-show-field.md` - Generate the supported timestamp renderer on Dynamic and Vue Show screens.
 - `summary-2026-11-30-report-number-scientific-notation.md` - Accepts scientific notation in custom report number filters.
 - `summary-2026-11-30-report-createfile-xlsx-output.md` - Write the XLSX workbook at the path returned by the report file helper.
 - `summary-2026-11-30-report-empty-xlsx-valid-worksheet.md` - Omit empty column metadata so zero-row XLSX report worksheets validate.
@@ -283,3 +341,4 @@ Search this compact index before opening full historical task summaries. Each en
 - `summary-2026-09-08-template-selector-cache.md` - Bounded select-template label caching preserves first-match behavior and reloads changed files.
 - `summary-2026-09-08-configured-environment.md` - Consistent host-resolved environment selection with scoped override state and offline fallbacks.
 - `summary-2026-09-08-nullable-conversion-contracts.md` - Nullable conversion inputs and schema-aligned optional Row descriptions and audit IDs.
+- `summary-2026-11-30-extract-static-selector-options.md` - Extracted static select fields now retain safe file-backed options and runtime single/multiple selection, with controller-relative paths and manual-source fallbacks preserved.

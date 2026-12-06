@@ -79,7 +79,7 @@ public class FwCustomReport : FwReportsBase
         foreach (var def in paramDefs)
         {
             var name = def["name"].toStr();
-            if (!is_scheduled_snapshot && string.IsNullOrEmpty(f[name].toStr()))
+            if (!is_scheduled_snapshot && FwReports.shouldApplyParamDefault(def, f))
                 f[name] = FwReports.resolveParamDefault(def, fw.userDateFormat);
 
             def["value"] = f[name].toStr();

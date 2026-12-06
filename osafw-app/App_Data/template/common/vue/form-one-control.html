@@ -14,6 +14,10 @@
     <p v-else-if="def.type=='plaintext'" class="form-control-plaintext" style="white-space: pre-line">
         {{plaintextValue}}
     </p>
+    <p v-else-if="def.type=='plaintext_yesno'" class="form-control-plaintext">
+        <template v-if="is_boolean_value">`Yes`</template>
+        <template v-else>`No`</template>
+    </p>
     <pre v-else-if="def.type=='plaintext_json'" class="form-control-plaintext mb-0 font-monospace small" style="white-space: pre-wrap; overflow: auto">{{jsonPlaintextValue}}</pre>
     <p v-else-if="def.type=='plaintext_link'" class="form-control-plaintext">
         <a :href="(def.admin_url ? def.admin_url : '/Admin/'+def.lookup_model)+'/'+value">
@@ -38,7 +42,7 @@
         {{ currencySymbol }}{{ formatCurrency(value) }}
     </p>
     <div v-else-if="def.type=='checkbox'" class="form-check">
-        <input v-bind="controlAttrs" type="checkbox" class="form-check-input" :checked="value" disabled="disabled">
+        <input v-bind="controlAttrs" type="checkbox" class="form-check-input" :checked="is_boolean_value" disabled="disabled">
         <label class="form-check-label" :for="controlId">`Yes`</label>
     </div>
     <p v-else-if="def.type=='date'" class="form-control-plaintext">{{AppUtils.formatDate(value, fwStore.global)}}</p>
@@ -443,7 +447,8 @@
             uploading_files: [],
             date_combo_day: '',
             date_combo_mon: '',
-            date_combo_year: ''
+            date_combo_year: '',
+            is_invalid_date_combo: false
         }),
         computed: {
             ...mapStores(fwStore), //accessible via this.fwStore
@@ -470,7 +475,14 @@
             },
             inputValue: {
                 get() {
-                    return this.def.type === 'datetime_local' ? AppUtils.formatDateTimeLocalInput(this.value) : this.value;
+                    const value = this.value;
+                    if (this.def.type === 'datetime_local') {
+                        return AppUtils.formatDateTimeLocalInput(value);
+                    }
+                    if (this.def.type === 'number' && this.fwStore.current_screen !== 'view') {
+                        return AppUtils.formatNumberInput(value);
+                    }
+                    return value;
                 },
                 set(new_value) {
                     this.value = new_value;
@@ -532,6 +544,9 @@
                 return this.controlIssues.some(issue => issue.severity === 'error');
             },
             controlIssues() {
+                if (this.def.type === 'date_combo' && this.is_invalid_date_combo) {
+                    return [{ severity: 'error', message: window.fwConst.ERR_CODES_MAP.INVALID }];
+                }
                 return this.fwStore.fieldIssues(this.def, this.form);
             },
             is_invalid_true() {
@@ -542,6 +557,9 @@
             },
             isReadonlyControl() {
                 return this.isEditReadonly || this.def.readonly || this.def.disabled || this.fwStore.current_screen === 'view';
+            },
+            is_boolean_value() {
+                return !['', '0', 'false'].includes(String(this.value ?? '').toLowerCase());
             },
             isTrustedMarkdown() {
                 return this.def.trusted === true || this.def.trusted === 1 || this.def.trusted === '1' || this.def.trusted === 'true';
@@ -608,6 +626,7 @@
             },
             plaintextValue() {
                 if (this.def.lookup_model) return this.lookupValue;
+                if (this.def.lookup_tpl && this.lookupValue) return this.lookupValue;
                 if (this.def.conv === 'time_from_seconds') return AppUtils.formatTime(this.value);
                 return this.value;
             },
@@ -645,15 +664,10 @@
             //console.log("form-one-control mounted", this.def);
         },
         watch: {
+            'form.id': 'resetDateCombo',
             value: {
                 immediate: true,
-                handler(new_value) {
-                    if (this.def.type !== 'date_combo') return;
-                    const parts = this.parseDateComboValue(new_value);
-                    this.date_combo_day = parts.day;
-                    this.date_combo_mon = parts.mon;
-                    this.date_combo_year = parts.year;
-                }
+                handler: 'resetDateCombo'
             }
         },
         methods: {
@@ -665,8 +679,34 @@
                 }
                 return await this.fwStore.autocompleteOptions(query, this.def.autocomplete_url, this.def.lookup_model, id);
             },
-            onDateComboChange() {
+            resetDateCombo() {
+                if (this.def.type !== 'date_combo') return;
+                this.is_invalid_date_combo = false;
+                const parts = this.parseDateComboValue(this.value);
+                this.date_combo_day = parts.day;
+                this.date_combo_mon = parts.mon;
+                this.date_combo_year = parts.year;
+            },
+            onDateComboChange(event) {
                 const nextValue = this.buildDateComboValue(this.date_combo_year, this.date_combo_mon, this.date_combo_day);
+                const is_complete = Boolean(this.date_combo_year && this.date_combo_mon && this.date_combo_day);
+                this.is_invalid_date_combo = is_complete && !nextValue;
+                const is_retry = this.fwStore.failedFormTabs.some(failure => failure.tab === this.fwStore.activeFormTab);
+
+                if (!nextValue) {
+                    const is_clear = !is_complete && !this.def.required && (this.value || (is_retry && this.value === '')) && event.target.value === '';
+                    if (!is_clear) {
+                        event.stopPropagation();
+                        return;
+                    }
+                } else {
+                    const current = this.parseDateComboValue(this.value);
+                    if (!is_retry && current.year === this.date_combo_year && current.mon === this.date_combo_mon && current.day === this.date_combo_day) {
+                        event.stopPropagation();
+                        return;
+                    }
+                }
+
                 this.$emit('update-form-field', { field: this.def.field, value: nextValue });
             },
             parseDateComboValue(value) {
@@ -755,6 +795,11 @@
                 this.is_dragover = false;
                 const files = e.dataTransfer?.files;
                 if (!files || !files.length) return;
+                if (!this.$refs.fileInput?.multiple && files.length > 1) {
+                    Toast('`Please drop one file at a time.`', { theme: 'text-bg-warning' });
+                    return;
+                }
+
                 await this.uploadFiles(files);
             },
             async uploadFiles(files) {

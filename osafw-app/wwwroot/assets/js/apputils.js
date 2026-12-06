@@ -38,13 +38,26 @@ const AppUtils = {
             .replace(/'/g, '&#39;');
     },
 
-    idFromAutocomplete(value) {
+    idFromAutocomplete(value, isSelected = false) {
         if (typeof value !== 'string') return 0;
         const trimmedValue = value.trim();
         if (!trimmedValue) return 0;
         const separator = this.autocompleteSeparator.trim();
         const separatorIndex = trimmedValue.indexOf(separator);
         if (separatorIndex === -1) return 0;
+
+        // Stock quick-search options append the record ID after the full label.
+        if (isSelected) {
+            const finalSeparatorIndex = trimmedValue.lastIndexOf(this.autocompleteSeparator);
+            if (finalSeparatorIndex > separatorIndex) {
+                const finalIdPart = trimmedValue.slice(finalSeparatorIndex + this.autocompleteSeparator.length);
+                const finalId = /^[1-9]\d*$/.test(finalIdPart) ? Number(finalIdPart) : 0;
+                if (finalId > 0 && finalId <= 2147483647) {
+                    return finalId;
+                }
+            }
+        }
+
         const idPart = trimmedValue.slice(separatorIndex + separator.length).trim();
         const id = parseInt(idPart, 10);
         return Number.isFinite(id) ? id : 0;
@@ -114,6 +127,14 @@ const AppUtils = {
         };
         if (withSeconds) opts.second = '2-digit';
         return new Intl.DateTimeFormat(this.userLocale(global), opts).format(d);
+    },
+
+    // Adapt ungrouped comma decimals for native input without losing precision or changing the stored value.
+    formatNumberInput(value) {
+        if (typeof value === 'string' && /^-?\d+,\d+(?:e[+-]?\d+)?$/i.test(value)) {
+            return value.replace(',', '.');
+        }
+        return value;
     },
 
     formatDateTimeLocalInput(value) {

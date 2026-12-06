@@ -211,12 +211,12 @@ public class FormUtils
         string[] lines = Utils.getFileLines(path);
         foreach (var line in lines)
         {
-            if (line.Length < 2)
+            int separator = line.IndexOf('|');
+            if (separator < 0 || line.Length < 2)
                 continue;
 
-            string[] arr = line.Split("|", 2);
-            string value = arr[0];
-            string desc = arr[1];
+            string value = line[..separator];
+            string desc = line[(separator + 1)..];
 
             // desc = ParsePage.RX_LANG.Replace(desc, "$1")
             desc = selectLanguageMarker.Replace(desc, "$1");
@@ -258,7 +258,7 @@ public class FormUtils
     // ********************************* validators
     public static bool isEmail(string email)
     {
-        string re = @"^[\w\.\-\+\=]+\@(?:\w[\w-]*\.?){1,4}[a-zA-Z]{2,16}$";
+        string re = @"^[\w\.\-\+\=']+\@(?:\w[\w-]*\.?){1,4}[a-zA-Z]{2,16}$";
         return Regex.IsMatch(email, re);
     }
 
@@ -562,6 +562,29 @@ public class FormUtils
     }
 
     /// <summary>
+    /// Reads an explicitly selected suggestion whose label can contain the separator.
+    /// Other searches retain the legacy autocomplete interpretation.
+    /// </summary>
+    internal static int idFromAutocomplete(string s, bool is_selected)
+    {
+        if (is_selected)
+        {
+            var final_separator = s.LastIndexOf(AUTOCOMPLETE_SEPARATOR, StringComparison.Ordinal);
+            if (final_separator > s.IndexOf(AUTOCOMPLETE_SEPARATOR.Trim(), StringComparison.Ordinal))
+            {
+                var suffix = s.AsSpan(final_separator + AUTOCOMPLETE_SEPARATOR.Length);
+                if (int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out int selected_id)
+                    && selected_id > 0 && suffix.SequenceEqual(selected_id.ToString(CultureInfo.InvariantCulture).AsSpan()))
+                {
+                    return selected_id;
+                }
+            }
+        }
+
+        return idFromAutocomplete(s);
+    }
+
+    /// <summary>
     /// Formats autocomplete values consistently for UI components and quick-search.
     /// </summary>
     /// <param name="label">Display label to show in autocomplete lists.</param>
@@ -685,8 +708,14 @@ public class FormUtils
     /// leave in only those item keys, which are absent/different from itemold
     /// </summary>
     /// <remarks>Submitted timestamps include the time in the comparison. Date-only submissions compare calendar dates.</remarks>
-    /// TODO: if itemold has a bit field, it returned from db as "True", but item from the form as "1" - so it's always different
-    public static FwDict changesOnly(FwDict item, FwDict itemold)
+    public static FwDict changesOnly(FwDict item, FwDict itemold) => changesOnly(item, itemold, null);
+
+    /// <summary>Returns submitted values that differ from the existing row.</summary>
+    /// <param name="item">Submitted values.</param>
+    /// <param name="itemold">Existing row values.</param>
+    /// <param name="sql_server_schema">Cached SQL Server column metadata keyed by lowercase field name, if available.</param>
+    /// <remarks>The schema allows equivalent form and stored representations of BIT values to compare equal.</remarks>
+    public static FwDict changesOnly(FwDict item, FwDict itemold, FwDict? sql_server_schema)
     {
         var result = new FwDict();
 
@@ -694,6 +723,13 @@ public class FormUtils
         {
             object? vnew = item[key];
             object? vold = itemold.TryGetValue(key, out object? value) ? value : null;
+
+            var is_equivalent_bit = (vnew is "1" && vold is "True") || (vnew is "0" && vold is "False");
+            if (is_equivalent_bit && sql_server_schema?[key.ToLowerInvariant()] is FwDict column_schema
+                && column_schema["fw_subtype"] is "bit")
+            {
+                continue;
+            }
 
             var is_timestamp = vnew switch
             {

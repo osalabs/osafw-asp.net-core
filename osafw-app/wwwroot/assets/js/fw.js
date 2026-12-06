@@ -164,7 +164,7 @@ window.fw={
         if (typeof BootstrapSimpleAutocomplete !== 'function') return;
 
         $(initScope).find('input[data-autocomplete]').addBack('input[data-autocomplete]').each(function () {
-          if (this.dataset.autocompleteInitialized) return;
+          if (!this.isConnected || this.dataset.autocompleteInitialized) return;
           var isInitialized = this.parentElement
             && this.parentElement.classList.contains('position-relative')
             && this.nextElementSibling
@@ -173,7 +173,7 @@ window.fw={
             this.dataset.autocompleteInitialized = '1';
             return;
           }
-          new BootstrapSimpleAutocomplete(this);
+          $(this).data('fw-autocomplete', new BootstrapSimpleAutocomplete(this));
           this.dataset.autocompleteInitialized = '1';
         });
       }
@@ -214,6 +214,17 @@ window.fw={
     if (!window.jQuery) return;
 
     var $all = $(root).find('*').addBack();
+
+    $all.filter('input[data-autocomplete]').each(function () {
+      var $input = $(this);
+      var autocomplete = $input.data('fw-autocomplete');
+      if (!autocomplete) return;
+
+      safely(function () {
+        if (typeof autocomplete.destroy === 'function') autocomplete.destroy();
+      });
+      $input.removeData('fw-autocomplete');
+    });
 
     $all.each(function () {
       var $el = $(this);
@@ -439,7 +450,7 @@ window.fw={
 
       //ajax post to save user preference to current url/(SaveUserViews) or custom url
       const url = $this.data('url') || (window.location.pathname.replace(/\/$/, "") + "/(SaveUserViews)");
-      const xssToken = $tbl.closest('form').find("input[name=XSS]").val();
+      const xssToken = $tbl.closest('form').find("input[name=XSS]").val() || $this.data('xss');
       $.ajax({
           url: url,
           type: 'POST',
@@ -475,7 +486,18 @@ window.fw={
       $(this).trigger('click');
     });
 
-    var format_filter_date = function (d) {
+    var format_filter_date = function (d, timeZone) {
+      if (timeZone) {
+        try {
+          const parts = new Intl.DateTimeFormat('en', {
+            timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+          }).formatToParts(d);
+          const { year, month, day } = Object.fromEntries(parts.map(part => [part.type, part.value]));
+          return year + '-' + month + '-' + day;
+        } catch {
+          return d.toISOString().slice(0, 10);
+        }
+      }
       var month = String(d.getMonth() + 1).padStart(2, '0');
       var day = String(d.getDate()).padStart(2, '0');
       return d.getFullYear() + '-' + month + '-' + day;
@@ -591,13 +613,13 @@ window.fw={
     $(document).on('click', '[data-column-filter-quick]', function () {
       var $filter = $(this).closest('.fw-column-filter');
       var quick = $(this).data('column-filter-quick');
-      var to = new Date();
-      var from = new Date(to.getTime());
-      if (quick === 'week') from.setDate(to.getDate() - 6);
-      else if (quick === 30 || quick === '30') from.setDate(to.getDate() - 29);
+      var today = format_filter_date(new Date(), $filter.attr('data-column-filter-quick-timezone'));
+      var from = new Date(today + 'T00:00:00Z');
+      if (quick === 'week') from.setUTCDate(from.getUTCDate() - 6);
+      else if (quick === 30 || quick === '30') from.setUTCDate(from.getUTCDate() - 29);
       $filter.find('[data-column-filter-blank]').val('');
-      $filter.find('[data-column-filter-from]').val(format_filter_date(from));
-      $filter.find('[data-column-filter-to]').val(format_filter_date(to));
+      $filter.find('[data-column-filter-from]').val(from.toISOString().slice(0, 10));
+      $filter.find('[data-column-filter-to]').val(today);
     });
 
     $(document).on('click', '[data-column-filter-apply]', function (e) {
@@ -918,16 +940,8 @@ window.fw={
         $form.find('input[name=refresh]').val(1);
       }
 
-      //if button has a name - add it as parameter to submit form
       var bname = $this.attr('name');
-      if (bname>''){
-        var bvalue = $this.attr('value');
-        var $input = $form.find('input[name="' + bname + '"]');
-        if (!$input.length) {
-          $input = $('<input type="hidden" name="' + bname + '">').appendTo($form);
-        }
-        $input.val(bvalue);
-      }
+      var bvalue = $this.attr('value');
 
       var submit_form = function() {
         var form = $form[0];
@@ -936,6 +950,14 @@ window.fw={
           if (!form.reportValidity()) return;
         } else if (typeof form.checkValidity === 'function' && !form.checkValidity()) {
           return;
+        }
+        // Attach the clicked button's value only after browser validation passes.
+        if (bname > '') {
+          var $input = $form.find('input[name="' + bname + '"]');
+          if (!$input.length) {
+            $input = $('<input type="hidden" name="' + bname + '">').appendTo($form);
+          }
+          $input.val(bvalue);
         }
         $form.submit();
       };
@@ -1234,12 +1256,11 @@ window.fw={
         <input class="d-none" type="file" multiple >
     </div>
   */
-  setup_file_drop_area: function (){
-    document.querySelectorAll('.fw-file-drop-area').forEach(dropArea => {
+  setup_file_drop_area: function (scope = document){
+    scope.querySelectorAll('.fw-file-drop-area').forEach(dropArea => {
         const fileInput = dropArea.querySelector('input[type="file"]');
-        if (fileInput === null) return;
-
         const fakeBtn = dropArea.querySelector('.fake-btn');
+        if (fileInput === null || fakeBtn === null) return;
 
         fakeBtn.onclick = () => fileInput.click();
         //fileInput.onchange = () => {
@@ -1259,7 +1280,12 @@ window.fw={
         });
 
         dropArea.ondrop = (e) => {
-            let files = e.dataTransfer.files;
+            const files = e.dataTransfer.files;
+            if (!fileInput.multiple && files.length > 1) {
+                fw.error('Please drop one file at a time.');
+                return;
+            }
+
             fileInput.files = files;
             fileInput.dispatchEvent(new Event('change', { bubbles: true }))
         };

@@ -554,7 +554,15 @@ public class ConvUtils
 
         if (is_browser)
         {
-            fw.fileResponse(fileName, out_filename + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "attachment");
+            try
+            {
+                fw.fileResponse(fileName, out_filename + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "attachment");
+            }
+            finally
+            {
+                Utils.deleteFile(fileName);
+            }
+
             Utils.cleanupTmpFiles();
         }
 

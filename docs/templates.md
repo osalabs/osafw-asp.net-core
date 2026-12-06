@@ -70,6 +70,8 @@ All `FW.parser` overloads shallow-copy the supplied page dictionary, preserving 
 
 Layout precedence is unchanged: a nonempty query `_layout` (or form `_layout` when the query value is empty) wins, followed by PJAX detection, followed by the explicit parser layout/controller `_layout`, then the default page layout. Templates see the effective override in render-local `_layout`; ordinary default rendering does not add that key. Controllers must not rely on rendering to modify their original dictionaries. The Home example retains its intentional shared-data cache.
 
+An action can return a server-supplied `_route_redirect` dictionary to dispatch another action in the current request. Set `method` to the action name and optionally provide `controller`. The first element of the `args` array supplies the record ID. Omitting `args` or passing an empty array clears the previous ID and route parameters.
+
 At DEBUG and higher, rendering diagnostics record the response format, selected layout (`none` for JSON), and rendered character count, without page bodies.
 
 ## The Most Important Rule
@@ -782,6 +784,9 @@ Remote modals focus the first visible form control after fetched content is load
 Before replacing modal content or removing a modal, `fw-modal.js` calls `fw.disposeComponents(scope)`. Custom components that attach DOM outside their own scope or need explicit cleanup should either register a component `dispose(scope)` callback or listen for the bubbling `fw-dispose` event.
 
 #### Select/Option List Templates (`/common/sel`)
+
+Selector files use `value|label` rows. ParsePage skips rows without a pipe separator and keeps any later pipes as part of the label.
+
 - **sel/access_level.sel**: List of access levels for user roles. Usage: `<select><~/common/sel/access_level.sel select="access_level"></select>`.
 - **sel/country.sel**: List of countries. Usage: `<select><~/common/sel/country.sel select="country"></select>`.
 - **sel/state.sel**: List of US states. Usage: `<select><~/common/sel/state.sel select="state"></select>`.
@@ -874,6 +879,8 @@ Used for the add/edit (form) page. Typical files:
 
 ## Select-template label lookups
 
+When loading option lists, `FormUtils.selectTplOptions` skips rows without a pipe separator. It keeps the order of valid rows and treats any later pipes as part of the label. To provide a blank label for a value, use `value|`.
+
 `FormUtils.selectTplName` caches parsed labels for up to 128 canonical template paths. Each lookup checks the file's UTC modification time and length; replacing a file must change at least one of these values. Deleted files invalidate their cached labels. A temporary read failure retains the last successful parse until the file can be read again. A file with no successful parse returns an empty label on failure.
 
-Lines use `value|description`. Malformed lines and empty descriptions are skipped, language markers are removed, and the first nonempty description for a duplicate value wins. Values match exactly, including whitespace and case. Relative template paths still require a base path. Resolved paths must remain under the configured template directory. Cache entries are shared by path across configuration scopes and contain only the unlocalized template labels.
+For single-label lookups, lines use `value|description`. Malformed lines and empty descriptions are skipped, language markers are removed, and the first nonempty description for a duplicate value wins. Values match exactly, including whitespace and case. Relative template paths still require a base path. Resolved paths must remain under the configured template directory. Cache entries are shared by path across configuration scopes and contain only the unlocalized template labels.

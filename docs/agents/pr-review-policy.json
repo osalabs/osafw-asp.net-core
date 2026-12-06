@@ -2,7 +2,8 @@
   "schemaVersion": 1,
   "limits": {
     "maxRuntimeFiles": 5,
-    "maxRuntimeChangedLines": 120
+    "maxRuntimeChangedLines": 120,
+    "maxPendingOwnerPullRequests": 10
   },
   "documentationPaths": [
     "docs/",
@@ -11,7 +12,8 @@
     "CLAUDE.md"
   ],
   "testPaths": [
-    "osafw-tests/"
+    "osafw-tests/",
+    "scripts/test.ps1"
   ],
   "ownerPaths": [
     "AGENTS.md",
@@ -30,13 +32,20 @@
     "docs/agents/reviewers/",
     "docs/agents/tools/",
     "docs/prompts/",
-    "scripts/",
+    "scripts/backup_restore_rds.sql",
+    "scripts/create_user.sql",
+    "scripts/deploy_core.ps1",
+    "scripts/deploy_production.ps1",
+    "scripts/deploy_sample.bat",
+    "scripts/deploy_scheduled_develop.ps1",
+    "scripts/deploy_scheduled_staging.ps1",
+    "scripts/setup_deploy_scheduled_task.ps1",
     "osafw-app/Program.cs",
     "osafw-app/osafw-app.csproj",
     "osafw-tests/osafw-tests.csproj"
   ],
   "eligibleChanges": [
-    "Documentation corrections and test maintenance with identifiable retained coverage.",
+    "Documentation corrections and routine test or test runner maintenance with identifiable retained coverage and preserved required verification.",
     "Localized presentation, accessibility or template fixes that preserve actions, form inputs and page-state contracts.",
     "Small fixes in an existing model, controller or utility that restore intended behavior with focused evidence.",
     "An ordinary non-unique index or optional non-key column with compatible defaults, verified upgrade and fresh schema, and acceptable provider-specific deployment impact."
@@ -46,6 +55,6 @@
     "A new table, relationship, key or constraint, destructive DDL, backfill, required migration ordering, or uncertain locking or deployment impact.",
     "New architectural boundaries such as services, interfaces, base classes, helper types or partials. An explicitly requested conventional table model or screen controller can use existing patterns, but its schema, access and feature scope still need assessment.",
     "Breaking or widening public, copied-application, routing, config, scaffold or persistence contracts.",
-    "Substantial removal of existing behavior or regression coverage, broad rewrites, dependencies, builds, releases or changes to agent controls. Assess large test or documentation removals even when runtime counts are small."
+    "Substantial removal of existing behavior or regression coverage, broad rewrites, dependencies, builds, deployment, releases, or changes to required verification or agent controls. Assess large test or documentation removals even when runtime counts are small."
   ]
 }

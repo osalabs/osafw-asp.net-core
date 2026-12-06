@@ -436,24 +436,49 @@ public partial class FwDynamicController : FwController
 
     protected virtual bool validateRequiredDynamic(int id, FwDict item)
     {
-        var result = true;
-        if (string.IsNullOrEmpty(this.required_fields) && is_dynamic_showform)
+        if (!is_dynamic_showform)
+            return this.validateRequired(id, item, this.required_fields);
+
+        FwList fields = getConfigShowFormFieldsByTab("showform_fields");
+        var is_explicit = !string.IsNullOrEmpty(this.required_fields);
+        string[] required_names;
+        if (is_explicit)
         {
-            // if required_fields not defined - fill from showform_fields
-            FwList fields = getConfigShowFormFieldsByTab("showform_fields");
-            StrList req = [];
+            required_names = Utils.qw(this.required_fields);
+        }
+        else
+        {
+            StrList required = [];
             foreach (FwDict def in fields)
             {
                 if (def["required"].toBool())
-                    req.Add(def["field"].toStr());
+                    required.Add(def["field"].toStr());
             }
 
-            if (req.Count > 0)
-                result = this.validateRequired(id, item, req.ToArray());
+            if (required.Count == 0)
+                return true;
+
+            required_names = required.ToArray();
         }
-        else
-            result = this.validateRequired(id, item, this.required_fields);
-        return result;
+
+        // The classic form posts components. Expose the combined value only to required validation.
+        FwDict? validation_item = null;
+        foreach (FwDict def in fields)
+        {
+            var field = def["field"].toStr();
+            if (def["type"].toStr() != "date_combo" || !required_names.Contains(field))
+                continue;
+
+            if (!item.ContainsKey(field + "_day") && !item.ContainsKey(field + "_mon") && !item.ContainsKey(field + "_year"))
+                continue;
+
+            validation_item ??= new FwDict(item, item.Comparer);
+            validation_item[field] = FormUtils.dateForCombo(item, field);
+        }
+
+        if (is_explicit)
+            return this.validateRequired(id, validation_item ?? item, this.required_fields);
+        return this.validateRequired(id, validation_item ?? item, required_names);
     }
 
     // simple validation via showform_fields
@@ -471,6 +496,17 @@ public partial class FwDynamicController : FwController
                 continue;
 
             string type = def["type"].toStr();
+
+            if (type == "date_combo"
+                && item[field + "_day"].toStr().Length > 0
+                && item[field + "_mon"].toStr().Length > 0
+                && item[field + "_year"].toStr().Length > 0
+                && FormUtils.dateForCombo(item, field).Length == 0)
+            {
+                addFormError(field, "WRONG");
+                result = false;
+                continue;
+            }
 
             if (type == "subtable_edit")
             {
@@ -847,7 +883,7 @@ public partial class FwDynamicController : FwController
             return new FwDict { { "_redirect", base_url } };
 
         var is_edit = reqb("is_edit");
-        var id = FormUtils.idFromAutocomplete(s);
+        var id = FormUtils.idFromAutocomplete(s, reqb("is_quick_search_selection"));
         if (id > 0)
         {
             var item = modelOne(id);
@@ -1460,6 +1496,43 @@ public partial class FwDynamicController : FwController
 
                 if (dtype == "plaintext_json")
                     def["value"] = formatPlaintextJson(def["value"]);
+
+                if (dtype == "date_combo")
+                {
+                    var day = field + "_day";
+                    var month = field + "_mon";
+                    var year = field + "_year";
+
+                    // Keep all submitted parts together, even when a user cleared a component.
+                    var has_parts = item.ContainsKey(day) || item.ContainsKey(month) || item.ContainsKey(year);
+                    var selected_day = item[day];
+                    var selected_month = item[month];
+                    var selected_year = item[year];
+                    if (!has_parts)
+                    {
+                        var stored_value = item[field];
+                        var text = stored_value.toStr();
+                        // The DB DATE wire format uses the Gregorian calendar.
+                        var is_sql_date = stored_value is string && text.Length == 10 && DateUtils.isDateSQL(text);
+                        DateTime date;
+                        var is_parsed = is_sql_date
+                            ? DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
+                            : DateTime.TryParse(text, out date);
+                        if (!is_parsed)
+                            continue;
+
+                        selected_day = date.Day;
+                        selected_month = date.Month;
+                        selected_year = date.Year;
+                    }
+
+                    def["i"] = new FwDict(item, item.Comparer)
+                    {
+                        ["select_day"] = selected_day,
+                        ["select_mon"] = selected_month,
+                        ["select_year"] = selected_year
+                    };
+                }
             }
 
         }

@@ -165,6 +165,52 @@ public class SQLiteFwTests
         Assert.AreEqual(ConnectionState.Closed, connection.State);
     }
 
+    private sealed class NotesListController : FwAdminController
+    {
+        public NotesListController(FW fw)
+        {
+            init(fw);
+            model0 = fw.model<SqliteNotes>();
+            list_sortdef = "id asc";
+            list_sortmap = new FwDict { ["id"] = "id" };
+        }
+    }
+
+    [TestMethod]
+    public void IndexAction_ReturnsTheLastAvailablePageAfterRowsAreDeleted()
+    {
+        using var file = new SqliteFile();
+        using var scope = new FwTestScope(file.CreateDb, context: TestHelpers.CreateHttpContext());
+        var fw = scope.Fw;
+        fw.G["controller.action"] = "Notes.Index";
+        fw.Session("access_level", Users.ACL_SITEADMIN.ToString());
+        fw.FORM["f"] = new FwDict { ["pagenum"] = 2, ["pagesize"] = 2 };
+        var db = fw.db;
+        db.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, iname TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0)");
+        db.exec("INSERT INTO notes (id, iname) VALUES (1, 'One'), (2, 'Two'), (3, 'Three'), (4, 'Four'), (5, 'Five')");
+
+        var before = new NotesListController(fw).IndexAction()!;
+        CollectionAssert.AreEqual(new[] { 5 }, ((FwList)before["list_rows"]!).Select(row => row["id"].toInt()).ToArray());
+        Assert.AreEqual(2, ((FwDict)before["f"]!)["pagenum"]);
+
+        db.exec("DELETE FROM notes WHERE id = @id", DB.h("id", 5));
+        fw.FORM = [];
+        var recovered = new NotesListController(fw).IndexAction()!;
+
+        CollectionAssert.AreEqual(new[] { 3, 4 }, ((FwList)recovered["list_rows"]!).Select(row => row["id"].toInt()).ToArray());
+        Assert.AreEqual(1, ((FwDict)recovered["f"]!)["pagenum"]);
+        Assert.AreEqual(1, ((FwList)recovered["pager"]!)[1]["is_cur_page"]);
+        Assert.AreEqual(3, recovered["count_from"]);
+        Assert.AreEqual(4, recovered["count_to"]);
+
+        db.exec("DELETE FROM notes");
+        var empty = new NotesListController(fw).IndexAction()!;
+
+        Assert.IsEmpty((FwList)empty["list_rows"]!);
+        Assert.IsEmpty((FwList)empty["pager"]!);
+        Assert.AreEqual(0, ((FwDict)empty["f"]!)["pagenum"]);
+    }
+
     [TestMethod]
     public void DefaultFactory_KeepsWrappersFresh_AndExistingHttpConnectionSharing()
     {
@@ -208,6 +254,91 @@ public class SQLiteFwTests
         Assert.AreEqual(ConnectionState.Closed, main.State);
         Assert.AreEqual(ConnectionState.Closed, named.State);
         Assert.AreEqual(ConnectionState.Closed, repeated.State);
+    }
+
+    private sealed class NumericNotesController : FwAdminController
+    {
+        public override void init(FW fw)
+        {
+            base.init(fw);
+            model0 = fw.model<SqliteNotes>();
+            base_url = "/Admin/Notes";
+            save_fields = "optional_weight optional_amount required_weight required_amount";
+        }
+    }
+
+    [TestMethod]
+    [DataRow("", true, 0)]
+    [DataRow("0", false, 0)]
+    [DataRow("   ", false, 0)]
+    [DataRow("7", false, 7)]
+    public void ClassicSave_PreservesBlankNullableNumbersAndExplicitValues(string value, bool isNull, int expectedNumber)
+    {
+        using var file = new SqliteFile();
+        using var database = file.CreateDb("archive");
+        var context = TestHelpers.CreateHttpContext();
+        context.Request.Headers.Accept = "application/json";
+        using var scope = new FwTestScope(name => name is "main" or "archive" ? database : new RejectingDb(name), context: context);
+        var fw = scope.Fw;
+        database.exec("""
+            CREATE TABLE notes (
+                id INTEGER PRIMARY KEY,
+                iname TEXT NOT NULL,
+                optional_weight REAL,
+                optional_amount DECIMAL(10,2),
+                required_weight REAL NOT NULL,
+                required_amount DECIMAL(10,2) NOT NULL,
+                upd_users_id INTEGER
+            )
+            """);
+        database.exec("""
+            INSERT INTO notes (id, iname, optional_weight, optional_amount, required_weight, required_amount)
+            VALUES (7, 'Fixture note', 5, 5, 5, 5)
+            """);
+        database.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, iname TEXT NOT NULL, is_readonly INTEGER NOT NULL)");
+        database.insert("users", DB.h("id", 1, "iname", "Fixture editor", "is_readonly", 0));
+        fw.Session("user_id", "1");
+        fw.route.method = "POST";
+        FwDict fields = new()
+        {
+            ["optional_weight"] = value,
+            ["optional_amount"] = value,
+            ["required_weight"] = value,
+            ["required_amount"] = value
+        };
+        fw.FORM["item"] = fields;
+        var controller = new NumericNotesController();
+        controller.init(fw);
+
+        var result = controller.SaveAction(7)!;
+
+        Assert.IsTrue(((FwDict)result["_json"]!)["success"].toBool());
+        var row = database.rowp("""
+            SELECT optional_weight, optional_amount, required_weight, required_amount,
+                   optional_weight IS NULL AS weight_is_null, optional_amount IS NULL AS amount_is_null
+            FROM notes
+            WHERE id = 7
+            """);
+        Assert.AreEqual((isNull, isNull), (row["weight_is_null"].toBool(), row["amount_is_null"].toBool()));
+        if (!isNull)
+        {
+            Assert.AreEqual((decimal)expectedNumber, row["optional_weight"].toDecimal());
+            Assert.AreEqual((decimal)expectedNumber, row["optional_amount"].toDecimal());
+        }
+        Assert.AreEqual((decimal)expectedNumber, row["required_weight"].toDecimal());
+        Assert.AreEqual((decimal)expectedNumber, row["required_amount"].toDecimal());
+
+        var converted = new FwDict(fields);
+        fw.model<SqliteNotes>().convertUserInput(converted);
+        Assert.AreEqual(value, converted["required_weight"]);
+        Assert.AreEqual(value, converted["required_amount"]);
+        if (!isNull)
+        {
+            Assert.AreEqual(value, converted["optional_weight"]);
+            Assert.AreEqual(value, converted["optional_amount"]);
+        }
+        Assert.AreEqual(0f, database.field2typed("float", ""));
+        Assert.AreEqual(0m, database.field2typed("decimal", ""));
     }
 
 }
