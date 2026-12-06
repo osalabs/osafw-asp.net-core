@@ -22,6 +22,8 @@ Obtain the PR's repository, number, target branch, current base and head commit 
 
    Use actual callers, supported inputs and the impact of failure to choose edge cases. Request extra handling or a test when a plausible failure could materially affect a user, data integrity or a documented contract. A rare case can qualify when its consequences are serious. For a localized backend fix, focused tests through the affected entry point can suffice. Add UI or live database checks when they exercise an affected contract.
 
+   A localized browser interaction fix can qualify for merge eligibility with a focused regression in a real browser. Exercise the affected component and verify the user-visible outcome. For response-order fixes, include an older response arriving late and verify that it cannot change the active view or its loading state.
+
 4. Apply the following dispositions in order. Record the technical verdict separately. A clean technical review can still leave a decision for the owner. Review the published head for the PR record. Local-only fixes stay pending until an authorized push and review of the resulting head.
 
 | Disposition | Decision |
