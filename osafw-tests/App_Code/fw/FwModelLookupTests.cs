@@ -126,6 +126,30 @@ public class FwModelLookupTests
         Assert.AreEqual(6, missedDb.UpdateWhere[0]["id"]);
     }
 
+#if isSQLite
+    [TestMethod]
+    [DataRow("id")]
+    [DataRow("widget_key")]
+    public void Multi_UsesTheConfiguredIdentityColumn(string identity)
+    {
+        using var file = new SqliteFile();
+        using var scope = new FwTestScope(file.CreateDb);
+        var model = new LookupModel(scope.Fw) { field_id = identity };
+        var db = scope.Fw.db;
+
+        // The table does not exist yet, so an empty input must avoid a database query.
+        Assert.HasCount(0, model.multi(System.Array.Empty<int>()));
+
+        var keyColumn = db.qid(identity);
+        db.exec($"CREATE TABLE lookup_rows ({keyColumn} INTEGER PRIMARY KEY, iname TEXT NOT NULL)");
+        db.exec($"INSERT INTO lookup_rows ({keyColumn}, iname) VALUES (7, 'North'), (8, 'South'), (9, 'Unselected')");
+
+        var rows = model.multi(new[] { 8, 7 });
+
+        CollectionAssert.AreEquivalent(new[] { 7, 8 }, rows.Select(row => row[identity].toInt()).ToArray());
+    }
+#endif
+
     [TestMethod]
     public void ListSelectOptions_ReturnsActiveRowsByDefault()
     {
@@ -352,6 +376,53 @@ public class FwModelLookupTests
         Assert.AreEqual(7, db.ParamCalls[0]["lookup_filter_0"]);
         Assert.AreEqual(0, db.ParamCalls[0]["lookup_filter_1"]);
         Assert.AreEqual("Inactive Demo", db.ParamCalls[0]["selected_value"]);
+    }
+
+    [TestMethod]
+    public void SortByCheckedPrio_HandlesNumericPrioritiesAndMissingLink()
+    {
+        var model = BuildModel(new FakeDb());
+        model.field_prio = "prio";
+        var rows = model.sortByCheckedPrio(
+        [
+            new() { ["id"] = 1, ["is_checked"] = true, ["_link"] = new FwDict { ["prio"] = 10 } },
+            new() { ["id"] = 2, ["is_checked"] = false },
+            new() { ["id"] = 3, ["is_checked"] = true, ["_link"] = new FwDict { ["prio"] = 2 } },
+        ]);
+
+        CollectionAssert.AreEqual(new[] { 3, 1, 2 }, rows.Select(row => row["id"].toInt()).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ListLinkedByMainId_OrdersCheckedOptionsWithOptionalPriority(bool isPrioritized)
+    {
+        var db = new FakeDb();
+        db.Results.Enqueue(
+        [
+            new DBRow(new FwDict { ["id"] = 1, ["iname"] = "Later priority", ["status"] = 0 }),
+            new DBRow(new FwDict { ["id"] = 3, ["iname"] = "First unchecked", ["status"] = 0 }),
+            new DBRow(new FwDict { ["id"] = 4, ["iname"] = "First tie", ["status"] = 0 }),
+            new DBRow(new FwDict { ["id"] = 2, ["iname"] = "Second tie", ["status"] = 0 }),
+            new DBRow(new FwDict { ["id"] = 5, ["iname"] = "Second unchecked", ["status"] = 0 }),
+        ]);
+        var fw = TestHelpers.CreateFw();
+        fw.db = db;
+        var junction = new JunctionModel(fw, new LookupModel(fw),
+        [
+            new DBRow(new FwDict { ["main_id"] = 10, ["lookup_key"] = 1, ["prio"] = 10 }),
+            new DBRow(new FwDict { ["main_id"] = 10, ["lookup_key"] = 2, ["prio"] = 2 }),
+            new DBRow(new FwDict { ["main_id"] = 10, ["lookup_key"] = 4, ["prio"] = 2 }),
+        ])
+        {
+            field_prio = isPrioritized ? "prio" : "",
+        };
+
+        var rows = junction.listLinkedByMainId(10);
+
+        var expected = isPrioritized ? new[] { 4, 2, 1, 3, 5 } : new[] { 1, 4, 2, 3, 5 };
+        CollectionAssert.AreEqual(expected, rows.Select(row => row["id"].toInt()).ToArray());
     }
 
     [TestMethod]

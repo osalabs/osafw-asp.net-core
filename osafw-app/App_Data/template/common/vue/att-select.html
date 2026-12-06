@@ -31,7 +31,7 @@
                                class="float-start thumbnail text-truncate"
                                href="#"
                                :title="att.iname"
-                               @click.prevent="onSelect(att)">
+                               @click.prevent="att_rows.includes(att) && onSelect(att)">
                                 <img :src="att.url_preview" :alt="att.iname">
                                 <span class="title">{{att.iname}}</span>
                             </a>
@@ -65,6 +65,7 @@
             att_categories_id: 0,
             att_categories: [],
             att_rows: [],
+            load_sequence: 0,
             modal: null
         }),
         computed: {
@@ -91,7 +92,9 @@
             },
 
             async loadData() {
-                //load att_categories and att_rows
+                const loadId = ++this.load_sequence;
+                this.att_rows = [];
+
                 const apiBase = mande(this.att_select_url);
                 let q = {};
                 if (this.att_category > '') {
@@ -101,6 +104,7 @@
                 }
 
                 const data = await apiBase.get({ query: q });
+                if (loadId !== this.load_sequence) return;
 
                 this.XSS = data.XSS;
                 this.att_categories = data.select_att_categories_id;
