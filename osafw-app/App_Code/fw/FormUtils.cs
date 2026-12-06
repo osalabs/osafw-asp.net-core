@@ -258,7 +258,7 @@ public class FormUtils
     // ********************************* validators
     public static bool isEmail(string email)
     {
-        string re = @"^[\w\.\-\+\=]+\@(?:\w[\w-]*\.?){1,4}[a-zA-Z]{2,16}$";
+        string re = @"^[\w\.\-\+\=']+\@(?:\w[\w-]*\.?){1,4}[a-zA-Z]{2,16}$";
         return Regex.IsMatch(email, re);
     }
 

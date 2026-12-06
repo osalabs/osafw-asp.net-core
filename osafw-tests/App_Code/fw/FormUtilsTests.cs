@@ -20,6 +20,10 @@ namespace osafw.Tests
             Assert.IsFalse(FormUtils.isEmail("testtest.com"));
             Assert.IsFalse(FormUtils.isEmail("testtest"));
             Assert.IsFalse(FormUtils.isEmail("!!!"));
+            Assert.IsFalse(FormUtils.isEmail("first last@example.com"));
+            Assert.IsFalse(FormUtils.isEmail("first@example..com"));
+            Assert.IsFalse(FormUtils.isEmail("first@@example.com"));
+            Assert.IsTrue(FormUtils.isEmail("o'connor@example.com"));
         }
 
         [TestMethod()]
