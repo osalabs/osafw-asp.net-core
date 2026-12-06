@@ -1241,6 +1241,8 @@ public class FW : IDisposable
             throw new RedirectException();
     }
 
+    /// <summary>Dispatches another action within the current request.</summary>
+    /// <remarks>Null arguments retain the current route ID and parameters. An empty array clears them.</remarks>
     public void routeRedirect(string action, string controller, object[]? args = null)
     {
         logger(LogLevel.TRACE, $"Route Redirect to [{controller}.{action}]", args);
@@ -1248,7 +1250,7 @@ public class FW : IDisposable
 
         if (args != null)
         {
-            this.route.id = args[0].toStr(); //first argument goes to id
+            this.route.id = args.FirstOrDefault().toStr();
             this.route.@params = new StrList(args.Select(arg => arg.toStr())); // all arguments go to params
         }
 
