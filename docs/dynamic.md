@@ -1260,6 +1260,7 @@ Remote modals focus the first visible form control after content loads. Use `dat
 #### type: yesno
 - Template: `/common/form/showform/yesno.html`.
 - Options: `is_inline`, plus layout keys.
+- Vue read-only list cells of type `yesno` display localized Yes/No labels for Boolean values, numeric 0/1, and strings 0/1/true/false, including capitalized Boolean strings. Null and empty values display as blank. Unrecognized values display as stored.
 - Common sample:
 ```json
 {
