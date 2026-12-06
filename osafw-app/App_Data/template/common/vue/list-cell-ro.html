@@ -35,7 +35,7 @@
 
                 const type = this.col.input_type || this.col.type;
 
-                if (type === 'yesno' && this.col.is_list_yesno === true) {
+                if (type === 'yesno') {
                     const normalizedValue = typeof v === 'string' ? v.toLowerCase() : v;
                     if (normalizedValue === true || normalizedValue === 1 || normalizedValue === '1' || normalizedValue === 'true') {
                         return '`Yes`';

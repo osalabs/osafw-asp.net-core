@@ -1,5 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Globalization;
 
 namespace osafw.Tests
 {
@@ -67,6 +68,28 @@ namespace osafw.Tests
             r2 = DateUtils.SQL2Date("invalid_date");
             Assert.IsNull(r2);
 
+        }
+
+        [TestMethod]
+        [DataRow("ar-SA")]
+        [DataRow("th-TH")]
+        public void SQL2Date_UsesGregorianDatesUnderNonGregorianCalendars(string culture)
+        {
+            var original = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+
+                Assert.AreEqual(new DateTime(2024, 2, 29), DateUtils.SQL2Date("2024-02-29"));
+                var dateTime = DateUtils.SQL2Date("2025-03-10 04:05:06");
+                Assert.AreEqual(new DateTime(2025, 3, 10, 4, 5, 6), dateTime);
+                Assert.AreEqual(DateTimeKind.Unspecified, dateTime!.Value.Kind);
+                Assert.IsNull(DateUtils.SQL2Date("2023-02-29"));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = original;
+            }
         }
 
         [TestMethod()]

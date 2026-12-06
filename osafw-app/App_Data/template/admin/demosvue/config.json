@@ -728,7 +728,6 @@
                     "field": "fyesno",
                     "label": "Yes or No",
                     "type": "yesno",
-                    "is_list_yesno": true,
                     "is_inline": true,
                     "class_contents": "col d-flex align-items-center"
                 },
@@ -791,7 +790,8 @@
                 {
                     "field": "ftime",
                     "label": "Time",
-                    "type": "time"
+                    "type": "time",
+                    "step": 1
                 },
                 {
                     "type": "fieldset_end"

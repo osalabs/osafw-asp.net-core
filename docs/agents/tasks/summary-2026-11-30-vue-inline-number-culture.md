@@ -1,0 +1,5 @@
+# Show localized decimal values in Vue inline editors
+
+- Native numeric list cells display ungrouped decimal strings such as `1,25` as `1.25`, preserving the raw row value until an edit. Escape restores the original value. Committed edits still save numbers, and clearing still saves an empty string.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Browser -Filter 'FullyQualifiedName~InlineNumberRendersCommaDecimalAndPreservesCancelAndPatchValues'` reproduced a blank native field before the fix (run `ef708cc9375e411fb27d215e18d7b8e0`) and passed afterward (run `a6dcf4c5460e48d3b1c7c4abd1a6b0d3`). The fixture goes through the stock Vue list and store with controlled replies and checks the actual PATCH payloads.
+- `pwsh -NoProfile -File scripts/test.ps1 -Profile Browser -Filter 'TestCategory=VueBrowser'` passed all 85 tests with zero build warnings or errors (run `2b5b6d911e0046be9fd33194d9b112fc`). Verification used offline Chromium. The other field types and the main edit form are outside this change.
