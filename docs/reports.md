@@ -43,7 +43,7 @@ Custom reports use:
 - `render_options_json`: optional row limits, timeout, and export options;
 - `status`: active, inactive, or deleted.
 
-Custom reports render through a generic table. They do not need per-report templates. Numeric columns are right-aligned, and the table footer sums numeric columns except identifier/status-style fields such as `id`, `*_id`, and `status`. Generic column sorting applies only to displayed/materialized rows after the configured row limit has been read.
+Custom reports render through a generic table. They do not need per-report templates. Numeric columns are right-aligned, and the table footer sums numeric columns except identifier/status-style fields such as `id`, `*_id`, and `status`. A numeric column can contain missing values. The footer totals the numbers present. Generic column sorting applies only to displayed/materialized rows after the configured row limit has been read.
 
 Custom report definitions remain stored in the framework `fwreports` table on the main database. Developers can set `db_config` in `FwCustomReport` to force every custom report's SQL and SQL/table-based parameter lookups to use a named configured connection instead. This is intended for read-only DB credentials as an extra protection layer around UI-authored SQL.
 
@@ -92,7 +92,11 @@ Supported types:
 - `lookup_sql`
 - `lookup_tpl`
 
+`number` filters accept decimal values and scientific notation such as `1e-2`.
+
 `datetime` filters accept either a full user-formatted date/time or a date-only value; date-only values bind as midnight for that date.
+
+An optional lookup uses its configured default when the filter is omitted. Submitting **All** keeps the filter empty and binds SQL `NULL`.
 
 Lookup options can be static:
 
