@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-11-30-filtered-full-test-runner.md` - Allow a filtered Full test profile to match a subset of its stages.
 - `summary-2026-11-30-classic-valid-submit-button-intent.md` - Keeps blocked Classic save actions out of subsequent submissions.
 - `summary-2026-11-30-classic-dependent-lookup-demo.md` - Demonstrated a dependent Parent select in the classic Demos form with an unsaved category filter.
 - `summary-2026-11-30-dynamic-demo-list-flags.md` - Demonstrated Yes/No Boolean labels using the Dynamic demo custom list cell.
