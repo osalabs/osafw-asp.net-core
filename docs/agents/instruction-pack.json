@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "packVersion": "1.16.0",
+  "packVersion": "1.16.1",
   "minimumPowerShellVersion": "7.6",
   "sourceRole": "framework-template",
   "upgradePolicy": "three-way-review",

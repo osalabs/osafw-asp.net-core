@@ -20,11 +20,29 @@ For routine edits to stock template labels, attributes, or layout, use a one-off
 
 Merge duplicate scenarios only when distinct boundaries and failure diagnostics survive. Name the retained replacement when deleting duplicate coverage. Temporary diagnostic probes may be discarded; meaningful regression protection must remain. Record verified facts and durable rules, not an agent's confidence or a past passing result as proof of future correctness. Avoid production test-only APIs and speculative abstractions.
 
-Use `pwsh -NoProfile -File scripts/test.ps1` for everyday isolated checks. The default Fast profile enables SQLite for the test build only, preserves other project symbols, and excludes browser and SQL Server tests. `-Filter 'FullyQualifiedName~ClassName'` narrows any profile. Use `-Profile Browser`, `-Profile SqlServer`, or `-Profile Full` when the affected behavior requires them. Full checks default and SQLite builds plus browser and SQL Server behavior. A filtered Full run allows stages with no matches and requires at least one executed test overall. Every other run requires at least one executed test per stage. Report coverage from the executed counts for each stage. A Fast match alone leaves browser and SQL Server behavior unverified. Missing prerequisites fail every profile. Optional compile features still require their affected symbol-specific checks. Tooling fixtures remain separately routed by the table below.
+**Copied applications.** An instruction-pack upgrade does not install test infrastructure. Check for `scripts/test.ps1` and its build and fixture support before using the runner. If any part is missing, use the app's existing test entrypoints. Follow the app's schema and provider contracts. Do not translate SQL Server-only features to SQLite just for testing.
 
-SQL Server tests automatically create and remove one uniquely named database on `(localdb)\MSSQLLocalDB`; `-SqlServer` explicitly selects another test server with Windows authentication and database-create permission. No application connection settings or development data are used. SQLite fixtures use unique temporary files with pooling disabled. Copied apps must use their actual schema/provider contracts: do not translate SQL Server-only features to SQLite just for testing. Raw `dotnet test` does not provision SQL Server; use the repository command for automatic profile selection and setup. When upgrading instructions alone in a copied app, first verify this runner and its build/fixture support exist; otherwise use the app's existing test entrypoints. An instruction-pack upgrade does not install application test infrastructure.
+**Choose a profile.** Run `pwsh -NoProfile -File scripts/test.ps1` for everyday isolated checks. Match the profile to the affected behavior.
 
-Keep assembly-level serial execution while process environment and caches remain shared. Run focused checks while iterating and broaden for affected risks; do not repeat a passing full suite after unrelated wording changes. Report build/restore separately from test execution and distinguish removed overhead from excluded integration checks. Browser dependencies and restored frontend assets are prerequisites for Browser/Full; the command does not install them or silently skip them.
+- The default `Fast` profile enables SQLite for the test build only and preserves other project symbols. It excludes browser and SQL Server tests.
+- Use `-Profile Browser` for browser tests or `-Profile SqlServer` for SQL Server tests.
+- Use `-Profile Full` for all four stages (`Default`, `Fast`, `Browser`, `SqlServer`), covering both the default and SQLite builds.
+
+Narrow any profile with `-Filter 'FullyQualifiedName~ClassName'`. Optional compile features still require their symbol-specific checks. See [checks by change type](#verification-entrypoints-by-change-type) for separate tooling fixtures.
+
+**Setup and prerequisites.** Use the runner for automatic profile selection and setup. Raw `dotnet test` does not provision SQL Server. A missing prerequisite for a build or a matched test fails the run.
+
+- Browser tests in `Browser` and `Full` require browser dependencies and restored frontend assets. The runner does not install them or silently skip matching tests.
+- SQL Server tests require [explicit permission to create a disposable database](#resource-ownership-and-concurrency). They create and remove a uniquely named database on `(localdb)\MSSQLLocalDB` by default. The `-SqlServer` option selects another test server with Windows authentication and database-create permission.
+- SQLite fixtures use unique temporary files with pooling disabled.
+
+The test fixtures use no application connection settings or development data. Keep assembly-level serial execution while process environment and caches remain shared. Run focused checks while iterating and broaden for affected risks. Do not repeat a passing full suite after unrelated wording changes.
+
+**Report coverage by stage.** Report build/restore separately from test execution. Distinguish removed overhead from excluded integration checks. Use each stage's executed test count to identify what the run covered.
+
+Only a filtered `Full` run allows stages with no matches. At least one test must execute across that run. Every other run requires at least one executed test per stage.
+
+For example, a filtered `Full` run can pass with only `Fast` matches. That run leaves browser and SQL Server behavior unverified. It also cannot tell you whether the browser is installed.
 
 ## Verification outcomes
 

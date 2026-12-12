@@ -2,6 +2,7 @@
 
 Search this compact index before opening full historical task summaries. Each entry uses the first useful note from the summary; open the full file only when the entry is relevant.
 
+- `summary-2026-12-12-procedural-instructions.md` - Instruction pack 1.16.1 clarifies how to write procedures and distinguish test profile selection from executed coverage.
 - `summary-2026-12-12-framework-examples.md` - Modernized C# examples in context, paired DB operators with SQL and verified optional dashboard panels and demo validation.
 - `summary-2026-12-12-self-improvement-cycle.md` - Instruction pack 1.16.0 connects self-improvement to FPF review, incremental task history and faster collection.
 - `summary-2026-12-12-agent-harness.md` - Instruction pack 1.15.0 adds copied-app self-improvement and framework upgrade routes, seven roles, first-use FPF sync and PowerShell 7.6+ development tools.
