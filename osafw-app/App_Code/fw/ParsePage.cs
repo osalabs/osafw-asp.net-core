@@ -2,117 +2,24 @@
 //
 // Part of ASP.NET osa framework  www.osalabs.com/osafw/asp.net
 // (c) 2009-2024 Oleg Savchuk www.osalabs.com
-/*
-Parses file templates and replaces <~tags> with values from dictionary
-
- Supports features:
- - SESSION, GLOBAL (from fw.G), SUBHASHES, SUBARRAYS, PARSEPAGE.TOP, PARSEPAGE.PARENT
- - <~tag if="var"> - var tested for true value (1, true, >"", but not "0")
- - CSRF shield - all vars escaped, if var shouldn't be escaped use "noescape" attr: < ~raw_variable noescape >
-  - attrs["select") ]an contain strings with separator ","(or custom defined) for multiple select
-  - <~#commented_tag> - comment tags that doesn't need to be parsed(quickly replaced by empty string)
-- <~subfolder/*.html> - will include all html files in folder (basically read all files per mask and parse them as a single template)
-  - <~subfolder/*.*> - will include all files in folder
-
- # Supported attributes:
-
- var - tag is variable, no fileseek necessary
- ifXX - if confitions
-   ifeq="var" value="XXX" - tag/template will be parsed only if var=XXX
-   ifne="var" value="XXX" - tag/template will be parsed only if var!=XXX
-   ifgt="var" value="XXX" - tag/template will be parsed only if var>XXX
-   ifge="var" value="XXX" - tag/template will be parsed only if var>=XXX
-   iflt="var" value="XXX" - tag/template will be parsed only if var<XXX
-   ifle="var" value="XXX" - tag/template will be parsed only if var<=XXX
-   var can be ICollection (FwRow/FwList/...)
-   <~tag if="FwList"> will fail if FwList.Count=0 or success if FwList.Count>0
-
-  vvalue - value as hf variable:
-    <~tag ifeq="var" vvalue="YYY"> - actual value got via hfvalue('YYY', $hf);
-
-  #shortcuts
-  <~tag if="var"> - tag will be shown if var is evaluated as TRUE, not using eval(), equivalent to "if ($var)"
-  <~tag unless="var"> - tag will be shown if var is evaluated as TRUE, not using eval(), equivalent to "if (!$var)"
-  -------------------------
-    TRUE values:
-    non-empty string, but not equal to "0" or "false"!
-    1 or other non-zero number
-    "true" string
-    true (boolean)
-
-
-    FALSE values:
-   "0" or "false" string
-    0
-    false (boolean)
-   ''
-    unset variable
-  -------------------------
-
-  repeat - this tag is repeat content ($hf hash should contain reference to array of hashes),
-    supported repeat vars:
-    repeat.first (0-not first, 1-first)
-    repeat.last  (0-not last, 1-last)
-    repeat.total (total number of items)
-    repeat.index  (0-based)
-    repeat.iteration (1-based)
-
-  sub - this tag tell parser to use subhash for parse subtemplate ($hf hash should contain reference to hash), examples:
-     <~tag sub inline>...</~tag>- use $hf[tag] as Dictionary for inline template
-     <~tag sub="var"> - use $hf[var] as Dictionary for template in "tag.html"
-  inline - this tag tell parser that subtemplate is not in file - it's between < ~tag > ...</ ~tag > , useful in combination with 'repeat' and 'if'
-  global - this tag is a global var, not in $hf hash
-   global[var] - also possible
-  session - this tag is a $_SESSION var, not in $hf hash
-   session[var] - also possible
-  TODO parent - this tag is a $parent_hf var, not in current $hf hash
-  select="var" [multi[=","]] - this tag tell parser to either load file with tag name and use it as value|display for <select> tag
-                 or if variable with tag name exists - use it as List of Dictionaries with id/iname keys
-               if "multi" attr defined - "var" value split by separator deinfed in multi attr (default is ",") and multiple options could be selected
-       , example:
-       <select name="item[fcombo]">
-       <option value=""> - select -
-       <~./fcombo.sel select="fcombo">  or <~fcombo_options select="fcombo">
-       </select>
-  radio="var" name="YYY" [delim="inline"]- this tag tell parser to load file and use it as value|display for <input type=radio> tags, Bootsrtrap 3 style, example:
-       <~./fradio.sel radio="fradio" name="item[fradio]" delim="inline">
-  selvalue="var" - display value (fetched from the .sel file) for the var (example: to display 'select' and 'radio' values in List view)
-       ex: <~../fcombo.sel selvalue="fcombo">
-  nolang - do not parse lang strings in ``, files only, not "inline" templates (this automatically applied for .js files)
-  htmlescape - replace special symbols by their html equivalents (such as <>,",')
-
- multi-language support `text` => replaced by language string from $site_templ/lang/$lang.txt according to fw.config('lang') (english by default)
-  example: <b>`Hello`</b>  -> become -> <b>Hola</b>
-  lang.txt line format:
-            english string === lang string
-            Hello === Hola
-  note: .js files are not parsed for `lang` strings as `` is used for ES6 template strings
-
- support modifiers:
-  htmlescape
-  date          - format as datetime, sample "d M yyyy HH:mm", see https://docs.microsoft.com/en-us/dotnet/standard/base-types/custom-date-and-time-format-strings
-        <~var date>         output "M/d/yyyy" - date only (default, formatted per user settings actually)
-        <~var date="short"> output "M/d/yyyy hh:mm" - date and time short (to mins)
-        <~var date="long">  output "M/d/yyyy hh:mm:ss" - date and time long
-        <~var date="sql">   output "yyyy-MM-dd hh:mm:ss" - sql date and time
-  url           - add http:// to begin of string if absent
-  number_format - FormatNumber(value, 2) => 12345.12
-  currency      - FormatCurrency(value, 2) => $12,345.12
-  bytes         - Utils.bytes2str(value) => 12.1 MB
-  truncate      - truncate with options <~tag truncate="80" trchar="..." trword="1" trend="1">
-  strip_tags
-  trim
-  nl2br
-  count         - for ICollection only
-  lower
-  upper
-  capitalize        - capitalize first word, capitalize=all - capitalize all words
-  default
-  urlencode
-  json (was var2js) - produces json-compatible string, example: {success:true, msg:""}
-  markdown      - convert markdown text to html using Markdig (optional). Raw HTML is disabled unless markdown="trusted". Note: may wrap tag with <p>
-  noparse       - doesn't parse file and just include file by tag path as is, ignores all other attrs except if
-*/
+//
+// ParsePage renders files and inline text. In a controller, return page data:
+// var ps = new FwDict { ["items"] = new FwList { DB.h("iname", "Pen") } };
+// In main.html, <~items repeat inline><~repeat.iteration>. <~iname></~items> renders "1. Pen".
+//
+// <~title> resolves data first, then title.html if the key is absent. Use <~title var> for data only.
+// <~/common/list/pagination> starts at the template root. <~./title> starts beside the current file.
+// <~notice if="is_ready" inline>Ready</~notice> hides the body for 0, "false" or an empty collection.
+// <~active ifeq="status" value="0" inline>Active</~active> tests the status code explicitly.
+// <~std_pane sub="panes[progress]"> renders std_pane.html in the child dictionary.
+// In a repeat, use <~PARSEPAGE.PARENT[name]> for the enclosing data and <~PARSEPAGE.TOP[name]>
+// for page data during a file render. <~#title> disables a tag, even inside an HTML comment.
+//
+// Values are HTML-encoded by default. Use noescape for raw HTML only after establishing trust.
+// <~/common/sel/status.sel select="i[status]"> creates options. Use selvalue="i[status]" for the label.
+// <~SESSION[XSS]> reads a session key. <~GLOBAL[lang]> reads from FW.G.
+// <~file_size bytes> formats a size. <~add_time date="short"> uses the viewer's date and time settings.
+// See docs/templates.md for the complete examples, repeat flags, formatting and translation.
 
 using Microsoft.AspNetCore.Http;
 using System;
@@ -244,12 +151,10 @@ public class ParsePage
         var hf = new FwDict(ps);
         this.data_top = hf;
         FwDict parent_ps = [];
-        // Return _parse_page(tpl_name, hf, "", "", parent_hf)
-
-        // var startTime = DateTime.Now;
+        // For local timing, enable both lines around the render.
+        // long started = System.Diagnostics.Stopwatch.GetTimestamp();
         var result = _parse_page(tpl_name, hf, "", parent_ps);
-        // var endTimespan = DateTime.Now - startTime;
-        // logger($"ParsePage speed: {1 / endTimespan.TotalSeconds:0.000}/s");
+        // logger(LogLevel.DEBUG, $"Render took {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
         return result;
     }
 
@@ -574,7 +479,6 @@ public class ParsePage
     // Note: also strip tag to short tag
     private static void get_tag_attrs(ref string tag, FwDict attrs)
     {
-        // If Regex.IsMatch(tag, "\s") Then
         if (tag.Contains(' '))
         {
             MatchCollection attrs_raw = RX_ATTRS1.Matches(tag);
@@ -597,11 +501,7 @@ public class ParsePage
         }
     }
 
-    // hf can be: Dictionary or HttpSessionState
-    // returns:
-    // value (string, dictionary, etc..), empty string ""
-    // Or Nothing - tag not present in hf param (only if hf is dictionary), file lookup will be necessary
-    // set is_found to True if tag value found hf/parent_hf (so can be used to detect if there are no tag value at all so no fileseek required)
+    // A missing plain key permits a file lookup. A present but empty key suppresses it.
     private object hfvalue(string tag, object hf, FwDict? parent_hf = null)
     {
         object tag_value = "";
@@ -1338,7 +1238,7 @@ public class ParsePage
         if (hfvalue(tag, hf) is ICollection seloptions)
         {
             string value1;
-            // hf(tag) is List of Dicts with "id" and "iname" keys, for example rows returned from db.array('select id, iname from ...')
+            // Option rows supply an iname and, optionally, a distinct id.
             // "id" key is optional, if not present - iname will be used for values too
             string desc;
             foreach (IDictionary item in seloptions)
@@ -1468,12 +1368,6 @@ public class ParsePage
 
             string name_id = name + "$" + i.ToString();
 
-            // 'Bootstrap 3 style
-            // If delim = "inline" Then
-            // result.Append("<label class='radio-inline'><input type='radio' name=""").Append(name).Append(""" id=""").Append(name_id).Append(""" value=""").Append(value).Append("""").Append(str_checked).Append(">").Append(desc).Append("</label>")
-            // Else
-            // result.Append("<div class='radio'><label><input type='radio' name=""").Append(name).Append(""" id=""").Append(name_id).Append(""" value=""").Append(value).Append("""").Append(str_checked).Append(">").Append(desc).Append("</label></div>")
-            // End If
 
             // Bootstrap 4 style
             // result.Append("<div class='custom-control custom-radio ").Append(delim).Append("'><input class='custom-control-input' type='radio' name=\"").Append(name).Append("\" id=\"").Append(name_id).Append("\" value=\"").Append(value).Append("\"").Append(str_checked).Append("><label class='custom-control-label' for='").Append(name_id).Append("'>").Append(desc).Append("</label></div>");
@@ -1493,7 +1387,7 @@ public class ParsePage
         if (hfvalue(tag, hf) is ICollection seloptions)
         {
             string value;
-            // hf(tag) is List of Dictionaries with "id" and "iname" keys, for example rows returned from db.array('select id, iname from ...')
+            // Use the same value and label fields as the select renderer.
             // "id" key is optional, if not present - iname will be used for values too
 
             string desc;

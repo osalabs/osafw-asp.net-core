@@ -1,5 +1,4 @@
-// Custom json converter for development - ensure keys sorted in expected way in the output
-// Important - pass FwList or FwRow to trigger this converter
+// Orders FwDict keys when writing entity and controller JSON, including dictionaries inside a list.
 //
 // Part of ASP.NET osa framework  www.osalabs.com/osafw/asp.net
 // (c) 2009-2024  Oleg Savchuk www.osalabs.com
@@ -139,25 +138,6 @@ public class ConfigJsonConverter : System.Text.Json.Serialization.JsonConverter<
     public override void Write(Utf8JsonWriter writer, FwDict value, JsonSerializerOptions options)
     {
         WriteDictionary(writer, value, options);
-
-        //if (value is IDictionary hashtable)
-        //{
-        //    WriteDictionary(writer, hashtable, options);
-        //}
-        //else if (value is IList arrayList)
-        //{
-        //    writer.WriteStartArray();
-        //    foreach (var item in arrayList)
-        //    {
-        //        JsonSerializer.Serialize(writer, item, options);
-        //    }
-        //    writer.WriteEndArray();
-        //}
-        //else
-        //{
-        //    // pass-through to standard serialization of other types
-        //    JsonSerializer.Serialize(writer, value);
-        //}
     }
     public void WriteDictionary(Utf8JsonWriter writer, IDictionary value, JsonSerializerOptions options)
     {

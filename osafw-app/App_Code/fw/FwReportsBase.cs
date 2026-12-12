@@ -2,25 +2,26 @@
 //
 // (c) 2009-2024 Oleg Savchuk www.osalabs.com
 
-// Example usage from code:
-//
-// var repcode = "sample";
-// var filters = new FwRow();
-//
-// // get report data only, without rendering
-// var report = FwReportsBase.createInstance(fw, repcode, filters);
-// report.setFilters(); // set filters data like select/lookups
-// report.getData(); // report.list_rows now contains data
-//
-// // get html string of the report (based on report_html template only)
-// var html = FwReportsBase.createHtml(fw, repcode);
+// In a controller, get checked report data without rendering it.
+// var report = FwReportsBase.createInstance(fw, "sample", new FwDict());
+// report.setFilters();
+// report.getData();
+// FwList rows = report.list_rows;
 
-// // supported formats: html(default), csv, pdf, xls, xlsx, json
-// // get report data, render to pdf file (temporary file created), output to browser, cleanup
-// var filepath = FwReportsBase.createFile(fw, repcode, "pdf");
-// fw.fileResponse(filepath, "report.pdf");
-// Utils.cleanupTmpFiles();
+// Or render just the report body. Omitting _layout uses the print layout.
+// string html = FwReportsBase.createHtml(fw, "sample", ps: DB.h("_layout", "report_html.html"));
 
+// In a download action, send a PDF and clean up that file after the response.
+// string path = FwReportsBase.createFile(fw, "sample", "pdf");
+// try
+// {
+//     fw.fileResponse(path, "events.pdf", "application/pdf");
+// }
+// finally
+// {
+//     Utils.deleteFile(path);
+// }
+// Other file formats include html, csv, xls, xlsx and json. See docs/reports.md.
 
 using System;
 using System.Collections.Generic;
@@ -59,7 +60,7 @@ public class FwReportsBase
     protected string db_config = ""; // if empty(default) - fw.db used, otherwise - new db connection created based on this config name
     public FwDict ps = []; // final data for template rendering
     public long list_count;      // count of list rows returned from db
-    public FwList list_rows = [];  // list rows returned from db (array of hashes)
+    public FwList list_rows = [];
 
     // access level for the report, default - Manager level.
     // Note, if you lower it for the specific report - you may want to update AdminReports access level as well
@@ -458,7 +459,8 @@ public class FwReportsBase
     }
 
     /// <summary>
-    /// Renders report HTML using the report template path without writing to the response.
+    /// Returns the rendered report without writing to the response. Leave the format filter unset
+    /// for HTML. Use <c>ps: DB.h("_layout", "report_html.html")</c> to embed the body alone.
     /// </summary>
     public static string createHtml(FW fw, string repcode, FwDict? f = null, FwDict? ps = null)
     {
@@ -571,7 +573,8 @@ public class FwReportsBase
     /// </summary>
     public virtual void setFilters()
     {
-        // f_data("select_something")=fw.model(of Something).listSelectOptions()
+        // In a category report override, populate <~filter[categories] select="f[category_id]">.
+        // f_data["categories"] = fw.model<AttCategories>().listSelectOptions();
     }
 
     /// <summary>
@@ -579,10 +582,14 @@ public class FwReportsBase
     /// </summary>
     public virtual void getData()
     {
+        // In a report allowed to list all active categories, put this after base.getData() in the override.
+        // list_sortdef = "iname asc";
+        // list_sortmap = Utils.qh("iname|iname,id id|id");
         // setListSorting();
-        // list_rows =db.array("select * from something where 1=1 " & where & " order by {list_sortby}")
-        // list_count = list_rows.Count();
-        // ps["totals"] = 123;
+        // var categories = fw.model<AttCategories>();
+        // list_rows = db.array(categories.table_name, DB.h("status", FwModel.STATUS_ACTIVE), list_orderby);
+        // list_count = list_rows.Count;
+        // ps["total"] = list_count;
 
         ps["is_run"] = true; //show data in render
     }

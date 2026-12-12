@@ -1312,7 +1312,7 @@ ORDER BY {getOrderBy()}";
     /// <param name="main_id">main id</param>
     /// <param name="main_id_name">field name for main id</param>
     /// <param name="linked_id_name">field name for linked id</param>
-    /// <param name="linked_keys">hashtable with keys as link id (as passed from web)</param>
+    /// <param name="linked_keys">Form dictionary keyed by the selected linked IDs.</param>
     public virtual void updateJunction(string junction_table_name, int main_id, string main_id_name, string linked_id_name, FwDict linked_keys)
     {
         FwDict fields = [];

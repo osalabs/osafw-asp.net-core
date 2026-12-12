@@ -67,7 +67,7 @@ public class AdminSpagesController : FwAdminController
             }
         }
         else
-            // if order not by iname or search performed - display plain page list using  Me.get_list_rows()
+            // Use the standard flat list for searches and alternative sort orders.
             base.getListRows();
 
         // add/modify rows from db if necessary
@@ -217,14 +217,9 @@ public class AdminSpagesController : FwAdminController
             }
         }
 
-        //if (result && model0.isExists(item["iname"], id)){
-        //    fw.FERR["iname"] = "EXISTS";
-        //}
-
-        //if (result && !SomeOtherValidation())
-        //{
-        //    fw.FERR["other field name"] = "HINT_ERR_CODE";
-        //}
+        // Optional site-wide title check, independent of the per-parent URL check above.
+        // if (result && item.TryGetValue("iname", out var title) && model.isExists(title.toStr(), id))
+        //     addFormError("iname", "EXISTS");
 
         this.validateCheckResult();
     }

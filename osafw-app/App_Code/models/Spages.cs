@@ -62,6 +62,12 @@ public class Spages : FwModel<Spages.Row>
         }
     }
 
+    // For titles unique among siblings, pass the effective parent and exclude the current page.
+    // public bool isTitleTaken(string title, int parentId, int id)
+    // {
+    //     return isExistsByFields(DB.h("parent_id", parentId, "iname", title), id);
+    // }
+
     public bool isExistsByUrl(string url, int parent_id, int not_id)
     {
         FwDict where = [];
@@ -101,7 +107,7 @@ public class Spages : FwModel<Spages.Row>
         {
             item = oneByUrl(url_parts[i], parent_id);
             if (item.Count == 0)
-                return item;// empty hashtable
+                return item;
             parent_id = item["id"].toInt();
 
             item_full_url += "/" + item["url"];
@@ -337,12 +343,6 @@ public class Spages : FwModel<Spages.Row>
                and parent_id=@parent_id
           order by prio desc, iname", DB.h("parent_id", parent_id, "@now", now));
     }
-
-
-    // check if item exists for a given email
-    // Public Overrides Function isExists(uniq_key As Object, not_id As Integer) As Boolean
-    // Return isExistsByField(uniq_key, not_id, "email")
-    // End Function
 
     // return correct url - TODO
     public string getUrl(int id, string icode, string url = "")

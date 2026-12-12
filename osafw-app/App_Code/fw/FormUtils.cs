@@ -413,8 +413,7 @@ public class FormUtils
     }
 
     /// <summary>
-    /// for each name in $names - check if value is empty '' and make it null
-    /// not necessary in this framework As DB knows field types, it's here just for compatibility with php framework
+    /// Replaces existing empty values with null for the named fields.
     /// </summary>
     public static void filterNullable(FwDict itemdb, IList names)
     {
@@ -430,7 +429,7 @@ public class FormUtils
     // join ids from the FORM to comma-separated string (return sorted to keep order consistent)
     // sample:
     // many <input name="dict_link_multi[<~id>]"...>
-    // itemdb("dict_link_multi") = FormUtils.multi2ids(reqh("dict_link_multi"))
+    // itemdb["dict_link_multi"] = FormUtils.multi2ids(reqh("dict_link_multi"));
     public static string multi2ids(FwDict items)
     {
         if (items == null || items.Count == 0)
@@ -439,8 +438,7 @@ public class FormUtils
         return string.Join(",", [.. items.Keys.OrderBy(key => key)]);
     }
 
-    // input: comma separated string
-    // output: hashtable, keys=ids from input
+    /// <summary>Maps each comma-separated ID to 1 for a multi-select field.</summary>
     public static FwDict ids2multi(string str)
     {
         StrList col = comma_str2col(str);
@@ -465,12 +463,7 @@ public class FormUtils
         return string.Join(",", values);
     }
 
-    /**
-     * convert comma-separated string to arraylist, trimming each element
-     * if str is empty - return empty arraylist
-     * @param string str
-     * @return StrList
-     */
+    /// <summary>Trims each comma-separated value. Blank input yields an empty list.</summary>
     public static StrList comma_str2col(string str)
     {
         if (string.IsNullOrWhiteSpace(str))
@@ -623,9 +616,9 @@ public class FormUtils
         return (label.Trim(), id.Trim());
     }
 
-    // convert time from field to 2 form fields with HH and MM suffixes
-    // IN: hashtable to make changes in, field_name
-    // OUT: false if item(field_name) wrong datetime
+    /// <summary>Populates the field's <c>_hh</c>, <c>_mm</c> and <c>_ss</c> entries in place.</summary>
+    /// <returns>False if the source field cannot be parsed as a date and time.</returns>
+    /// <example><c>FormUtils.timeToForm(item, "fdatetime");</c> sets <c>item["fdatetime_hh"]</c> and the minute and second fields.</example>
     public static bool timeToForm(FwDict item, string field_name)
     {
         if (DateTime.TryParse(item[field_name].toStr(), out DateTime dt))
@@ -672,8 +665,8 @@ public class FormUtils
         return result;
     }
 
-    // Combine the date with the whole seconds supplied by the form time.
-    // example: fields("dtfield") = FormUtils.formTimeToDate(itemdb("datefield"), reqh("item")("timefield"))
+    /// <summary>Adds the form time to a date. Pass a date at midnight to avoid adding to an existing time.</summary>
+    /// <example><c>var start = FormUtils.formTimeToDate(new DateTime(2026, 1, 5), "14:30");</c></example>
     public static object formTimeToDate(object datestr, string timestr)
     {
         var result = datestr;

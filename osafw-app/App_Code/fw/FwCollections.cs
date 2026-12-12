@@ -1,4 +1,4 @@
-// FwRow and FwList classes - dictionary and list wrappers with legacy interop
+// FwDict and FwList wrap page data and support legacy collection conversions.
 //
 // Part of ASP.NET osa framework  www.osalabs.com/osafw/asp.net
 // (c) 2009-2025 Oleg Savchuk www.osalabs.com

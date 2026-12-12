@@ -213,7 +213,6 @@ public class DBOperation
                 opstr = "NOT LIKE";
                 break;
             default:
-                //Throw New ApplicationException("Wrong DB OP")
                 break;
         }
     }
@@ -533,10 +532,13 @@ public class DB : IDisposable
     }
 
     /// <summary>
-    ///  "synax sugar" helper to build FwRow from list of arguments instead more complex New FwRow from {...}
-    ///  Example: db.row("table", h("id", 123)) => "select * from table where id=123"
-    ///  </summary>
-    ///  <param name="args">even number of args required</param>
+    /// Builds an <see cref="FwDict"/> from alternating keys and values.
+    /// </summary>
+    /// <example><code><![CDATA[
+    /// var row = db.row("users", DB.h("id", 123));
+    /// // SELECT TOP 1 * FROM users WHERE id = @id  (SQL Server)
+    /// ]]></code></example>
+    /// <exception cref="ArgumentException">A key is missing its value.</exception>
     public static FwDict h(params object?[] args)
     {
         if (args.Length == 0) return [];
@@ -726,10 +728,10 @@ public class DB : IDisposable
     }
 
     /// <summary>
-    ///  construct new DB object with
-    ///  </summary>
-    ///  <param name="conf">config hashtable with "connection_string" and "type" keys</param>
-    ///  <param name="db_name">database human name, only used for logger</param>
+    /// Configures a named database wrapper. The first operation that needs a connection opens it.
+    /// </summary>
+    /// <param name="conf">Settings including <c>connection_string</c> and provider <c>type</c>.</param>
+    /// <param name="db_name">Logical name used in diagnostics.</param>
     public DB(FwDict conf, string db_name = "main")
     {
         this.conf = conf ?? throw new ArgumentNullException(nameof(conf));
@@ -746,7 +748,7 @@ public class DB : IDisposable
     /// construct new DB object with connection string and type
     /// </summary>
     /// <param name="connstr">connection string</param>
-    /// <param name="type">type of db: SQL, OLE, MySQL</param>
+    /// <param name="type">Provider identifier such as <see cref="DBTYPE_SQLSRV"/> or <see cref="DBTYPE_SQLITE"/>.</param>
     /// <param name="db_name"> human name of database, only used for logger</param>
     public DB(string connstr, string type, string db_name = "main")
     {
@@ -1170,7 +1172,8 @@ public class DB : IDisposable
     /// <summary>
     /// Runs SQL with optional parameters and returns an open reader; list values expand for <c>IN</c> clauses.
     /// </summary>
-    /// <param name="params">Parameter map; values may be lists, for example <c>id IN (@ids)</c>.</param>
+    /// <param name="sql">SQL text with placeholders for values.</param>
+    /// <param name="in_params">Parameter map. Values may be lists, for example <c>id IN (@ids)</c>.</param>
     public virtual DbDataReader query(string sql, FwDict? in_params = null)
     {
         connect();
@@ -1273,10 +1276,10 @@ public class DB : IDisposable
     }
 
     /// <summary>
-    /// in case @params contains an IList (example: new int[] {1,2,3}) - then sql query has something like "id IN (@ids)"
-    /// need to expand array into single params
+    /// Expands list parameters in clauses such as <c>id IN (@ids)</c> into individual placeholders.
+    /// Updates both the SQL and its parameter dictionary in place. For example,
+    /// <c>DB.h("ids", new[] { 1, 2 })</c> turns <c>id IN (@ids)</c> into <c>id IN (@ids_0,@ids_1)</c>.
     /// </summary>
-    /// <param name="params">if input params null - make empty hashtable</param>
     private static void expandParams(ref string sql, ref FwDict @params)
     {
         foreach (string p in @params.Keys.ToList())
@@ -1740,7 +1743,7 @@ public class DB : IDisposable
             StrList quoted = new(aselect_fields.Count);
             if (aselect_fields is FwList)
             {
-                // arraylist of hashtables with "field","alias" keys - usable for the case when we need same field to be selected more than once with different aliases
+                // Separate rows allow one column to appear under several aliases.
                 foreach (FwDict asf in aselect_fields)
                 {
                     var field = asf["field"].toStr();
@@ -1861,10 +1864,21 @@ public class DB : IDisposable
     /// </summary>
     /// <param name="table">table name</param>
     /// <param name="where">where conditions</param>
-    /// <param name="order_by">optional order by, MUST BE QUOTED</param>
-    /// <param name="aselect_fields">optional select fields array or hashtable("field"=>"alias") or arraylist of hashtable("field"=>1,"alias"=>1) for cases if there could be several same fields with diff aliases), if not set * returned</param>
+    /// <param name="order_by">Trusted sort expression without ORDER BY. Quote identifiers with
+    /// <see cref="qid"/> when needed. Use a stable order for paging.</param>
+    /// <param name="aselect_fields">Column names, an <see cref="IDictionary"/> mapping columns to aliases,
+    /// or an <see cref="FwList"/> of <c>field</c> and <c>alias</c> pairs. Omit to select all columns.</param>
     /// <param name="offset">optional number of ordered rows to skip before returning results</param>
     /// <param name="limit">optional maximum number of rows to return, or -1 for no limit</param>
+    /// <example><code><![CDATA[
+    /// var columns = new FwList
+    /// {
+    ///     DB.h("field", "iname", "alias", "label"),
+    ///     DB.h("field", "iname", "alias", "title")
+    /// };
+    /// var users = db.array("users", DB.h("id", 123), aselect_fields: columns);
+    /// // SELECT iname AS label, iname AS title FROM users WHERE id = @id
+    /// ]]></code></example>
     public virtual DBList array(string table, FwDict where, string order_by = "", ICollection? aselect_fields = null, int offset = 0, int limit = -1)
     {
         validatePaging(order_by, offset, limit);
@@ -2002,14 +2016,16 @@ public class DB : IDisposable
     }
 
     /// <summary>
-    /// Return just one field value:
-    /// value("table", where)
-    /// value("table", where, "field1")
-    /// value("table", where, "1") 'just return 1, useful for exists queries
-    /// value("table", where, "count(*)")
-    /// value("table", where, "MAX(id)")
+    /// Returns the first column of the first matching row, or null when there is no row.
+    /// Omit the field to select all columns and read the first. Pass a trusted field or aggregate.
     /// </summary>
-    /// <param name="field_name">(if not set - first selected field used) field name, special cases: "1", "count(*)", "SUM(field)", AVG/MAX/MIN,...</param>
+    /// <example><code><![CDATA[
+    /// var active = DB.h("status", FwModel.STATUS_ACTIVE);
+    /// var name = db.value("users", DB.h("id", 1), "iname");
+    /// bool any = db.value("users", active, "1").toBool();
+    /// int count = db.value("users", active, "count(*)").toInt();
+    /// int lastId = db.value("users", active, "MAX(id)").toInt();
+    /// ]]></code></example>
     public virtual object? value(string table, FwDict where, string field_name = "", string order_by = "")
     {
         field_name ??= "";
@@ -2042,11 +2058,10 @@ public class DB : IDisposable
         return str;
     }
 
-    // create "IN (1,2,3)" sql or IN (NULL) if empty params passed
-    // examples:
-    // where = " field "& db.insql("a,b,c,d")
-    // where = " field "& db.insql(string())
-    // where = " field "& db.insql(FwList)
+    // These helpers produce SQL text. Prefer opIN for parameterized filters.
+    // db.insql("a,b")                -> IN ('a', 'b')
+    // db.insql(new[] { 1, 2 })       -> IN (1, 2)
+    // db.insql(Array.Empty<int>())   -> IN (NULL)
     public string insql(string parameters)
     {
         return insql(parameters.Split(","));
@@ -2073,7 +2088,7 @@ public class DB : IDisposable
         return sb.ToString();
     }
 
-    // same as insql, but for quoting numbers - uses qi()
+    // Coerces each entry to an integer. db.insqli("1,2") produces IN (1, 2).
     public string insqli(string parameters)
     {
         return insqli(parameters.Split(","));
@@ -2653,14 +2668,13 @@ public class DB : IDisposable
         return result;
     }
 
-    // operations support for non-raw sql methods
+    // The examples below show the parameterized SQL without provider-specific identifier quoting.
 
-    /// <summary>
-    /// EQUAL operation, basically the same as assigning value directly
-    /// But for null/DBNull values - return ISNULL operation - equivalent to opISNULL()
-    /// Example: Dim rows = db.array("users", New FwRow From {{"status", db.opEQ(0)}})
-    /// <![CDATA[ select * from users where status=0 ]]>
-    /// </summary>
+    /// <summary>Matches a plain value just like <c>DB.h("status", value)</c>. Null and <see cref="DBNull.Value"/> produce IS NULL.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("status", db.opEQ(FwModel.STATUS_ACTIVE)));
+    /// // SELECT * FROM users WHERE status = @status
+    /// ]]></code></example>
     public DBOperation opEQ(object value)
     {
         if (value == null || value == DBNull.Value)
@@ -2669,97 +2683,104 @@ public class DB : IDisposable
             return new DBOperation(DBOps.EQ, value);
     }
 
-    /// <summary>
-    ///  NOT EQUAL operation
-    ///  Example: Dim rows = db.array("users", New FwRow From {{"status", db.opNOT(127)}})
-    ///  <![CDATA[ select * from users where status<>127 ]]>
-    ///  </summary>
+    /// <summary>Excludes equal values. In a WHERE clause, <c>opNOT(DBNull.Value)</c> produces IS NOT NULL.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("status", db.opNOT(FwModel.STATUS_DELETED)));
+    /// // SELECT * FROM users WHERE status <> @status
+    /// ]]></code></example>
     public DBOperation opNOT(object value)
     {
         return new DBOperation(DBOps.NOT, value);
     }
 
-    /// <summary>
-    ///  LESS or EQUAL than operation
-    ///  Example: Dim rows = db.array("users", New FwRow From {{"access_level", db.opLE(50)}})
-    ///  <![CDATA[ select * from users where access_level<=50 ]]>
-    ///  </summary>
+    /// <summary>Matches values at or below the upper bound.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("access_level", db.opLE(Users.ACL_EMPLOYEE)));
+    /// // SELECT * FROM users WHERE access_level <= @access_level
+    /// ]]></code></example>
     public DBOperation opLE(object value)
     {
         return new DBOperation(DBOps.LE, value);
     }
 
-    /// <summary>
-    ///  LESS THAN operation
-    ///  Example: Dim rows = db.array("users", New FwRow From {{"access_level", db.opLT(50)}})
-    ///  <![CDATA[ select * from users where access_level<50 ]]>
-    ///  </summary>
+    /// <summary>Matches values below the upper bound.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("access_level", db.opLT(Users.ACL_EMPLOYEE)));
+    /// // SELECT * FROM users WHERE access_level < @access_level
+    /// ]]></code></example>
     public DBOperation opLT(object value)
     {
         return new DBOperation(DBOps.LT, value);
     }
 
-    /// <summary>
-    ///  GREATER or EQUAL than operation
-    ///  Example: Dim rows = db.array("users", New FwRow From {{"access_level", db.opGE(50)}})
-    ///  <![CDATA[ select * from users where access_level>=50 ]]>
-    ///  </summary>
+    /// <summary>Matches values at or above the lower bound.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("access_level", db.opGE(Users.ACL_EMPLOYEE)));
+    /// // SELECT * FROM users WHERE access_level >= @access_level
+    /// ]]></code></example>
     public DBOperation opGE(object value)
     {
         return new DBOperation(DBOps.GE, value);
     }
 
-    /// <summary>
-    ///  GREATER THAN operation
-    ///  Example: Dim rows = db.array("users", New FwRow From {{"access_level", db.opGT(50)}})
-    ///  <![CDATA[ select * from users where access_level>50 ]]>
-    ///  </summary>
+    /// <summary>Matches values above the lower bound.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("access_level", db.opGT(Users.ACL_EMPLOYEE)));
+    /// // SELECT * FROM users WHERE access_level > @access_level
+    /// ]]></code></example>
     public DBOperation opGT(object value)
     {
         return new DBOperation(DBOps.GT, value);
     }
 
-    /// <summary>
-    ///  Example: Dim rows = db.array("users", New FwRow From {{"field", db.opISNULL()}})
-    ///  select * from users where field IS NULL
-    ///  </summary>
+    /// <summary>Matches database nulls.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("login_time", db.opISNULL()));
+    /// // SELECT * FROM users WHERE login_time IS NULL
+    /// ]]></code></example>
     public DBOperation opISNULL()
     {
         return new DBOperation(DBOps.ISNULL);
     }
-    /// <summary>
-    ///  Example: Dim rows = db.array("users", New FwRow From {{"field", db.opISNOTNULL()}})
-    ///  select * from users where field IS NOT NULL
-    ///  </summary>
+
+    /// <summary>Matches non-null values.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("login_time", db.opISNOTNULL()));
+    /// // SELECT * FROM users WHERE login_time IS NOT NULL
+    /// ]]></code></example>
     public DBOperation opISNOTNULL()
     {
         return new DBOperation(DBOps.ISNOTNULL);
     }
-    /// <summary>
-    ///  Example: Dim rows = DB.array("users", New FwRow From {{"address1", db.opLIKE("%Orlean%")}})
-    ///  select * from users where address1 LIKE '%Orlean%'
-    ///  </summary>
+
+    /// <summary>Matches a LIKE pattern. Include wildcards in the supplied value.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("address1", db.opLIKE("%Orlean%")));
+    /// // SELECT * FROM users WHERE address1 LIKE @address1
+    /// ]]></code></example>
     public DBOperation opLIKE(object value)
     {
         return new DBOperation(DBOps.LIKE, value);
     }
-    /// <summary>
-    ///  Example: Dim rows = DB.array("users", New FwRow From {{"address1", db.opNOTLIKE("%Orlean%")}})
-    ///  select * from users where address1 NOT LIKE '%Orlean%'
-    ///  </summary>
+
+    /// <summary>Excludes values matching a LIKE pattern.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("address1", db.opNOTLIKE("%Orlean%")));
+    /// // SELECT * FROM users WHERE address1 NOT LIKE @address1
+    /// ]]></code></example>
     public DBOperation opNOTLIKE(object value)
     {
         return new DBOperation(DBOps.NOTLIKE, value);
     }
 
-    /// <summary>
-    ///  2 ways to call:
-    ///  opIN(1,2,4) - as multiple arguments
-    ///  opIN(array) - as one array of values
-    ///
-    ///  Example: Dim rows = db.array("users", New FwRow From {{"id", db.opIN(1, 2)}})
-    ///  select * from users where id IN (1,2)
-    ///  </summary>
+    /// <summary>Matches any supplied value. Pass individual values or one array or list.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("id", db.opIN(1, 2)));
+    /// // SELECT * FROM users WHERE id IN (@id_1, @id_2)
+    /// // An array works too.
+    /// var ids = new[] { 1, 2 };
+    /// var sameRows = db.array("users", DB.h("id", db.opIN(ids)));
+    /// ]]></code></example>
     public DBOperation opIN(params object[] args)
     {
         object values;
@@ -2780,14 +2801,14 @@ public class DB : IDisposable
         return new DBOperation(DBOps.IN, values);
     }
 
-    /// <summary>
-    ///  2 ways to call:
-    ///  opIN(1,2,4) - as multiple arguments
-    ///  opIN(array) - as one array of values
-    ///
-    ///  Example: Dim rows = db.array("users", New FwRow From {{"id", db.opNOTIN(1, 2)}})
-    ///  select * from users where id NOT IN (1,2)
-    ///  </summary>
+    /// <summary>Excludes the supplied values. Pass individual values or one array or list.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("id", db.opNOTIN(1, 2)));
+    /// // SELECT * FROM users WHERE id NOT IN (@id_1, @id_2)
+    /// // An array works too.
+    /// var ids = new[] { 1, 2 };
+    /// var sameRows = db.array("users", DB.h("id", db.opNOTIN(ids)));
+    /// ]]></code></example>
     public DBOperation opNOTIN(params object[] args)
     {
         object values;
@@ -2808,10 +2829,11 @@ public class DB : IDisposable
         return new DBOperation(DBOps.NOTIN, values);
     }
 
-    /// <summary>
-    ///  Example: Dim rows = db.array("users", New FwRow From {{"field", db.opBETWEEN(10,20)}})
-    ///  select * from users where field BETWEEN 10 AND 20
-    ///  </summary>
+    /// <summary>Matches values between the two bounds, inclusive.</summary>
+    /// <example><code><![CDATA[
+    /// var rows = db.array("users", DB.h("access_level", db.opBETWEEN(Users.ACL_MEMBER, Users.ACL_MANAGER)));
+    /// // SELECT * FROM users WHERE access_level BETWEEN @access_level_1 AND @access_level_2
+    /// ]]></code></example>
     public DBOperation opBETWEEN(object from_value, object to_value)
     {
         return new DBOperation(DBOps.BETWEEN, new object[] { from_value, to_value });
@@ -2850,9 +2872,8 @@ public class DB : IDisposable
     }
 
     /// <summary>
-    /// insert record into table
+    /// Inserts the supplied column values and returns the generated identity, or zero if unavailable.
     /// </summary>
-    /// <param name="fields">last inserted id</param>
     public virtual int insert(string table, IDictionary fields)
     {
         if (fields.Count < 1)
@@ -2867,10 +2888,9 @@ public class DB : IDisposable
     }
 
     /// <summary>
-    /// insert typed record into table
+    /// Inserts the readable members of a write DTO. Omit identity and computed columns from the DTO.
     /// </summary>
-    /// <typeparam name="T"></typeparam>
-    /// <param name="data">last inserted id</param>
+    /// <returns>The generated identity, or zero if unavailable.</returns>
     public virtual int insert<T>(string table, T data)
     {
         if (data == null)
@@ -2918,7 +2938,11 @@ public class DB : IDisposable
         return exec(sql, @params);
     }
 
-    // retrun number of affected rows
+    /// <summary>
+    /// Updates matching rows and inserts the supplied fields if the update affects no rows.
+    /// The insert does not copy predicates from <c>where</c>. The two statements are separate.
+    /// </summary>
+    /// <returns>The update count, including zero after a fallback insert.</returns>
     public int updateOrInsert(string table, IDictionary fields, IDictionary where)
     {
         //try to update first
@@ -3134,16 +3158,12 @@ public class DB : IDisposable
         }
     }
 
-    // return array of foreign keys in the table as array of hashtables
-    // {
-    //   name=>"constraint name",
-    //   table=>"table name",
-    //   column=>"column name",
-    //   pk_table=>"referenced table name",
-    //   pk_column=>"referenced column name",
-    //   on_update=>"RESTRICT|CASCADE|SET NULL|NO ACTION",
-    //   on_delete=>"RESTRICT|CASCADE|SET NULL|NO ACTION"
-    // }
+    /// <summary>
+    /// Indexes <see cref="listForeignKeys"/> rows by lowercase column name.
+    /// Use the list directly to retain multiple constraints on one column.
+    /// For example, <c>db.tableForeignKeys("demos")["demo_dicts_id"]</c> holds a <see cref="DBRow"/>
+    /// with <c>pk_table</c> set to <c>demo_dicts</c> when the demo foreign key is installed.
+    /// </summary>
     public FwDict tableForeignKeys(string table)
     {
         var cache = schema_fk_cache.GetOrAdd(connstr ?? string.Empty, _ => new ConcurrentDictionary<string, FwDict>());
@@ -3163,7 +3183,8 @@ public class DB : IDisposable
         });
     }
 
-    //return full table schema as hashtable fieldname => {name=>..., type=>,...}
+    /// <summary>Indexes full column metadata by lowercase field name.</summary>
+    /// <example><c>var column = db.tableSchemaFull("users")["iname"] as FwDict;</c></example>
     public FwDict tableSchemaFull(string table)
     {
         var result = new FwDict();
@@ -3385,7 +3406,10 @@ public class DB : IDisposable
         return loadTableSchemaFullCore(table, useCache: false);
     }
 
-    // return database foreign keys, optionally filtered by table (that contains foreign keys)
+    /// <summary>Lists foreign keys for the referencing table. Supply the table name for SQLite.</summary>
+    /// <returns>Each row contains <c>name</c> (constraint), <c>table</c> and <c>column</c> (source),
+    /// <c>pk_table</c> and <c>pk_column</c> (target), plus <c>on_update</c> and <c>on_delete</c>
+    /// (provider rules such as CASCADE, SET NULL or NO ACTION).</returns>
     public DBList listForeignKeys(string table = "")
     {
         DBList result = [];

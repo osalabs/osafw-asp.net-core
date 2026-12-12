@@ -448,17 +448,13 @@ public class ConvUtils
     }
 
     /// <summary>
-    /// Create xls file form hashtable where key is sheet name and value is rows array of hashtables with table data
-    /// * <param name = "headers">XLS headers row, comma-separated format</param>
-    /// * <param name = "xls_export_fields" > empty, * or Utils.qw format</param>
-    /// * <param name = "rows" > DB array</param>
+    /// Writes an XLSX workbook from the selected fields of the supplied rows.
     /// </summary>
-
-
-    /// <summary>
-    /// Create native xlsx file 
-    /// </summary>
-    /// <param name="out_filename">if empty or set to just filename (no path) - write to browser, if path - write to file</param>
+    /// <param name="fw">Framework instance for browser downloads.</param>
+    /// <param name="headers">Displayed column labels.</param>
+    /// <param name="fields">Row keys in export order.</param>
+    /// <param name="rows">Data rows for the worksheet.</param>
+    /// <param name="out_filename">A path saves the workbook to disk. A bare filename or empty value requests a download.</param>
     public static void exportNativeExcel(FW fw, IList<string> headers, IEnumerable<string> fields, FwList rows, string out_filename = "")
     {
         var is_browser = false;

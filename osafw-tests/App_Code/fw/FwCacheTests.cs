@@ -129,7 +129,7 @@ namespace osafw.Tests
             cache.setRequestValue("testCacheKey4", true);
             Assert.IsTrue((bool?)cache.getRequestValue("testCacheKey4"));
 
-            // test serialization of FwRow
+            // Round-trip a dictionary through the request cache.
             FwDict h = [];
             h["AAA"] = "1";
             h["BBB"] = "2";

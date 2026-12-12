@@ -19,14 +19,12 @@ public class TestController : FwController
         ps["truestr"] = "true";
         ps["falsestr"] = "false";
         ps["success"] = true;
-        //return new FwDict { { "_json", ps } };
 
-        //rw("<html><form method=\"POST\" action=\"/Test/(Upload)\"><input type=\"file\" name=\"file1\"/><input type=\"submit\"/></form></html>");
-        ////FwList users = fw.modelOf(typeof(Users)).list();
+        // For <~user[id]> and <~user[iname]>, pass only display fields for the signed-in user.
+        // ps["user"] = DB.h("id", fw.userId, "iname", fw.model<Users>().iname(fw.userId));
 
-        ////fw.logger(users);
-        //var ps = new FwRow();
-        //ps["user"] = fw.model<Users>().one(1);
+        // Enable the same page data for a JSON request.
+        // ps["_json"] = true;
 
         return ps;
     }
@@ -34,9 +32,30 @@ public class TestController : FwController
     public FwDict UploadAction()
     {
 
+        // For a temporary upload, add this form to test/index/main.html.
+        // <form method="post" enctype="multipart/form-data" action="<~ROOT_URL>/Test/(Upload)">
+        //   <input type="hidden" name="XSS" value="<~SESSION[XSS]>">
+        //   <input type="file" name="file1" required><button>Upload</button>
+        // </form>
+
+        // Enable both C# blocks together. Check the request before creating a temporary directory.
+        // enforcePost();
+        // checkReadOnly();
+
         String uuid = Utils.uuid();
         UploadParams up = new(fw, "file1", Utils.getTmpDir(), uuid, ".xls .xlsm .xlsx");
-        //is_uploaded = UploadUtils.uploadSimple(up);
+
+        // Clean up even if copying the upload fails partway through.
+        // up.max_filesize = 5 * 1024 * 1024;
+        // try
+        // {
+        //     if (UploadUtils.uploadSimple(up))
+        //         fw.logger("Upload size in bytes", up.filesize);
+        // }
+        // finally
+        // {
+        //     Utils.deleteFile(up.full_path);
+        // }
 
         rw("!@!@!!@!@!@");
         return [];

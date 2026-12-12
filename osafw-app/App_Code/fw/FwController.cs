@@ -42,7 +42,7 @@ public abstract partial class FwController
     protected FwDict list_where_params = [];       // any sql params for the list_where
     protected string list_where = " 1=1 ";       // where to use in list sql, default is non-deleted records (see setListSearch() )
     protected long list_count;                    // count of list rows returned from db
-    protected FwList list_rows = [];               // list rows returned from db (array of hashes)
+    protected FwList list_rows = [];               // Rows for the list view.
     protected FwList list_headers = [];            // list headers with misc meta info per column
     protected FwList list_pager = [];              // pager for the list from FormUtils.getPager
     protected int list_pagesize_export = 10000;  // max pagesize for export (to avoid memory issues on large exports), override in controller if needed
@@ -218,7 +218,7 @@ public abstract partial class FwController
             // Whoah! list view is dynamic
             view_list_defaults = config["view_list_defaults"].toStr();
 
-            // since view_list_map could be defined as qw string or as hashtable - check and convert
+            // Accept either a field map or a space-separated field list.
             var raw_view_list_map = config["view_list_map"];
             if (raw_view_list_map is IDictionary)
                 view_list_map = (FwDict)raw_view_list_map;
@@ -250,7 +250,6 @@ public abstract partial class FwController
                     view_list_defaults = config["edit_list_defaults"].toStr();
 
                 //override list map if set
-                // since edit_list_map could be defined as qw string or as hashtable - check and convert
                 if (!Utils.isEmpty(config["edit_list_map"]))
                 {
                     var raw_edit_list_map = config["edit_list_map"];
@@ -416,10 +415,12 @@ public abstract partial class FwController
             checkXSS();
     }
 
-    // return hashtable of filter values
-    // NOTE: automatically set to defaults - pagenum=0 and pagesize=MAX_PAGE_ITEMS
-    // NOTE: if request param 'dofilter' passed - session filters cleaned
-    // sample in IndexAction: me.get_filter()
+    /// <summary>
+    /// Resolves request and saved filters, applies paging defaults and stores the result for this session.
+    /// An explicit dofilter request skips the usual merge with the previous filter.
+    /// Paging defaults to page zero and <see cref="FormUtils.MAX_PAGE_ITEMS"/> rows.
+    /// </summary>
+    /// <example><c>var filters = initFilter(); int page = filters["pagenum"].toInt();</c></example>
     public virtual FwDict initFilter(string? session_key = null)
     {
         FwDict f = reqh("f");
@@ -1364,8 +1365,6 @@ public abstract partial class FwController
         }
         else
         {
-            // If save Then success - Return redirect
-            // If save Then failed - Return back To add/edit form
             if (success)
             {
                 var warnings = fw.FormIssues.Where(issue => issue["severity"].toStr() == FW.ISSUE_WARNING).Select(issue => issue["message"].toStr());
@@ -1578,9 +1577,11 @@ public abstract partial class FwController
     }
 
     // ********************************** dynamic controller support
-    // as arraylist of hashtables {field_name=>, field_name_visible=> [, is_checked=>true]} in right order
-    // if fields defined - show fields only
-    // if is_all true - then show all fields (not only from fields param)
+    /// <summary>Lists selected columns in the requested order with their labels and sort flags.</summary>
+    /// <param name="fields">Space-separated field names to mark as checked.</param>
+    /// <param name="is_all">Append the remaining columns in label order.</param>
+    /// <returns>Rows contain <c>field_name</c>, <c>field_name_visible</c> and <c>is_sortable</c>.
+    /// Explicitly selected rows also have <c>is_checked</c> set to true.</returns>
     public virtual FwList getViewListArr(string fields = "", bool is_all = false)
     {
         FwList result = [];
@@ -1818,11 +1819,9 @@ public abstract partial class FwController
             fw.flash("success", ctr + " records removed from the list");
     }
 
-    // Default Actions
-    //public virtual FwRow IndexAction()
-    //{
-    //    logger("in Base controller IndexAction");
-    //    return new FwRow();
-    //}
-
+    // Copy into a controller derived directly from FwController. Its index/main.html can use <~title>.
+    // public FwDict IndexAction()
+    // {
+    //     return new FwDict { ["title"] = "Overview" };
+    // }
 }

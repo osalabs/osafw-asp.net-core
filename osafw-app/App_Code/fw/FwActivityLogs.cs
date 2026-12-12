@@ -187,7 +187,7 @@ public class FwActivityLogs : FwModel
             result.Add(new_row);
         }
 
-        //and now for each result row with fields - convert fields from FwRow to FwList for ParsePage
+        // Turn each field dictionary into key/value rows for a ParsePage repeat.
         foreach (FwDict row in result)
         {
             if (!row.ContainsKey("fields"))

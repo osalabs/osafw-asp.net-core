@@ -83,9 +83,6 @@ public class DevConfigureController : FwController
         if (isWritable(fw.config("template") + "/lang", true) && !fw.config("IS_DEV").toBool())
             ps["is_write_langok"] = false;
 
-        // obsolete in .net 4
-        // If System.Security.SecurityManager.IsGranted(writePermission) Then ps["is_write_dirs") ] True
-
         var log_path = fw.config("log").toStr();
         ps["is_error_log"] = isWritable(log_path);
 

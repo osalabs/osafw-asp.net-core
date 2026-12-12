@@ -792,11 +792,6 @@ public class FW : IDisposable
                 logger(LogLevel.NOTICE, "SESSION:", logPii ? (object)context.Session : new StrList(context.Session.Keys));
                 logger(LogLevel.WARN, Ex.Message, Ex.ToString());
 
-                // send_email_admin("App Exception: " & Ex.ToString() & vbCrLf & vbCrLf & _
-                // "Request: " & req.Path & vbCrLf & vbCrLf & _
-                // "Form: " & dumper(FORM) & vbCrLf & vbCrLf & _
-                // "Session:" & dumper(SESSION))
-
                 errMsg(msg, Ex);
             }
         }
@@ -962,21 +957,28 @@ public class FW : IDisposable
         HttpResponseWritingExtensions.WriteAsync(this.response, str).Wait();
     }
 
-    // show page from template  /route.controller/route.action = parser('/route.controller/route.action/', $ps)
+    /// <summary>Writes the response using the current route's template directory.</summary>
     public void parser(FwDict ps)
     {
         this.parser((route.controller_path + "/" + route.action).ToLower(), ps);
     }
 
-    // same as parser(ps), but with base dir param
-    // output format based on requested format: json, pjax or (default) full page html
-    // for automatic json response support - set hf("_json") = True OR set hf("_json")=FwList/FwRow - if json requested, only _json content will be returned
-    // to override:
-    //   - base directory - set ps("_basedir")="/another_controller/another_action" (relative to SITE_TEMPLATES dir)
-    //   - only controller base directory - set ps("_basedir_controller")="/another_controller" (relative to SITE_TEMPLATES dir)
-    //   - layout template - set ps("_layout")="/another_page_layout.html" (relative to SITE_TEMPLATES dir)
-    //   - (not for json) to perform route_redirect - set hf("_route_redirect")("method"), hf("_route_redirect")("controller"), hf("_route_redirect")("args")
-    //   - (not for json) to perform redirect - set hf("_redirect")="url"
+    /// <summary>Writes a full page, PJAX fragment or JSON response.</summary>
+    /// <remarks>
+    /// For JSON requests, set <c>ps["_json"] = true</c> to return page data without the flag,
+    /// or assign a payload to that key to return it alone. For HTML, <c>_basedir</c> overrides
+    /// the action directory and <c>_basedir_controller</c> uses the current action under a different
+    /// controller directory. See docs/templates.md for layout precedence and internal dispatch.
+    /// </remarks>
+    /// <example><code><![CDATA[
+    /// // In a controller, choose the response you need.
+    /// ps["_basedir"] = "/main/index";           // Use this action directory.
+    /// ps["_basedir_controller"] = "/main";      // Keep the current action under /main.
+    /// ps["_layout"] = "/layout_print.html";     // Use a different page wrapper.
+    /// ps["_json"] = ps["list_rows"];            // For JSON requests, send only the rows.
+    /// ps["_route_redirect"] = DB.h("controller", "Main", "method", FW.ACTION_INDEX);
+    /// ps["_redirect"] = "/Main";                // Send the browser to an app-local URL.
+    /// ]]></code></example>
     public void parser(string basedir, FwDict ps)
     {
         renderPage(basedir, ps, null);
@@ -1169,7 +1171,7 @@ public class FW : IDisposable
         return result;
     }
 
-    // - show page from template  /controller/action = parser('/controller/action/', $layout, $ps)
+    /// <summary>Writes the response with an explicit layout subject to request overrides.</summary>
     public void parser(string basedir, string layout, FwDict ps)
     {
         renderPage(basedir, ps, layout);
@@ -1220,6 +1222,7 @@ public class FW : IDisposable
         return pp_instance;
     }
 
+    /// <summary>Renders a template to a string without writing the response.</summary>
     public string parsePage(string basedir, string layout, FwDict ps)
     {
         if (!isRenderingError)
@@ -1550,14 +1553,13 @@ public class FW : IDisposable
     /// <param name="mail_to">may contain several emails delimited by ,; or space</param>
     /// <param name="mail_subject">subject</param>
     /// <param name="mail_body">body, if starts with !DOCTYPE or html tag - html email will be sent</param>
-    /// <param name="filenames">optional hashtable human filename => filepath</param>
-    /// <param name="aCC">optional arraylist of CC addresses (strings)</param>
+    /// <param name="filenames">Optional mapping from display names to attachment paths.</param>
+    /// <param name="aCC">Optional list of CC address strings.</param>
     /// <param name="reply_to">optional reply to email</param>
-    /// <param name="options">hashtable with options:
-    ///   "read-receipt"
-    ///   "smtp" - hashtable with smtp settings (host, port, is_ssl, username, password)
-    ///   "bcc" - bcc email addresses - FwList
-    /// </param>
+    /// <param name="options">Include the <c>read-receipt</c> key to request a receipt. Use a
+    /// <c>List&lt;string&gt;</c> for <c>bcc</c>. Per-message <c>smtp</c> overrides are an
+    /// <see cref="FwDict"/> with keys <c>host</c>, <c>port</c>, <c>is_ssl</c>, <c>username</c>
+    /// and <c>password</c>. Supply credentials only from trusted server settings.</param>
     /// <returns>true if sent successfully, false if problem - see fw.last_error_send_email</returns>
     public bool sendEmail(string mail_from, string mail_to, string mail_subject, string mail_body, IDictionary? filenames = null, IList? aCC = null, string reply_to = "", FwDict? options = null)
     {
@@ -1609,7 +1611,6 @@ public class FW : IDisposable
             message.From = new MailAddress(mail_from);
             message.Subject = mail_subject;
             message.Body = mail_body;
-            // If reply_to > "" Then message.ReplyTo = New MailAddress(reply_to) '.net<4
             if (!string.IsNullOrEmpty(reply_to))
                 message.ReplyToList.Add(reply_to); // .net>=4
 
@@ -2082,19 +2083,15 @@ public class FW : IDisposable
             disposeResources();
     }
 
-    // override Finalize() only if Dispose(disposing As Boolean) above has code to free unmanaged resources.
+    // Keep managed cleanup in Dispose(true). The finalizer calls Dispose(false).
     ~FW()
     {
-        // Do not change this code.  Put cleanup code in Dispose(disposing As Boolean) above.
         Dispose(false);
     }
 
-    // This code added by Visual Basic to correctly implement the disposable pattern.
     public void Dispose()
     {
-        // Do not change this code.  Put cleanup code in Dispose(disposing As Boolean) above.
         Dispose(true);
-        // uncomment the following line if Finalize() is overridden above.
         GC.SuppressFinalize(this);
     }
 }

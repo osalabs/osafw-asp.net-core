@@ -651,7 +651,7 @@ public static class FwConfig
 
     private static string buildRoutePrefixesRx(FwDict currentSettings)
     {
-        // convert settings["route_prefixes"] FwRow (ex: /Admin => True) to FwList routePrefixes
+        // Only the route_prefixes keys matter. Match /Admin/Reports before /Admin, for example.
         var routePrefixes = new StrList((currentSettings["route_prefixes"] as FwDict ?? []).Keys);
 
         var escaped = from string p in routePrefixes orderby p.Length descending select Regex.Escape(p);

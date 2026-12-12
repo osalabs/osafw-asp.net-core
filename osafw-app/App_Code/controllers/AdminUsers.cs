@@ -243,10 +243,9 @@ public class AdminUsersController : FwDynamicController
             addFormError("pwd", "BAD");
         }
 
-        // If result AndAlso Not SomeOtherValidation() Then
-        // result = False
-        // FW.FERR("other field name") = "HINT_ERR_CODE"
-        // End If
+        // Optional rule for new accounts only. Existing accounts may submit partial updates.
+        // if (result && id == 0 && string.IsNullOrWhiteSpace(item["fname"].toStr()))
+        //     addFormError("fname", "REQUIRED");
 
         this.validateCheckResult();
     }

@@ -743,7 +743,7 @@ class DevEntityBuilder
         return decoded;
     }
 
-    // important - pass data as FwList or FwRow to trigger custom converter
+    // Pass an FwDict or an FwList of dictionaries so ConfigJsonConverter orders the entity keys.
     public static void saveJsonEntity(object data, string filename)
     {
         string json_str;
@@ -756,12 +756,11 @@ class DevEntityBuilder
         converter.setOrderedKeys(converter.ordered_keys_entity);
         options.Converters.Add(converter);
 
-        // Cast the data to object to ensure the custom converter handles it
         json_str = JsonSerializer.Serialize(data, data.GetType(), options);
         Utils.setFileContent(filename, ref json_str);
     }
 
-    // important - pass data as FwList or FwRow to trigger custom converter
+    // The controller key order also applies to FwDict entries nested inside a list.
     public static void saveJsonController(object data, string filename)
     {
         string json_str;

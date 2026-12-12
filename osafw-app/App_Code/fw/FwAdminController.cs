@@ -26,16 +26,21 @@ public class FwAdminController : FwController
 
         this.setListSearch();
         this.setListSearchStatus(); // status field is not always in table, so keep it separate
-                                    // set here non-standard search
-                                    // If f("field") > "" Then
-                                    // Me.list_where &= " and field=" & db.q(f("field"))
-                                    // End If
+
+        // Optional f[only_id] filter. In an application override setListSearch() and call base first.
+        // int filterId = list_filter["only_id"].toInt();
+        // if (filterId > 0)
+        // {
+        //     list_where += " AND " + db.qid(model0.field_id) + " = @only_id";
+        //     list_where_params["only_id"] = filterId;
+        // }
 
         this.getListRows();
-        // add/modify rows from db if necessary
-        // For Each row As FwRow In Me.list_rows
-        // row("field") = "value"
-        // Next
+
+        // Use f[selected_id] to mark a row. In the row template use <~mark if="is_selected" inline>Selected</~mark>.
+        // int selectedId = list_filter["selected_id"].toInt();
+        // foreach (FwDict row in list_rows)
+        //     row["is_selected"] = selectedId > 0 && row[model0.field_id].toInt() == selectedId;
 
         // set standard output parse strings
 #pragma warning disable CS0618 // Preserve dispatch to existing project overrides of setPS().
@@ -164,13 +169,9 @@ public class FwAdminController : FwController
     {
         bool result = this.validateRequired(id, item, this.required_fields);
 
-        // If result AndAlso model0.isExists(item("iname"), id) Then
-        // fw.FERR("iname") = "EXISTS"
-        // End If
-
-        // If result AndAlso Not SomeOtherValidation() Then
-        // FW.FERR("other field name") = "HINT_ERR_CODE"
-        // End If
+        // Example for a controller with unique names. Exclude the current row on edits.
+        // if (result && item.TryGetValue("iname", out var name) && model0.isExistsByField(name.toStr(), id, "iname"))
+        //     addFormError("iname", "EXISTS");
 
         this.validateCheckResult();
     }

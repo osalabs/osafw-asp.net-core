@@ -41,10 +41,9 @@ public partial class FwDynamicController : FwController
     #region Standard REST Actions - Index/Show/ShowForm/Save
 
     /// <summary>
-    /// contains logic to display list screen
-    /// Note! if query contains "export" - early empty result returned and FW will call exportList() after this
+    /// Prepares the list view and its filtered rows.
     /// </summary>
-    /// <returns>FwRow - related template will be parsed, null - no templates parsed (if action did all the output)</returns>
+    /// <returns>Page data, or an empty dictionary when FW will call exportList instead of rendering the page.</returns>
     public virtual FwDict IndexAction()
     {
         // get filters from the search form
@@ -58,20 +57,23 @@ public partial class FwDynamicController : FwController
         // make list select lean: only fetch visible columns (+ id)
         setListFields();
 
-        // set here non-standard search
-        // If f("field") > "" Then
-        // Me.list_where &= " and field=" & db.q(f("field"))
-        // End If
+        // Optional f[only_id] filter. In an application override setListSearch() and call base first.
+        // int filterId = list_filter["only_id"].toInt();
+        // if (filterId > 0)
+        // {
+        //     list_where += " AND " + db.qid(model0.field_id) + " = @only_id";
+        //     list_where_params["only_id"] = filterId;
+        // }
 
         this.getListRows();
-        // add/modify rows from db if necessary
-        // For Each row As FwRow In Me.list_rows
-        // row["field") ] "value"
-        // Next
 
-        // if export - no need to parse templates and prep for them - just return empty hashtable asap
+        // Use f[selected_id] to mark a row. In the row template use <~mark if="is_selected" inline>Selected</~mark>.
+        // int selectedId = list_filter["selected_id"].toInt();
+        // foreach (FwDict row in list_rows)
+        //     row["is_selected"] = selectedId > 0 && row[model0.field_id].toInt() == selectedId;
+
         if (export_format.Length > 0)
-            return []; // return empty hashtable just in case action overriden to avoid check for null
+            return [];
 
         if (is_dynamic_index)
             // customizable headers
@@ -166,9 +168,6 @@ public partial class FwDynamicController : FwController
 
     public virtual FwDict? ShowFormAction(int id = 0)
     {
-        // define form_new_defaults via config.json
-        // Me.form_new_defaults = New FwRow From {{"field", "default value"}} 'OR set new form defaults here
-
         FwDict ps = [];
         var item = reqh("item"); // set defaults from request params
 
@@ -183,7 +182,9 @@ public partial class FwDynamicController : FwController
             {
                 // add new screen
                 FwDict item_new = [];
-                Utils.mergeHash(item_new, form_new_defaults); // use hardcoded defaults if any
+                // Start with config.json defaults, then apply local defaults before submitted values.
+                Utils.mergeHash(item_new, form_new_defaults);
+                // item_new["frange"] = 50;
                 Utils.mergeHash(item_new, item); // override with passed defaults
                 item = item_new;
             }
@@ -208,13 +209,13 @@ public partial class FwDynamicController : FwController
             ps["fields"] = prepareShowFormFields(item, ps);
         }
 
-        // TODO
-        // ps["select_options_parent_id") ] model.listSelectOptionsParent()
+        // Active options for <~categories select="i[demo_dicts_id]">. Keep request defaults out of the lookup query.
+        // if (model_related != null)
+        //     ps["categories"] = model_related.listSelectOptions();
 
-        // Example: how to modify field definition
-        //var fields = (FwList)ps["fields"]!;
-        //var defRadio = defByFieldname("fradio", fields); // find field definition by fieldname
-        //defRadio?["type"] = "select"; // let's change 'radio' to 'select' type
+        // Change a prepared radio field to a select for this form.
+        // if (ps["fields"] is FwList fields && defByFieldname("fradio", fields) is FwDict radio)
+        //     radio["type"] = "select";
 
         ps["id"] = id;
         ps["i"] = item;
@@ -411,8 +412,8 @@ public partial class FwDynamicController : FwController
     }
 
     /// <summary>
-    /// Performs submitted form validation for required field and simple validations: exits, isemail, isphone, isdate, isfloat.
-    /// If more complex validation required - just override this and call just necessary validation
+    /// Checks required fields and configured rules such as uniqueness or email format.
+    /// Add field errors before validateCheckResult, or override Validate in the application controller.
     /// </summary>
     public virtual void Validate(int id, FwDict item)
     {
@@ -421,9 +422,10 @@ public partial class FwDynamicController : FwController
         if (result && is_dynamic_showform)
             validateSimpleDynamic(id, item);
 
-        // If result AndAlso Not SomeOtherValidation() Then
-        // FW.FERR("other field name") = "HINT_ERR_CODE"
-        // End If
+        // Optional range check for a submitted percentage, as in Demos Dynamic.
+        // if (result && item.TryGetValue("frange", out var value)
+        //     && (!int.TryParse(value.toStr(), out int percent) || percent < 0 || percent > 100))
+        //     addFormError("frange", "INVALID");
 
         this.validateCheckResult();
     }
@@ -833,22 +835,21 @@ public partial class FwDynamicController : FwController
 
         var acModel = ac_model;
 
-        //FwList items;
         StrList items;
         if (id > 0)
         {
-            //var item = ac_model.one(id);
-            //items = [new FwRow()
-            //{
-            //    { "id", id },
-            //    { "iname", item["iname"] }
-            //}];
             items = [acModel.iname(id)];
         }
         else
         {
-            //items = ac_model.listSelectOptionsAutocomplete(q);
             items = acModel.listAutocomplete(q);
+
+            // To include IDs in the labels, replace the line above with this block.
+            // Keep the string response expected by the autocomplete input.
+            // var matches = acModel.listSelectOptionsAutocomplete(q);
+            // items = new StrList();
+            // foreach (FwDict match in matches)
+            //     items.Add(FormUtils.formatAutocomplete(match["iname"].toStr(), match["id"].toStr()));
         }
 
         return new FwDict() { { "_json", items } };
@@ -1456,7 +1457,7 @@ public partial class FwDynamicController : FwController
                 }
                 else if (def.TryGetValue("options", out object? o_value))
                 {
-                    //select options as array - convert to arraylist of id => iname
+                    // Convert the option map into rows for the select template.
                     var options = o_value as FwDict ?? [];
                     var select_options = new FwList();
                     foreach (var entry in options)
@@ -1600,7 +1601,8 @@ public partial class FwDynamicController : FwController
             var sorted_keys = hids.Keys.OrderBy(x => x.StartsWith("new-") ? 1 : 0).ThenBy(x => x).ToList();
             foreach (string row_id in sorted_keys)
             {
-                if (row_id == del_id) continue; //skip deleted row
+                // Omit the row on refresh. The database change waits for save.
+                if (row_id == del_id) continue;
 
                 var row_item = reqh("item-" + field + "#" + row_id);
                 row_item["id"] = row_id;
@@ -1608,16 +1610,6 @@ public partial class FwDynamicController : FwController
                 sub_list_rows.Add(row_item);
             }
         }
-
-        //delete row clicked
-        //if (subtable_del.ContainsKey(field))
-        //{
-        //    var del_id = subtable_del[field].toInt();
-        //    // delete with LINQ from the form list (actual delete from db will be on save)
-        //    list_rows = new FwList((from FwRow d in list_rows
-        //                               where d["id"].toInt() != del_id
-        //                               select d).ToList());
-        //}
 
         //add new clicked
         if (subtable_add.ContainsKey(field))
@@ -1989,8 +1981,7 @@ public partial class FwDynamicController : FwController
         return null;
     }
 
-    // convert config's fields list into hashtable as field => {}
-    // if there are more than one field - just first field added to the hash
+    // Index definitions by field name and keep the first occurrence.
     protected FwDict _fieldsToHash(FwList fields)
     {
         FwDict result = [];

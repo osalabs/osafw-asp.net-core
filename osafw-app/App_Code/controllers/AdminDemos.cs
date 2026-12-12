@@ -57,7 +57,6 @@ public class AdminDemosController : FwAdminController
     {
         FwDict ps = base.ShowAction(id) ?? [];
         FwDict item = ps["i"] as FwDict ?? [];
-        //var id = Utils.f2int(item["id"]);
 
         ps["parent"] = model.one(item["parent_id"].toInt());
         ps["demo_dicts"] = model_related.one(item["demo_dicts_id"].toInt());
@@ -175,10 +174,10 @@ public class AdminDemosController : FwAdminController
         if (result && !FormUtils.isEmail(item["email"].toStr()))
             addFormError("email", "EMAIL");
 
-        //if (result && !SomeOtherValidation())
-        //{
-        //    fw.FERR["other field name"] = "HINT_ERR_CODE";
-        //}
+        // Optional rule matching the form limits. Skip fields omitted from a partial update.
+        // if (result && item.TryGetValue("fint", out var value) && !string.IsNullOrWhiteSpace(value.toStr())
+        //     && (!int.TryParse(value.toStr(), out int number) || number < 0 || number > 999999))
+        //     addFormError("fint", "INVALID");
 
         this.validateCheckResult();
     }

@@ -96,8 +96,9 @@ public class Att : FwModel<Att.Row>
     /// <summary>
     /// upload file to the server and update att table with file information
     /// </summary>
-    /// <returns> return hashtable with added files information id, fname, fsize, ext and filepath or null if upload failed or no files</returns>
-    /// </returns>
+    /// <returns>Updated fields including <c>fname</c>, <c>fsize</c>, <c>ext</c> and the local
+    /// <c>filepath</c>, or null if no upload was stored.
+    /// The caller supplies the attachment ID. Validation and storage errors can throw.</returns>
     public FwDict? uploadOne(int id, IFormFile file, bool is_new = false)
     {
         FwDict? result = null;
@@ -786,7 +787,9 @@ public class Att : FwModel<Att.Row>
             return true; // already in S3
 
         var model_s3 = fw.model<S3>();
-        // model_s3.createFolder(Me.table_name)
+        // Only if the application needs a visible folder marker. Object keys work without it.
+        // model_s3.createFolder(table_name);
+
         // upload all sizes if exists
         // default icode=abc -> /abc/abc /abc/abc_s /abc/abc_m /abc/abc_l
         var safeDisposition = UploadUtils.dispositionForAttachment(filenameForPolicy(item), "inline", trustedInlineExts: TRUSTED_INLINE_EXTS);

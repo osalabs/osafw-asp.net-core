@@ -109,9 +109,9 @@ public class AdminActivityLogsController : FwController
         if (result && item["item_id"].toInt() == 0)
             addFormError(string.Empty, "REQUIRED");
 
-        // If result AndAlso Not SomeOtherValidation() Then
-        // FW.FERR("other field name") = "HINT_ERR_CODE"
-        // End If
+        // Optional rule for applications that require a note on every new event.
+        // if (result && id == 0 && string.IsNullOrWhiteSpace(item["idesc"].toStr()))
+        //     addFormError("idesc", "REQUIRED");
 
         this.validateCheckResult();
     }

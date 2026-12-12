@@ -1,62 +1,14 @@
 # Templates and ParsePage
 
-This project renders HTML through ParsePage templates under `osafw-app/App_Data/template/`. The template layer is intentionally lightweight: it is good at composition, repetition, small conditionals, and output formatting. It is not where business rules should live.
+Start with the controller action and its matching folder under `osafw-app/App_Data/template/`. The action supplies page data, the layout wraps the screen and ParsePage renders the fragments. Keep business rules in the model and request handling in the controller.
 
-## Start Here
-
-- Use this doc when changing templates, shared UI fragments, layout includes, or ParsePage parser behavior.
-- Start from the controller action and matching template folder before editing shared fragments.
-- Prefer common templates and small overrides before copying large blocks of markup.
-- Check `osafw-app/App_Code/fw/ParsePage.cs` when a parser feature is ambiguous or when older docs and current behavior differ.
-
-## Mental Model
-
-- Controllers decide what data the screen needs.
-- Models prepare shared state and business-specific data.
-- ParsePage merges that data into HTML fragments.
-- A layout wraps the screen output into the final page shell.
-
-When building or fixing a screen, identify:
-
-1. Which controller action owns the route?
-2. Which template folder matches that action?
-3. Which shared partials or layout fragments does the screen reuse?
+See the [C# example](#sample), [tag syntax](#tag-syntax), [attributes](#supported-attributes) and [shared templates](#common-templates-common). For a new screen, start with the [Dynamic controller conventions](#dynamic-controller-conventions).
 
 ## Template Folder Structure
 
-A standard admin screen usually looks like this:
+For an admin controller, look under `admin/<screen>/` for `config.json` and the `index/`, `show/` and `showform/` action folders. See [action-specific files](#default-file-structure-for-index-show-showform-directories) and the [Demos Dynamic templates](../osafw-app/App_Data/template/admin/demosdynamic/).
 
-```text
-osafw-app/App_Data/template/admin/<screen>/
-  config.json
-  index/
-    main.html
-    title.html
-    list_table.html
-    list_filter_more.html
-    load_script.html
-  show/
-    main.html
-    title.html
-    form.html
-    btn_std_more.html
-    load_script.html
-  showform/
-    main.html
-    title.html
-    form.html
-    btn_std_more.html
-    load_script.html
-```
-
-Shared building blocks live under:
-
-- `osafw-app/App_Data/template/common/list/`
-- `osafw-app/App_Data/template/common/form/`
-- `osafw-app/App_Data/template/common/vue/`
-- `osafw-app/App_Data/template/layout/`
-
-If a file is missing, ParsePage usually renders empty output for that slot. Override only the files you actually need.
+Shared partials live under `common/list/`, `common/form/` and `common/vue/`. Layouts such as [layout.html](../osafw-app/App_Data/template/layout.html) use fragments under `layout/`. Follow the includes before adding an override. A missing optional fragment usually renders empty.
 
 ### Template cache and read failures
 
@@ -70,31 +22,15 @@ All `FW.parser` overloads shallow-copy the supplied page dictionary, preserving 
 
 Layout precedence is unchanged: a nonempty query `_layout` (or form `_layout` when the query value is empty) wins, followed by PJAX detection, followed by the explicit parser layout/controller `_layout`, then the default page layout. Templates see the effective override in render-local `_layout`; ordinary default rendering does not add that key. Controllers must not rely on rendering to modify their original dictionaries. The Home example retains its intentional shared-data cache.
 
+For HTML responses, `_redirect` sends the browser to a URL through `fw.redirect()`. Use an app-local URL.
+
 An action can return a server-supplied `_route_redirect` dictionary to dispatch another action in the current request. Set `method` to the action name and optionally provide `controller`. The first element of the `args` array supplies the record ID. Omitting `args` or passing an empty array clears the previous ID and route parameters.
 
 At DEBUG and higher, rendering diagnostics record the response format, selected layout (`none` for JSON), and rendered character count, without page bodies.
 
-## The Most Important Rule
-
-ParsePage conditions and repeat attributes work on ParsePage tags, not plain HTML tags.
-
-Wrong:
-
-```html
-<div class="row" if="attachments">...</div>
-```
-
-Right:
-
-```html
-<~attachments_block if="attachments" inline>
-  <div class="row">...</div>
-</~attachments_block>
-```
-
-Use ParsePage attributes such as `if`, `unless`, and `repeat` on `<~...>` tags.
-
 ## Common Patterns
+
+Put `if`, `unless` and `repeat` on `<~...>` tags. An attribute on a plain HTML element such as `<div if="attachments">` has no effect on parsing.
 
 ### Include another template file
 
@@ -143,13 +79,13 @@ Icon partial filenames use the current Bootstrap icon name without the `bi-` pre
 >
 ```
 
-### Render a controller-selected partial
+### Render a partial with child data
 
 ```html
 <~std_pane sub="panes[plate1]">
 ```
 
-That pattern is useful when the controller chooses which shared fragment to render.
+The [dashboard](dashboard.md) passes `panes[plate1]` to `std_pane.html`. The partial chooses the pane template from the supplied `type`.
 
 ## Dynamic Controller Conventions
 
@@ -161,34 +97,14 @@ For `FwDynamicController` and `FwVueController` screens, behavior is usually spl
 - shared `common/form`, `common/list`, or `common/vue` fragments
 - screen-specific overrides under `osafw-app/App_Data/template/admin/...`
 
-Common file roles:
-
-- `index/main.html`: page shell for list view
-- `index/list_filter_more.html`: custom filters or extra list controls
-- `index/list_table.html`: list/table override when common markup is not enough
-- `show/form.html`: read-only record rendering
-- `showform/form.html`: add/edit form rendering
-- `load_script.html`: screen-specific assets or JS includes
-
-Prefer `load_script.html` over large inline `<script>` blocks in `main.html`.
+Follow the [action-specific file guide](#default-file-structure-for-index-show-showform-directories) for individual overrides. Reuse common fragments and put screen-specific JavaScript includes in `load_script.html`.
 
 ## Practical Rules
 
-- Keep business rules in controllers/models, not in templates.
-- Reuse shared common fragments before cloning large sections of list or form markup.
-- Keep route literal templates such as `url.html` on a single line with no trailing newline byte; otherwise the newline can leak into generated URLs.
-- When a screen-specific block needs JavaScript, prefer `load_script.html`.
-- When a value should be raw HTML, use `noescape` deliberately and trace where it is produced. For markdown HTML, use `markdown="trusted"` only for server-controlled or already-sanitized content.
-- When exact matching matters, use comparison attributes (`ifeq`, `ifne`, etc.) instead of relying on truthiness.
-
-## Pitfalls
-
-- Do not put `if`, `unless`, `repeat`, or similar attributes on plain HTML tags.
-- Be careful with string flags: non-empty strings are truthy for `if`.
-- Missing template files often render empty output rather than failing loudly.
-- Avoid copying large legacy template chunks when a shared common fragment plus a small override will do.
-- Recursive templates are allowed for tree-like structures such as sitemaps, but ParsePage stops rendering deeper file includes after its recursion-depth limit and logs a `WARN`.
-- Avoid bare `<~title>` inside a local `title.html`; it can still expand recursively until the depth limit. The intended fix is usually `<~title var>` or passing `title` explicitly.
+- Keep route literals such as `url.html` on a single line with no trailing newline byte. A newline can leak into generated URLs.
+- Check [conditions](#conditions-and-inline-blocks) when a stored value such as `"0"` behaves unexpectedly. Use an explicit comparison for a status code.
+- Use the [escaping rules](#escaping-and-formatting) before rendering HTML or markdown.
+- Recursive file includes can render trees such as sitemaps. ParsePage logs a `WARN` and stops deeper includes at its recursion limit. Inside `title.html` use `<~title var>` to prevent unintended recursion.
 
 ## Related Docs
 
@@ -199,501 +115,201 @@ Prefer `load_script.html` over large inline `<script>` blocks in `main.html`.
 
 ## Parser Reference
 
-ParsePage is a template parser engine, good for web development.
+### Rendering from C#
 
-## Overview
+A controller action usually returns an `FwDict`. [FW](../osafw-app/App_Code/fw/FW.cs) resolves the action directory and layout, then writes the response. Use the entry point that matches the output you need.
 
-When you create a website you have to generate html code for the client's browser. There are many ways how to do that, but one of the best practices is to separate _code_, _data_ and _design_. It works as: _data_ stored in some database, _code_ read it, combine with _design_ and output to browser. Something like that implemented in modern MVC web frameworks.
+| Call | Result |
+| --- | --- |
+| `fw.parser(ps)` | Writes the response for the current route. For a JSON request, `ps["_json"] = true` returns the remaining page data. Assign a payload to `_json` to return just that value. |
+| `fw.parsePage("/main/index", "/main/index/main.html", ps)` | Returns rendered HTML as a string. Supply the action directory, template file and page data. This example expects the [dashboard data](dashboard.md) from `MainController.IndexAction()`. |
+| `parser.parse_page(bdir, tpl_name, ps)` | Renders a file under the configured template root and returns a string. Pass the actual filename, including its extension. |
+| `parser.parse_string(tpl, ps)` | Renders inline text with the supplied data. Use this for a focused example without a layout. |
+| `parser.parse_json(data)` | Returns JSON using `Utils.jsonEncode`. |
 
-Separating _design_ from _code_ and _data_ can be done using _templates_. Therefore each html page generated for browser should be created with one or more templates.
+Use `fw.parsePageInstance()` for the request's configured [ParsePage](../osafw-app/App_Code/fw/ParsePage.cs) instance. A standalone `new ParsePage()` suffices for inline text that needs no files, globals or session. Treat template text and paths as application code. Pass user input as data.
 
-Websites contains many pages, but usually most of pages have same layout (i.e. top nav, aside nav, main content area, footer).
+### Sample
 
-**Core idea of ParsePage templates** is to have main page template and then build final page from sub-templates stored in directory specific for particular page. This is a bit different approach from what other template engines offer.
+This example uses the `osafw` namespace. The same dictionary works as the return value of a template action.
 
-Templates contains special tags `<~tag>`, which replaced by actual data passed to ParsePage engine or by content of other templates (i.e. templates may include other templates).
+```csharp
+var parser = new ParsePage();
+var ps = new FwDict
+{
+    ["customer"] = new FwDict { ["name"] = "Ada & Co" },
+    ["items"] = new FwList
+    {
+        new FwDict { ["iname"] = "Pen" },
+        new FwDict { ["iname"] = "Pencil" }
+    }
+};
 
-```mermaid
-graph TD
-    A["Data tag=value"] -->|"Passed to"| B["ParsePage Engine"]
-    B -->|Loads| C["Main Layout Template (e.g. layout.html)"]
-    C -->|Includes| D["Sub-Templates Directory (e.g. /test)"]
-    D -->|Loads| E["Sub-Template Files (e.g. title.html, main.html)"]
-    C -->|Includes| F["Common Templates (e.g. /common/footer)"]
-    E -->|"May include"| F
-    C -->|Contains| G["Template Tags <~tag>"]
-    G -->|"Replaced by"| H["Data or Sub-Template Content"]
-    F -->|Reusable| H
-    H -->|Combined| I["Final HTML Output"]
+string html = parser.parse_string(
+    "<h2><~customer[name]></h2><ul>" +
+    "<~items repeat inline><li><~repeat.iteration>. <~iname></li></~items></ul>",
+    ps);
 ```
 
-This diagram shows how the ParsePage engine combines data, main layout, sub-templates, and common templates to generate the final HTML output. Template tags are replaced by data or sub-template content recursively.
+The rendered HTML contains the escaped customer name and one list item per row.
 
-## Sample
-
-### Sample code.
-This will load `layout.html` layout and insert/parse sub-templates from `/test` directory, then output to browser;
-```php
-$ps=array(
-  'data' => 'Hello World!',
-  'more_data' => 12345,
-);
-parse_page('/test', '/layout.html', $ps);
-```
-
-### Sample main template:
-
-_/layout.html_
 ```html
-<!DOCTYPE html>
-<html lang="en"><head></head>
-<body>
-  <h1><~title></h1>
-  <~main>
-  <~/common/footer>
-</body>
-</html>
+<h2>Ada &amp; Co</h2><ul><li>1. Pen</li><li>2. Pencil</li></ul>
 ```
 
-### Sub-templates for test page:
+### Follow a page from layout to row
 
-_/test/title.html_
+For a real example, open [layout.html](../osafw-app/App_Data/template/layout.html) and find `<~main>`. On the Demos Dynamic list screen the action directory is `admin/demosdynamic/index/`. Unless the action supplies a `main` value, the tag loads the screen's [main.html](../osafw-app/App_Data/template/admin/demosdynamic/index/main.html).
+
+```text
+App_Data/template/
+  layout.html                         <~main> starts the screen
+  admin/demosdynamic/index/
+    main.html                         includes shared filters and <~list_table>
+    list_table.html                   supplies this screen's table
+  common/list/
+    page_header.html                  shared header
+    filter_std.html                   shared filter controls
+```
+
+To split the [sample](#sample) into files, keep `ps` in the action and return it. In the action's `main.html` put the following markup.
+
 ```html
-Test page header
+<h2><~customer[name]></h2><ul><~items repeat></ul>
 ```
 
-_/test/main.html_
+Beside it, put the repeated row in `items.html`. With the same data, the two files render the same heading and list as the inline version.
+
 ```html
-<p><~data></p>
-<p><~more_data></p>
+<li><~repeat.iteration>. <~iname></li>
 ```
-
-
-this will output:
-```html
-<!DOCTYPE html>
-<html lang="en"><head></head>
-<body>
-  <h1>Test page header</h1>
-  <p>Hello World!</p>
-  <p>12345</p>
-  <footer>site footer<footer>
-</body>
-</html>
-```
-
-## Documentation
-
-### /template directory structure
-
-All templates should be placed under single directory accessible by website code, we name it `/template` (relative to website root).
-**Sample** structure:
-```
-layout.html  - main template for website pages
-layout_print.html - main template for printed pages
-layout_simple.html - main template for website pages with some simpler layout
-common/ - directory with common sub-templates used by multiple layouts
-home/ - directory with sub-templates for website Home page
-contact/ - directory with sub-templates for website Contact page
-```
-
----
-
-### Code
-
-Generally ParsePage called as following (depending on language syntax will differ):
-
-`parse_page(BASE_DIR, LAYOUT_TPL_FILE, PS, [OUTPUT_FILENAME])`
-
-There is also a helper `parse_json(PS)` which returns a JSON string representation of the passed hashtable.
-
-where:
-- `BASE_DIR` - directory (relative to /template) with sub-templates for current page
-- `LAYOUT_TPL_FILE` - path (relative to /template) to main page template/layout used for current page
-- `PS` - "parse strings" - associative array (hashtable) with variable names/values to be replaced in templates
-- `OUTPUT_FILENAME` - optional, output file name, if defined ParsePage will write output to this file, instead of output to browser
 
 ### Tag syntax
 
-Tags in templates should be in `<~tag_name [optional attributes]>` format.
+For a plain `<~name>`, ParsePage checks the current data first. A present key with a null or empty value renders empty. A missing key can trigger a file lookup. Use `<~name var>` for an optional data field, especially inside `name.html` where fallback would recurse.
 
-`tag_name` could be:
-
-- **name of the variable** passed to ParsePage engine. In this case ParsePage replace tag with variable value (optionally processed according attributes).
-  - if variable is an array/hashtable squares can be used to get particular keys/index - `<~var[aaa][0][bbb]>`
-  - if no variable with such name passed ParsePage will look for sub-template file with such name (see below)
-- **path to sub-template**. In this case ParsePage will look for sub-template file, parse it recursively and replace tag with parsed content
-  - if no file found tag repalced with empty string
-  - path can be:
-    - `tag_name` - will look for `tag_name.html` in `BASE_DIR` (i.e. default sub-template extension is `html`)
-    - `tag_name.ext` - will look for `tag_name.ext` in `BASE_DIR`
-    - `./tag_name` - (relative path) will look for `tag_name.html` in directory relative to currently parsed template file (see samples)
-    - `/subdir/tag_name` - (absolute path) will look for `/subdir/tag_name.html` relative to `/template` directory
-    - `subfolder/*.html` - include all html files from a folder and parse them as a single template
-    - `subfolder/*.*` - include all files from a folder
-
-Note, CSRF shield integrated - all vars escaped, if var shouldn't be escaped use `noescape` attr: `<~raw_variable noescape>`
-
-<table>
-  <thead><tr><th>PS</th><th>Template</th><th>Output</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>
-<pre lang="php">
-'username' => 'John',
-'user' => array(
-  'id' => 123,
-  'status' => 'Active'
-),
-'orders' => array(
-  array(
-    'no'=>1,
-    'item'=>'Pen'
-  ),
-  array(
-    'no'=>2,
-    'item'=>'Pencil'
-  )
-),
-'csrf' => '&lt;b&gt;test&lt;/b&gt;',
-</pre>
-      </td>
-      <td>
-<pre>
-User: <~username><br>
-Status: <~user[status]><br>
-First item: <~orders[0][item]><br>
-Test: <~csrf>
-</pre>
-      </td>
-      <td>
-User: John<br>
-Status: Active<br>
-First item: Pen<br>
-Test: &lt;b&gt;test&lt;/b&gt;
-      </td>
-    </tr>
-  </tbody>
-</table>
+| Tag | Lookup |
+| --- | --- |
+| `<~items[0][iname]>` | First row's name, `Pen` in the sample. Indexes start at zero. |
+| `<~main>` | `main.html` in the action directory if the key is absent. |
+| `<~./pane_title>` | `pane_title.html` beside the current template file. |
+| `<~/common/list/pagination>` | `common/list/pagination.html` under the template root. |
+| `<~status.sel>` | The named file in the action directory. An explicit extension replaces the default `.html`. |
+| `<~parts/*.html>` | Concatenated matching files in the folder. Use explicit includes when order matters. |
 
 ### Objects support
 
-It's also possible to pass objects (with public properties/fields) to ParsePage engine and use them in templates.
-Example:
+Bracket lookups also read public properties and fields. For example, `ps["customer"] = new { Name = "Ada" };` supplies `<~customer[Name]>`. For repeated object rows, pass a list or array with named members. A dictionary key containing a dot is a single key, as in `<~repeat.index>`.
+
+To try object rows with the same parser, use C# member names in the tags.
 
 ```csharp
-public class User {
-    public int id { get; set; }
-    public string Name { get; set; }
-    public string Email; // public field
-}
-
-var u1 = new User { id = 1, Name = "John", Email = "john@email.com" };
-var u2 = new User { id = 2, Name = "Amy", Email = "amy@email.com" };
-var ps = new FwDict {
-    { "user", u1 },
-    { "all_users", new List<User> { u1, u2 } }
+var people = new[]
+{
+    new { Id = 1, Name = "Ada" },
+    new { Id = 2, Name = "Jo" }
 };
-```
+var data = new FwDict
+{
+    ["user"] = people[0],
+    ["people"] = people
+};
 
-And related template:
-
-```
-User ID:<~user[id]>;
-Username:<~user[Name]>;
-Email:<~user[Email]>;
-
-<~all_users repeat inline>
-  <~id> - <~Name> - <~Email>;
-</~all_users>
+string line = parser.parse_string(
+    "<~user[Name]>: <~people repeat inline><~Id> <~Name><~sep unless=\"repeat.last\" inline>, </~sep></~people>",
+    data);
+// Ada: 1 Ada, 2 Jo
 ```
 
 ### Supported attributes
 
-- `var` - tag is variable, no fileseek necessary even if no such variable passed to ParsePage: `<~tag var>`
-- `ifXX` - if confitions, if false - tag replaced with empty string
-  - `<~tag ifeq="var" value="XXX">` - tag/template will be parsed only if var=XXX
-  - `<~tag ifne="var" value="XXX">` - tag/template will be parsed only if var!=XXX
-  - `<~tag ifgt="var" value="XXX">` - tag/template will be parsed only if var>XXX
-  - `<~tag ifge="var" value="XXX">` - tag/template will be parsed only if var>=XXX
-  - `<~tag iflt="var" value="XXX">` - tag/template will be parsed only if var<XXX
-  - `<~tag ifle="var" value="XXX">` - tag/template will be parsed only if var<=XXX
-- `vvalue` - used with `ifXX` conditions to indicate that value to compare should be read from PS variable
-  - `<~tag ifeq="var" vvalue="var2">` - tag parsed if PS['var']==PS['var2']
-- `if`
-    - `<~tag if="var">` - tag parsed if var is evaluated as TRUE, equivalent to `if ($var)`
-- `unless`
-    - `<~tag unless="var">` - tag parsed if var is evaluated as TRUE, equivalent to `if (!$var)`
-    - TRUE values:
-      - non-empty string, but not equal to '0'!
-      - 1 or other non-zero number
-      - true (boolean)
-    - FALSE values:
-      - '0'
-      - 0
-      - false (boolean)
-      - ''
-      - unset/undefined variable
+#### Conditions and inline blocks
 
-<table>
-  <thead><tr><th>PS</th><th>Template</th><th>Output</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>
-<pre lang="php">
-'username' => 'John',
-'is_logged' => true,
-'is_admin' => false,
-</pre>
-      </td>
-      <td>
-<pre>
-User: <~username if="is_logged">
-<~adm if="is_admin" inline>(admin)< /~adm>
-<~usr unless="is_admin" inline>(user)< /~usr>
-</pre>
-      </td>
-      <td>
-User: John (user)
-      </td>
-    </tr>
-  </tbody>
-</table>
+`if` renders a tag when its named value is true. `unless` reverses the test. Missing values, null, empty strings, `false`, zero, the strings `"0"` and `"false"` (case-insensitive), and empty `ICollection` values test false. A stored status of `0` can mean Active, so compare it explicitly.
 
-- `repeat` - this tag is repeat content (PS should contain reference to array of hashtables),
-  - `<~tag repeat inline>repeated sub-template content</~tag>` - inline sample
-  - inside repeat sub-template supported repeat vars:
-    - repeat.first (0-not first, 1-first)
-    - repeat.last  (0-not last, 1-last)
-    - repeat.total (total number of items)
-    - repeat.index  (0-based)
-    - repeat.iteration (1-based)
-
-<table>
-  <thead>
-    <tr><th>PS</th><th>Template</th><th>Output</th></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>
-<pre lang="php">
-'rows' => db_array('select fname from users')
-</pre>
-      </td>
-      <td>
-<pre>
-<~rows repeat inline>
-  <~fname>
-  <~comma unless="repeat.last" inline>,< /~comma>
-< /~rows>
-</pre>
-      </td>
-      <td>
-        John, Emma, Walter
-      </td>
-    </tr>
-    <tr>
-      <td>
-<pre lang="php">
-'rows' => db_array('select fname from users')
-</pre>
-      </td>
-      <td>
-
-```
-  <~rows repeat>
+```html
+<~active_label ifeq="status" value="0" inline>Active</~active_label>
+<~empty_state unless="items" inline>No items</~empty_state>
 ```
 
-rows.html template file:
-```
-  <~fname>
-  <~comma unless="repeat.last" inline>,</~comma>
-```
+- Use `ifeq`, `ifne`, `ifgt`, `ifge`, `iflt` or `ifle` with a literal `value` or another field, as in `<~chosen ifeq="id" vvalue="selected_id" inline>Selected</~chosen>`. Integer comparisons use numeric order when both sides parse as integers. Collections compare by count.
+- Choose one condition per tag. Use nested blocks for combined conditions.
+- Use a distinct block name that does not collide with a data key. Close `<~label ... inline>` with `</~label>`. Identical opening tags in one template reuse the first matching body.
 
+#### Repeating rows and changing scope
 
-</td>
-      <td>
-        John, Emma, Walter
-      </td>
-    </tr>
-  </tbody>
-</table>
+- `<~items repeat>` parses `items.html` once per row. With `repeat inline`, the body sits between the tags as in the [sample](#sample). Both expect an `IList` such as `FwList`, an array or `List<T>`. Materialize a deferred sequence before passing it.
+- Each row gets `repeat.first`, `repeat.last`, `repeat.total`, zero-based `repeat.index` and one-based `repeat.iteration`. `repeat.even` and `repeat.odd` follow the zero-based index. Flags are `1` or `0`.
+- Within a repeat, `<~PARSEPAGE.PARENT[customer][name]>` reads from the dictionary that supplied the rows. For a file render, `<~PARSEPAGE.TOP[customer][name]>` reads the page dictionary passed to `parse_page`.
+- `<~std_pane sub="panes[progress]">` renders `std_pane.html` with that pane's fields. Bare `sub` uses the tag's own value. A `sub` keeps the existing repeat parent. Use `PARSEPAGE.TOP` for page values when rendering files.
 
-- `sub` - this tag tells parser to use sub-hashtable for parse sub-template (PS variable should contain reference to hashtable)
-- `inline` - this tag tells parser that sub-template is not in file - it's between <~tag>...</~tag> , useful in combination with 'repeat' and 'if'. In case of 'if' tag name doesn't really matter and not need to exists in PS. **Note** if you have 2 or more inline tags with exactly the same name and attributes in same template file, content of all of them will be replaced by inline sub-template of the first tag. In the example below it will output "sold!" in both cases (i.e. not "already sold"):
-  - workaround for this - use different labels. For below example just add "2" like `<~somelabel2...</~somelabel2>`
-  - **Important - use `</~tag>` for closing tags, i.e. backslash then tilde**
-```
-     <~somelabel inline if="is_sold">
-       <div>sold!</div>
-     </~somelabel>
-     ...other content in same file...
-     <~somelabel inline if="is_sold">
-       <div>already sold</div>
-     </~somelabel>
+#### Selects and labels
+
+[Shared selectors](#selectoption-list-templates-commonsel) use `value|label` rows. The attribute names a **data key** containing the selection. With `ps["status"] = 0;`, the shared [status file](../osafw-app/App_Data/template/common/sel/status.sel) selects Active and supplies its translated label.
+
+```html
+<select name="item[status]"><~/common/sel/status.sel select="status"></select>
+<span><~/common/sel/status.sel selvalue="status"></span>
 ```
 
-- `parent` - this tag needs to be read from parent's PS var, not from current PS hashtable (usually used inside `repeat` sub-templates), example:
-```
-     <~rows repeat inline>
-       <~var_in_rows> <~var_in_parent_ps parent>
-     </~rows>
-```
+- For multiple selections put `<~/common/sel/status.sel select="statuses" multi>` inside `<select multiple name="statuses">`. With `ps["statuses"] = "0,10";` both Active and Inactive are selected. Set `multi="|"` for pipe-separated values.
+- For radio inputs use `<~/common/sel/yn.sel radio="is_active" name="item[is_active]" delim="inline">`.
+- For options supplied by a model, `<~options select="category_id">` and `<~options selvalue="category_id">` read rows from `ps["options"]`. Supply an `FwList` with `id` and `iname`. Without an `id` key the name also serves as the value. See [dynamic selects](dynamic.md#type-select).
 
+#### Escaping and formatting
 
-`PARSEPAGE.TOP` and `PARSEPAGE.PARENT` can be used in tag expressions to access values from the top-most or parent hashtables directly:
-```
-  <~PARSEPAGE.TOP[user][id]>
-  <~some_subtag sub="child" inline>
-    Parent name: <~PARSEPAGE.PARENT[name]>
-  </~some_subtag>
-```
+ParsePage HTML-encodes ordinary data for HTML text and quoted attributes **before** applying modifiers such as `urlencode` and `strip_tags`. Choose encoding for the destination context and validate URL destinations separately. Keep the framework's POST and token checks for writes.
 
+- `noescape` bypasses default encoding. For raw HTML, use it only with server-controlled or already-sanitized markup. `htmlescape` applies an additional encoding pass, which can double-encode ordinary values.
+- `markdown` uses [Markdig](https://github.com/lunet-io/markdig) with raw HTML and markdown attribute extensions disabled by default. Reserve `markdown="trusted"` for server-controlled or already-sanitized content. `<~tab_overview.md markdown="trusted">` expands the server-owned file and its nested tags before formatting the result. Nested values follow the usual escaping rules. Output may include paragraph tags.
+- `json` serializes a value before normal HTML encoding. `url` adds `http://` when a scheme followed by `://` is missing.
+- For a validated return path passed as a single query parameter, use `?return_url=<~return_url noescape urlencode>` as in [the shared return link](../osafw-app/App_Data/template/common/list/urlq_ret.html). This encodes `&` as `%26`. With `urlencode` alone, `&` first becomes `&amp;` and the parameter decodes to the wrong value.
+- `default` supplies text for an empty result, as in `<~nickname var default="Guest">`. `count` returns a collection's size or enumerates a non-string sequence.
+- `number_format` defaults to two decimals with grouping. For `123456.789`, `<~amount number_format>` yields `123,456.79` and `<~amount number_format="1" nfthousands="">` yields `123456.8`. `currency` uses the current culture. `<~file_size bytes>` formats sizes such as `12.35 MiB`.
+- `<~add_time date>` renders the date. Use `<~add_time date="short">` to include hours and minutes or `<~add_time date="long">` to include seconds. `date="sql"` uses `yyyy-MM-dd HH:mm:ss` and `date="datetime-local"` uses `yyyy-MM-ddTHH:mm`. Custom formats use .NET patterns such as `date="dd MMM yyyy HH:mm"`. Date-only inputs keep their calendar day. Actual timestamps, including midnight, can cross a date boundary in the user's time zone. See [date-only rendering](datetime.md#date-only-rendering-rule).
+- `trim`, `lower`, `upper`, `capitalize` and `capitalize="all"` format text. `nl2br` converts LF, CRLF and CR line endings to `<br>`. `strip_tags` removes literal tags and collapses whitespace. It leaves encoded tags visible. Never rely on it for sanitization.
+- `<~description truncate="80" trchar="..." trword="1" trend="1">` shows the defaults for end truncation at a word boundary. With `trend="0"` the length counts characters kept from both ends, excluding the inserted marker.
+- `noparse` includes a file verbatim after the condition check. `nolang` skips translation when parsing an included file.
 
-`select="var"` - load a file and use it as `value|display` list for `<select>` options. If `multi` attribute is used parser splits selected values by delimiter (comma by default) so several options can be pre-selected.
-```
-     <select name="item[fruit]">
-       <option value=""> - select a fruit -</option>
-       <~./fruits.sel select="fruit">
-     </select>
+#### Session and globals
 
-     <!-- multi-select example -->
-     <select name="item[cities]" multiple>
-       <~./cities.sel select="cities" multi=",">
-     </select>
+`<~session[ui_theme]>` reads an ASP.NET Core session string. `<~global[lang]>` reads `FW.G`. Framework globals start as a deep copy of `fw.config()` except `db` and `override`, then receive request state and cached Settings display overrides. Keys are case-sensitive. `ROOT_URL` and `ROOT_DOMAIN` also work as standalone tags.
 
-     and file fruits.sel contains:
-     10|Apple
-     20|Cherry
-     30|Grape
+The attribute forms `<~ui_theme session>` and `<~lang global>` can also read named entries. For a POST form, include `<input type="hidden" name="XSS" value="<~SESSION[XSS]>">`. A custom write action calls `enforcePost()` before any side effects.
 
-     if PS contains 'fruit'=>10 then Apple will be selected by default.
-```
-
-- `radio="var" name="YYY" [delim="ZZZ"]` - this tag tell parser to load file and use it as value|display for <input type=radio> html tags, example: `<~fradio.sel radio="fradio" name="item[fradio]" delim="&nbsp;">`
-- `selvalue="var"` - display value (fetched from the tag name file) for the var (example: to display 'select' and 'radio' values in List view), example: `<~fcombo.sel selvalue="fcombo">`
-  - **Note**, it doesn't work for direct values, you can't write `<~fcombo.sel selvalue="10">`. Instead put 10 into PS var and use var name.
-- `nolang` - do not parse `\`language strings\`` inside the included file or inline template (useful for `.js` files)
-
-<table>
-  <thead>
-    <tr><th>PS</th><th>Template</th><th>Output</th></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>
-<pre lang="php">
-'fruit' => 20
-</pre>
-      </td>
-      <td>
-<pre>
-<~fruits.sel selvalue="fruit">
-
-fruits.sel file:
-10|Apple
-20|Cherry
-30|Grape
-</pre>
-      </td>
-      <td>
-Cherry
-      </td>
-    </tr>
-  </tbody>
-</table>
-
-- `htmlescape` - replace special symbols by their html equivalents (such as <>,",'). This attribute is applied automatically to all tags by default (except if tag is a path to subtemplate from another file)
-- `noescape` - will not apply htmlescape to tag value
-- `url` - add prefix "http://" if tag value doesn't start with any protocol
-- `number_format` - formats number, examples:
-  - `<~tag number_format>` - for 123456.789 outputs 123,456.79
-  - `<~tag number_format="1" nfthousands="">` - for 123456.789 outputs 123456.8 (no comma)
-- `currency` - formats number as currency string
-- `bytes` - formats numeric value (bytes) into a human-readable string using KiB/MiB/GiB. Example: `<~file_size bytes>` -> `12.35 MiB`.
-- `date` - will format tag value as date, format depends on language: [PHP](http://php.net/manual/en/function.date.php), [ASP.NET](https://docs.microsoft.com/en-us/dotnet/standard/base-types/custom-date-and-time-format-strings)
-  - `<~tag date>` or `<~tag date="d M Y H:i">`
-  - however support several cross-language values:
-    - `<~tag date>` - output as "m/d/yyyy" - date only
-    - `<~tag date="short">` - output as "m/d/yyyy hh:mm" - date and time short (to minutes)
-    - `<~tag date="long">` - output as "m/d/yyyy hh:mm:ss" - date and time long
-    - `<~tag date="sql">` - output as "yyyy-mm-dd hh:mm:ss" - sql standard date and time
-    - `<~tag date="datetime-local">` - output as "yyyy-MM-ddTHH:mm" for native browser datetime-local inputs
-  - When ParsePage is created from `FW`, date formatting uses the current user's date/time formats and `OutputTimezone = fw.userTimezone`.
-  - Date-only inputs keep their original calendar day. This applies to SQL `YYYY-MM-DD` values, explicit user-format dates, and date-only `DateTime` values.
-  - Real datetimes are still timezone-converted before formatting, so midnight `datetime` values can legitimately move to the previous or next day for another user timezone.
-- `truncate` - truncates a variable to a character length (default 80), optionally - append trchar if truncated, truncate at word boundary (trword), truncate at end or in the middle (trend)
-  - `<~tag truncate="80" trchar="..." trword="1" trend="1">` - default values
-  - For `trend="0"`, `truncate` counts the source characters kept from the two ends. The marker is inserted between them.
-- `strip_tags` - remove any html tags from value, use with `noescape`
-- `trim` - remove leading and trailing space from value
-- `nl2br` - convert LF, CRLF, and CR line endings to `<br>`
-- `count` - ouput count of elements in value instead of value (for arrays only)
-- `lower` - convert value to lowercase
-- `upper` - convert value to uppercase
-- `capitalize` - capitalize first word, `capitalize="all"` - capitalize all words
-- `default` - if value is empty, ouput default value instead
-  - `<~tag default="none">`
-- `urlencode` - encode value for URLs
-- `json` (was `var2js`) - ouput variable as JSON string
-- `markdown` - convert markdown text to html using the [Markdig](https://github.com/lunet-io/markdig) library on ASP.NET. Raw HTML and markdown-generated attributes are disabled by default; use `markdown="trusted"` only for trusted content. Output may be wrapped in `<p>`. For example, `<~tab_overview.md markdown="trusted">` expands the server-owned file and its nested tags before formatting the result. Nested values follow the usual template escaping rules.
-- `noparse` - doesn't parse file and just include file by tag path as is, ignores all other attrs except `if`
-
-
-- `<~session[var]>` - this tag is a SESSION variable, not in PS hashtable (for PHP it's $_SESSION, for ASP.NET it's current context's HttpSessionState object)
-- `<~global[var]>` reads `FW.G`, separate from page state. Framework globals start as a deep copy of `fw.config()` except `db` and `override`, then receive request state and the cached Settings display overrides. Custom non-secret configuration remains available without a separate copy list. Use the existing `FwHooks.initRequest` to add safe app-wide values to `fw.G`, or controller page state for feature-specific values. Never add credentials. Global keys are case-sensitive (`lang`, `support_email`); `ROOT_URL` and `ROOT_DOMAIN` are also available as special standalone tags.
+Use `FwHooks.initRequest` for safe application-wide values and controller page data for screen-specific values. Keep credentials out of both.
 
 ### Commenting tags
 
-- to comment a `<~sometag>` so it won't be displayed just prepend it with '#', for example: `<~#sometag>`. It will be replaced with empty string without parsing
-- to comment an inline tag like `<~rows repeat inline>...</~rows>`, just wrap it into other inline tag with false condition, for example:
-```
-  <~hide if="#" inline>
-    <~rows repeat inline>...</~rows>
-  </~hide>
+Prefix a single tag with `#` to suppress it, as in `<~#std_pane sub="panes[progress]">`. To hide a whole block, wrap it in a condition on an absent key. HTML comments alone still allow ParsePage tags to run.
+
+```html
+<~hide if="#" inline>
+  <~items repeat inline><~iname></~items>
+</~hide>
 ```
 
 ### Multi-language support
 
-PHP and ASP.NET implementations support multi-lanugage templates.
-Text that need to be replaced according to user's display language should be placed in templates between backtick characters.
-Parser then look for replacements in `/template/lang/$lang.txt` files, where `$lang` is "en", "es", "ua", for example.
-You need to create these files and fill with replacements in this format:
-```
-  english string === string in another language
-```
-Default lanugage is English, so en.txt doesn't need be created.
+Backticks mark translatable text. In `App_Data/template/lang/es.txt`, a line containing `Hello === Hola` translates the greeting below to `Hola Ada` when `lang` is `es` and `username` is `Ada`. Missing translations fall back to the original text.
 
-Note that `.js` template files are not parsed for backtick language strings automatically. Inline scripts inside parsed HTML templates are parsed, so do not use JavaScript template literals there: their backticks are translation markers. Prefer quoted strings/concatenation or move the script to a `.js` asset.
-
-For example, you have a template:
-```
-  `Hello` <~username>
+```html
+`Hello` <~username>
 ```
 
-And `/template/lang/es.txt` file for Spanish translations contains line:
-```
-    Hello === Hola
-```
-
-If user's language is English, parser will output `Hello John`.
-And if user's language will be Spanish, parser will output `Hola John`.
-
----
+Translation runs before inline blocks are parsed. Backticks in inline scripts inside HTML therefore act as translation markers. Use quoted strings or move JavaScript template literals into a separate `.js` file, where automatic translation is disabled.
 
 ### Common Templates (`/common`)
 
-The `/common` directory contains reusable sub-templates and utility files that can be included from any page or layout.
-These help keep your templates DRY and consistent. Below are the most important templates and their usage:
+Use root-relative paths for shared fragments so they resolve from any action directory.
 
 #### Utility and HTML Attribute Templates
 - **cl/active.html**: Outputs `active` (for menu highlighting). Usage: `<~/common/cl/active>`
 - **attr/checked.html**: Outputs `checked="checked"` (for form checkboxes). Usage: `<~/common/attr/checked>`
 - **attr/disabled.html**: Outputs `disabled="disabled"` (for form elements). Usage: `<~/common/attr/disabled>`
-- **clactive.html**: Outputs `class="active"` (for menu or tab highlighting). Usage: `<~/common/clactive>`
 - **comma.html**: Outputs a comma, used in lists. Usage: `<~/common/comma>` (with `unless="repeat.last"` to avoid trailing comma).
-- **dot.html**: Outputs a dot wrapped in nbsp, used as visaul delimiter. Usage: `<~/common/dot>`
-- **char/**: misc character templates Usage: `<~/common/char/gt>` outputs `&gt;`.
+- **dot.html**: Outputs a middle dot between nonbreaking spaces. Usage: `<~/common/dot>`
+- **char/**: `<~/common/char/gt>` outputs `&gt;&nbsp;`.
 
 #### JavaScript Components and CSS Includes
 - **ajaxform.html**: Includes jQuery Form plugin. Usage: `<~/common/ajaxform>`
@@ -733,7 +349,7 @@ Prefer a small `/common/*.html` include that calls `fw.initComponent()` with a s
       '<~GLOBAL[ASSETS_URL]>/lib/vendor/vendor.js?v<~GLOBAL[SITE_VERSION]>'
     ],
     params: {
-      optionName: '<~value>'
+      optionName: 'compact'
     },
     init: function (scope, params) {
       var $scope = $(scope || document);
@@ -806,7 +422,7 @@ Selector files use `value|label` rows. ParsePage skips rows without a pipe separ
 - **vue/** - Directory with Vue.js components for Vue-based controllers.
   - `vue/list-column-filter.html` is the shared Vue table-header filter component. It reads nested `header.filter` metadata, keeps using `header.search_value`, and serializes typed filters back through `search[field]` JSON. Custom `filter.component` implementations are still supported and should own their own compact/dropdown UI.
 - **virtual/** - Directory with standard templates for Virtual controllers.
-- **icons/** - Directory for custom svg icons.
+- **icons/** - Shared Bootstrap icon partials for static icons.
 - **list/return_breadcrumbs.html** - Shared origin breadcrumb. Controllers can pass app-local `return_url` plus `return_title`; shared list/form headers render the origin link only when that metadata is present.
 - **list/return_inputs.html** - Shared hidden `return_url`/`return_title` inputs for forms that need to preserve return navigation.
 - **list/urlq.html, list/urlqa.html** - Shared cached URL suffix fragments for preserving `related_id`, `return_url`, and `return_title` in links that need a new query string (`urlq`) or append to an existing query string (`urlqa`). Keep URL-fragment templates single-line with no trailing newline because they render inside HTML URL attributes.
@@ -863,13 +479,6 @@ Used for the add/edit (form) page. Typical files:
 - **btn_std_more.html**: Additional standard buttons (optional, can be removed if empty).
 - **onload.js**: JS to run on jquery page load (optional, can be removed if empty).
 - **load_script.html**: Additional scripts to include, typically: `<~/common/calendar>` (optional, can be removed if empty).
-
-#### Notes
-- Any file in these folders can be created to override the default/common template behavior for that specific entity or view.
-- If a file is missing, the ParsePage engine will render empty content for that part.
-- Use these files to customize the look, layout, or logic for a specific entity's list, view, or form screens.
-
-**Example:** See `template/admin/demosdynamic` for a real-world structure and customizations.
 
 ## Error presentation
 

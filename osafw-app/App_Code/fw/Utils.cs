@@ -59,15 +59,10 @@ public class Utils
         return result.ToString();
     }
 
-    /*
-    * convert string like "AAA|1 BBB|2 CCC|3 DDD" to hash
-    * AAA => 1
-    * BBB => 2
-    * CCC => 3
-    * DDD => 1 (default value 1)
-    * or "AAA BBB CCC DDD" => AAA=1, BBB=1, CCC=1, DDD=1
-    * WARN! replaces all "&nbsp;" to spaces (after convert)
-    */
+    /// <summary>Builds an <see cref="FwDict"/> from space-separated keys with optional pipe-delimited values.
+    /// A bare key takes the supplied default or "1". Use <c>&amp;nbsp;</c> for an embedded space.</summary>
+    /// <example><c>var options = Utils.qh("small|S large|L featured");</c> maps <c>small</c> to
+    /// <c>"S"</c>, <c>large</c> to <c>"L"</c> and <c>featured</c> to <c>"1"</c>.</example>
     public static FwDict qh(string str, object? default_value = null)
     {
         FwDict result = [];
@@ -167,7 +162,6 @@ public class Utils
     }
 
     // IN: email addresses delimited with ,; space or newline
-    // OUT: arraylist of email addresses
     public static StrList splitEmails(string emails)
     {
         StrList result = [];
@@ -922,7 +916,7 @@ public class Utils
     }
 
     /// <summary>
-    /// Converts JSON text into framework values: scalars, <see cref="FwDict"/> objects, <see cref="FwList"/> arrays, or null on failure.
+    /// Converts JSON text into framework values: scalars, <see cref="FwDict"/> objects, <c>List&lt;object?&gt;</c> arrays, or null on failure.
     /// </summary>
     public static object? jsonDecode(string str)
     {
@@ -1006,7 +1000,6 @@ public class Utils
 
             if (result is FwDict ht)
             {
-                //for Hashtble if no key name yet - expect it to appear now
                 if (reader.TokenType != JsonTokenType.PropertyName)
                     throw new JsonException("PropertyName expected");
 
@@ -1053,9 +1046,7 @@ public class Utils
         }
     }
 
-    // convert all values in hierarchical FwRow/FwList json structure to strings
-    // returns new object
-    // RECURSIVE
+    /// <summary>Copies nested FwDict and FwList values, converting their leaves to strings and nulls to empty strings.</summary>
     public static object jsonStringifyValues(object? json)
     {
         if (json is FwDict ht)
@@ -1090,21 +1081,18 @@ public class Utils
         }
     }
 
-    // serialize using BinaryFormatter.Serialize
-    // return as base64 string
+    /// <summary>Encodes session and cache values as JSON using the framework serializer.</summary>
     public static string serialize(object data)
     {
         return jsonEncode(data);
     }
 
-    // deserialize base64 string serialized with Utils.serialize
-    // return object or Nothing (if error)
+    /// <summary>Decodes JSON and returns an empty <see cref="FwDict"/> when decoding fails or yields null.</summary>
     public static object deserialize(string str)
     {
         return jsonDecode(str) ?? new FwDict();
     }
 
-    // return FwRow keys as an array
     public static string[] hashKeys(FwDict h)
     {
         return h.Keys.ToArray();

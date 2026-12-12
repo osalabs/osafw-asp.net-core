@@ -574,13 +574,8 @@ public class Users : FwModel<Users.Row>
     /// <summary>
     /// Builds RBAC flags for a user/resource pair, defaulting to the current request context.
     /// </summary>
-    /// <returns>hashtable with permissions keys:
-    ///     list => true if user has list permission
-    ///     view => true if user has view permission
-    ///     add => true if user has add permission
-    ///     edit => true if user has edit permission
-    ///     del => true if user has delete permission
-    /// </returns>
+    /// <returns>Permission codes mapped to true, such as <c>list</c>, <c>view</c>, <c>add</c>,
+    /// <c>edit</c> and <c>del</c>. A missing key grants no permission.</returns>
     public virtual FwDict getRBAC(int? users_id = null, string? resource_icode = null)
     {
 #if isRoles

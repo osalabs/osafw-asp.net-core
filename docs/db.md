@@ -1,30 +1,25 @@
-# DB.cs
+# Database access with DB
 
-Simplified database helper for SQL Server, SQLite, MySQL or MS Access. Part of the [OSA Framework](https://github.com/osalabs/osafw-asp.net-core).
+[DB](../osafw-app/App_Code/fw/DB.cs) builds parameterized queries, maps results and manages ADO.NET connections. See [provider status](#provider-status-fresh-schemas-and-updates) before choosing a database.
 
-`DB` wraps ADO.NET and hides repetitive plumbing. It automatically opens connections, builds parametrised queries and converts results to handy collections or custom types.
+## Getting started
 
-## Why DB.cs?
-Working with raw `SqlConnection` is verbose. With `DB` the same query looks like:
+Use the model's business methods for application work. The examples here illustrate the underlying helpers with the [attachment category model](../osafw-app/App_Code/models/AttCategories.cs) and the current `FW` instance. Use the same wrapper for operations that share a transaction.
 
 ```csharp
-var db = fw.getDB();
-var rows = db.array("users", DB.h("status", 0));
+var categories = fw.model<AttCategories>();
+var db = fw.db;
+string table = categories.table_name;
+var active = DB.h("status", FwModel.STATUS_ACTIVE);
+
+DBList rows = db.array(table, active, "iname, id");
 foreach (DBRow row in rows)
     Console.WriteLine(row["iname"]);
 ```
 
-instead of manual connection/command/reader handling.
+`DB.h` builds an `FwDict` from alternating keys and values. `DBRow` maps column names to strings and `DBList` contains those rows. Use `row.toFwDict()` or `rows.toFwList()` for [framework collections](../osafw-app/App_Code/fw/FwCollections.cs) when adding nested template data. When no record matches, `db.row(...)` returns an empty `DBRow` (`Count == 0`).
 
-## Getting started
-
-A `DB` instance is usually created by the framework but can be constructed directly:
-
-```csharp
-var db = new DB("Server=(local);Database=demo;Trusted_Connection=True;", DB.DBTYPE_SQLSRV);
-```
-
-You rarely call `connect()`/`disconnect()` yourself – the first query opens the connection automatically.
+Connections open on first use. Dispose wrappers you construct directly, for example `using var db = new DB(connectionString, DB.DBTYPE_SQLSRV);`.
 
 ### Database lifetime and explicit dependencies
 
@@ -152,7 +147,7 @@ Use `-p:EnableSqliteTests=true` when running the test project directly.
 
 ### Raw SQL
 - `query(sql, params)`
-- `exec(sql, params)` / `update(sql, params)`
+- `exec(sql, params)` / `updatep(sql, params)`
 - `valuep(sql, params)`
 - `rowp(sql, params)`
 - `arrayp(sql, params)`
@@ -189,94 +184,125 @@ SQL Server accepts either `table` or `schema.table` metadata names. Qualified na
 The bundled `demos` schema provides a provider-specific example: editable `icode` and `iname` columns produce the computed `display_name` value `CODE — Title`.
 
 ### Typed operations
-All major methods have `T` versions returning your own classes. Map property names with `[DBName("field")]` when they differ.
-Typed single-row reads return `null` when no record is found. The non-generic `row`/`rowp` methods still return an empty `DBRow`, so dictionary callers can keep using `Count` checks.
+
+Use `row<T>` or `rowp<T>` for a single object and `array<T>` or `arrayp<T>` for a `List<T>`. A typed single-row lookup returns `null` when no row matches. For a column whose name differs from the property, use `DBName`.
 
 ```csharp
-class User
+public class CategoryLabel
 {
-    public int id { get; set; }
-
     [DBName("iname")]
-    public string Name { get; set; }
+    public string Name { get; set; } = "";
 }
-
-User? u = db.row<User>("users", DB.h("id", 1));
-if (u == null)
-    return;
-
-List<User> list = db.array<User>("users", DB.h());
-List<User> page = db.array<User>("users", DB.h("status", 0), "id", offset: 10, limit: 10);
 ```
 
-`insert`, `update` and `updateOrInsert` also accept typed objects:
+With the variables from [Getting started](#getting-started), use the same mapping for a typed query or a dictionary conversion.
 
 ```csharp
-var user = new User { Name = "John" };
-int id = db.insert<User>("users", user);
-
-user.Name = "John Smith";
-db.update<User>("users", user, DB.h("id", id));
+CategoryLabel? first = db.row<CategoryLabel>(table, active, "id");
+List<CategoryLabel> page = db.array<CategoryLabel>(table, active, "id", limit: 10);
+CategoryLabel label = DB.h("iname", "Manuals").to<CategoryLabel>();
 ```
 
-You can convert a dictionary to a typed object using extension helpers:
+`insert<T>` and `update<T>` take the mapped readable members of the object. Use a narrow type containing only writable columns. For instance, `users.iname` is computed from `fname` and `lname` in the [SQL Server schema](../osafw-app/App_Data/sql/fwdatabase.sql). Leave computed and identity columns out of write data.
+
+The same `CategoryLabel` type can write `att_categories.iname`. Try this in a disposable database. The generated ID stays separate from the values being updated.
 
 ```csharp
-FwDict ht = DB.h("id", 3, "iname", "Alice");
-User typed = ht.to<User>();
+var category = new CategoryLabel { Name = "Catalog" };
+int categoryId = db.insert(table, category);
+category.Name = "New catalog";
+var categoryKey = DB.h("id", categoryId);
+db.update(table, category, categoryKey);
+db.del(table, categoryKey);
 ```
 
 ## Usage examples
 
 ### Basic CRUD
+
+Use a disposable database with the `att_categories` table for the write examples. They bypass model-level checks. Keep authorization, validation and audit handling in the normal [model and controller flow](crud.md).
+
 ```csharp
-// read single value
-string name = db.value("users", DB.h("id", 5), "iname").toStr();
+int id = db.insert(table, DB.h("iname", "Manuals"));
+var byId = DB.h("id", id);
+DBRow saved = db.row(table, byId);
+string name = db.value(table, byId, "iname").toStr();
 
-// first row
-DBRow row = db.row("users", DB.h("id", 5));
-
-// list of rows
-DBList rows = db.array("users", DB.h("status", 0), "iname desc");
-
-// first and second pages
-DBList firstPage = db.array("users", DB.h("status", 0), "id", null, 0, 10);
-DBList secondPage = db.array("users", DB.h("status", 0), "id", null, 10, 10);
-
-// column values
-List<string> names = db.col("users", DB.h("status", 0), "iname");
-
-// insert new user
-int id = db.insert("users", DB.h("iname", "John"));
-
-// update record
-db.update("users", DB.h("iname", "Jane"), DB.h("id", id));
-
-// update or insert
-db.updateOrInsert("users", DB.h("id", id, "iname", "Jack"), DB.h("id", id));
-
-// delete
-db.del("users", DB.h("id", id));
+db.update(table, DB.h("iname", "Guides", "upd_time", DB.NOW), byId);
+List<string> names = db.col(table, active, "iname", "iname, id");
+db.del(table, byId);
 ```
 
-`array()` and `array<T>()` accept optional `offset, limit` paging arguments after the select-fields argument. `limit = -1` means no limit, and `offset = 0` is the default. When `offset` is greater than zero, pass both a non-negative `limit` and an explicit `order` value so the page is deterministic and portable across SQL Server, SQLite, MySQL, and OLE providers.
+Always scope writes to the authorized rows. An empty `del` predicate deletes every row. `updateOrInsert(table, fields, where)` accepts dictionaries. It tries the update first, then inserts **only the fields** when the update affects zero rows. Include required insert values in `fields`. The return value is the update count, even after an insert. The two statements do not provide an atomic upsert.
+
+For example, in an empty test table, this creates a category with code `manuals` on the first call. The second call updates the priority. Only use a lookup key that identifies a single row in your data.
+
+```csharp
+var byCode = DB.h("icode", "manuals");
+var fields = DB.h("icode", "manuals", "iname", "Manuals", "prio", 1);
+int updated = db.updateOrInsert(table, fields, byCode);
+fields["prio"] = 2;
+int updatedAgain = db.updateOrInsert(table, fields, byCode);
+```
+
+For `array` and `array<T>`, `limit: -1` means unlimited. A positive `offset` requires a nonnegative limit and explicit order. Use a unique tie-breaker for stable paging.
+
+```csharp
+DBList secondPage = db.array(table, active, "iname, id", offset: 10, limit: 10);
+```
 
 ### Using raw SQL
+
+Use a model's `qTable()` for its identifier. Bind values through `DB.h`. For a read use `valuep` for one value, `rowp` for one row, `colp` for one column or `arrayp` for a row list.
+
 ```csharp
-// execute custom SQL
-DbDataReader r = db.query("SELECT * FROM users WHERE id=@id", DB.h("@id", 1));
+DBList labels = db.arrayp($@"
+    select id, iname
+    from {categories.qTable()}
+    where status = @status
+    order by iname, id",
+    active);
+```
 
-// non-select statement
-db.exec("UPDATE users SET hits=hits+1 WHERE id=@id", DB.h("@id", 1));
+The result shape determines which reader to use. This example keeps the SQL fixed and binds the category name. An absent row yields an empty `DBRow`, while a scalar query with no matching row yields `null`.
 
-// aliases
-db.update("UPDATE users SET hits=hits+1 WHERE id=@id", DB.h("@id", 1));
+```csharp
+string lookupSql = $@"
+    select iname
+    from {categories.qTable()}
+    where iname = @iname
+    order by id";
+var argsByName = DB.h("iname", "Guide A");
+string firstName = db.valuep(lookupSql, argsByName).toStr();
+DBRow firstRow = db.rowp(lookupSql, argsByName);
+List<string> allNames = db.colp(lookupSql, argsByName);
+```
 
-// read helpers
-string title = db.valuep("SELECT iname FROM users WHERE id=@id", DB.h("@id", 1)).toStr();
-DBRow user = db.rowp("SELECT * FROM users WHERE id=@id", DB.h("@id", 1));
-DBList list = db.arrayp("SELECT * FROM users WHERE status=@s", DB.h("@s", 0));
-List<string> cols = db.colp("SELECT iname FROM users WHERE status=@s", DB.h("@s", 0));
+To process rows individually, close the reader even when the loop exits early.
+
+```csharp
+var reader = db.query(lookupSql, argsByName);
+try
+{
+    while (reader.Read())
+        Console.WriteLine(reader["iname"]);
+}
+finally
+{
+    db.closeQuery(reader);
+}
+```
+
+To execute a parameterized update, use `exec` or its `updatep` wrapper. This example creates its own temporary category in the disposable database.
+
+```csharp
+int draftId = db.insert(table, DB.h("iname", "Draft category"));
+int changed = db.updatep($@"
+    update {categories.qTable()}
+    set prio = @priority
+    where id = @id",
+    DB.h("priority", 1, "id", draftId));
+db.del(table, DB.h("id", draftId));
 ```
 
 ### SQL readability
@@ -284,9 +310,10 @@ List<string> cols = db.colp("SELECT iname FROM users WHERE status=@s", DB.h("@s"
 Keep embedded SQL indented beneath the C# call, with each clause and each condition on its own line. Split parenthesized AND/OR alternatives across lines as well. Use SQL parameters for values, including existing model constants; do not repeat numeric access levels or input-type codes in runtime SQL. Use the owning model's `qTable()` for its table identifier rather than repeating the table name. Literal defaults in schema/seed files are separate from C# query parameters.
 
 ```csharp
-var rows = db.arrayp($@"
+var settings = fw.model<Settings>();
+var groups = db.arrayp($@"
     select icat
-    from {model.qTable()}
+    from {settings.qTable()}
     where access_level <= @access_level
         and (
             @access_level >= @site_admin
@@ -306,12 +333,15 @@ var rows = db.arrayp($@"
 Use `GO` on its own line when SQL Server requires a separate batch, such as for `CREATE VIEW`, stored procedures, triggers, or other statements that must be first in a batch. `GO`-delimited view, procedure, function, and trigger bodies are preserved as one command. Keep update scripts straightforward; this helper is a practical script splitter, not a full SQL parser.
 
 ### Transactions
+
+Keep all statements on the same `DB` instance. Call `rollback()` on failure and propagate the error.
+
 ```csharp
 db.begin();
 try
 {
-    db.exec("UPDATE accounts SET balance=balance-10 WHERE id=@id", DB.h("@id", 1));
-    db.exec("UPDATE accounts SET balance=balance+10 WHERE id=@id", DB.h("@id", 2));
+    int createdId = db.insert(table, DB.h("iname", "Draft"));
+    db.update(table, DB.h("prio", createdId), DB.h("id", createdId));
     db.commit();
 }
 catch
@@ -322,30 +352,25 @@ catch
 ```
 
 ### Helper functions
-```csharp
-// quoting
-string table = db.qid("users");          // [users]
-string safe = db.q("O'Reilly");           // 'O''Reilly'
-string noWrap = db.qq("O'Reilly");       // O''Reilly
-int intVal = db.qi("123");               // 123
-```
+
+- `qid` quotes identifiers for the selected provider. Only use trusted column names and ordering expressions. Keep values in parameters.
+- `sqlConcat`, `sqlTextExpr`, `sqlNumberExpr` and `sqlDateExpr` build provider-specific SQL expressions. `sqlNOW()` returns a SQL expression, while `Now()` reads the database clock.
+- Use `opIN` and `opNOTIN` for value lists in helper-built filters. `insql` and `insqli` produce SQL text.
+
+These examples show the strings you can inspect in a debugger. For application input, use parameters even when a quoting helper is available.
 
 ```csharp
-// IN helpers
-string inClause = db.insql(new[] { "a", "b" });     // IN ('a', 'b')
-string inIds = db.insqli(new[] { 1, 2, 3 });        // IN (1, 2, 3)
-
-// limit helpers
-string firstTen = db.limit("SELECT * FROM users ORDER BY id", 10);
-string nextTen = db.limit("SELECT * FROM users ORDER BY id", 10, 10);
-
-// current DB time
-DateTime now = db.Now();
-db.insert("log", DB.h("add_time", DB.NOW));         // uses NOW() or GETDATE()
-
-// portable SQL expressions for raw/list SQL
-string labelSql = db.sqlConcat("fname", db.q(" "), "lname");
-string daySql = db.sqlDateExpr("add_time");
+string quoted = db.qid("iname");                  // [iname] on SQL Server
+string literal = db.q("O'Reilly");                // 'O''Reilly'
+string escaped = db.qq("O'Reilly");               // O''Reilly
+int number = db.qi("123");                        // 123
+string letters = db.insql(new[] { "a", "b" });     // IN ('a', 'b')
+string ids = db.insqli(new[] { 1, 2, 3 });         // IN (1, 2, 3)
+string fullName = db.sqlConcat("fname", db.q(" "), "lname");
+string day = db.sqlDateExpr("add_time");
+string firstTen = db.limit(lookupSql, 10);
+string nextTen = db.limit(lookupSql, 10, 10);     // SQL Server or SQLite
+DateTime dbTime = db.Now();
 ```
 
 When passing an offset to `limit()`, include an `ORDER BY` in the SQL. SQL Server requires it syntactically, and all providers need it for stable paging. Direct `limit()` offset paging is not supported for TOP-only providers such as Access/OLE; use `array()` or `selectRaw()` there so the framework can over-fetch and trim the requested page.
@@ -360,70 +385,67 @@ When passing an offset to `limit()`, include an `ORDER BY` in the SQL. SQL Serve
 - SQL Server `datetimeoffset` and SQLite fields declared as `DATETIMEOFFSET` are treated as instants. Dictionary rows/scalars normalize output to UTC-compatible values; typed DTO properties can be `DateTimeOffset`.
 - `DB.NOW` is field-aware in helper-built SQL: normal datetime fields use DB-local current time, `_utc` fields use current UTC time, and SQL Server `datetimeoffset` fields use an offset-aware current time.
 
-```csharp
-db.insert("events", DB.h(
-    "starts_at", DateTime.UtcNow,        // UTC -> DB timezone for datetime/datetime2
-    "sent_at_utc", DateTime.UtcNow,      // stored as UTC
-    "source_at_utc", DateTimeOffset.UtcNow)); // stored as datetimeoffset UTC
-```
-
-For raw SQL, `DB` cannot reliably infer the target column name. Use `_utc` in the parameter name, or pass `DateTimeOffset`, when the value should not be converted through the DB timezone:
+The [demo schema](../osafw-app/App_Data/sql/demo.sql) includes all three datetime shapes. Given a disposable demo record with ID `demoId`, the helper looks up column metadata for each field.
 
 ```csharp
-db.exec("UPDATE events SET sent_at_utc=@sent_at_utc WHERE id=@id",
-    DB.h("@sent_at_utc", DateTime.UtcNow, "@id", id));
+var demos = fw.model<Demos>();
+var instant = DateTime.UtcNow;
+db.update(demos.table_name, DB.h(
+    "fdatetime", instant,
+    "fdatetime_utc", instant,
+    "fdatetime_offset", new DateTimeOffset(instant)),
+    DB.h("id", demoId));
 ```
 
-### Date, UTC, and datetimeoffset values
-`DB` applies the framework datetime contract automatically for helper-built reads and writes:
-
-- SQL `date` stays date-only.
-- SQL `datetime`/`datetime2` is converted between the configured DB timezone and internal UTC.
-- Fields ending in `_utc` skip DB timezone conversion and are treated as UTC instants.
-- SQL Server `datetimeoffset` is treated as an instant. Dictionary rows/scalars normalize output to UTC-compatible values; typed DTO properties can be `DateTimeOffset`.
-- `DB.NOW` is field-aware in helper-built SQL: normal datetime fields use DB-local current time, `_utc` fields use current UTC time, and SQL Server `datetimeoffset` fields use an offset-aware current time.
+For raw SQL, `DB` cannot reliably infer the target column. To preserve UTC, use a parameter name ending in `_utc` or bind a `DateTimeOffset`. See [date and time conventions](datetime.md).
 
 ```csharp
-db.insert("events", DB.h(
-    "starts_at", DateTime.UtcNow,        // UTC -> DB timezone for datetime/datetime2
-    "sent_at_utc", DateTime.UtcNow,      // stored as UTC
-    "source_at_utc", DateTimeOffset.UtcNow)); // stored as datetimeoffset UTC
+db.exec($@"
+    update {demos.qTable()}
+    set fdatetime_utc = @fdatetime_utc
+    where id = @id",
+    DB.h("fdatetime_utc", instant, "id", demoId));
 ```
 
-For raw SQL, `DB` cannot reliably infer the target column name. Use `_utc` in the parameter name, or pass `DateTimeOffset`, when the value should not be converted through the DB timezone:
+### Where helpers in queries
+
+Filters in the same dictionary combine with `AND`. Use `opISNULL()` to test a database null and include the wildcard characters in a `LIKE` pattern.
 
 ```csharp
-db.exec("UPDATE events SET sent_at_utc=@sent_at_utc WHERE id=@id",
-    DB.h("@sent_at_utc", DateTime.UtcNow, "@id", id));
+var filters = DB.h(
+    "status", db.opNOT(FwModel.STATUS_DELETED),
+    "prio", db.opBETWEEN(1, 10),
+    "iname", db.opLIKE("Guide%"),
+    "idesc", db.opISNULL());
+DBList matches = db.array(table, filters, "prio, id");
+DBList selected = db.array(table, DB.h("id", db.opIN(1, 2)));
 ```
 
-### Where helper operations - `db.opXXX()`
-```csharp
-// id IN (1,2)
-DBList res1 = db.array("users", DB.h("id", db.opIN(1, 2)));
+The first query is equivalent to the following SQL, omitting provider-specific identifier quotes. The two bounds are inclusive.
 
-// status <> 0
-DBList res2 = db.array("users", DB.h("status", db.opNOT(0)));
-
-// age BETWEEN 18 AND 30
-DBList adults = db.array("users", DB.h("age", db.opBETWEEN(18, 30)));
-
-// text search
-DBList like = db.array("users", DB.h("address", db.opLIKE("%Street%")));
-
-// explicit NULL check
-DBList nulls = db.array("users", DB.h("deleted", db.opISNULL()));
+```sql
+SELECT * FROM att_categories
+WHERE status <> @status
+    AND prio BETWEEN @prio_1 AND @prio_2
+    AND iname LIKE @iname
+    AND idesc IS NULL
+ORDER BY prio, id
 ```
+
+The second uses `WHERE id IN (@id_1, @id_2)`. See the individual `op` methods in [DB.cs](../osafw-app/App_Code/fw/DB.cs) for the other C# and SQL pairs. To inspect a filter without running the SELECT, use `var predicate = db.prepareParams(table, filters);` and inspect `predicate.sql` and `predicate.@params`. This can still open a connection to read column metadata.
 
 ### Inspecting schema
+
 ```csharp
-StrList tables = db.tables();
-StrList views = db.views();
+var tables = db.tables();
+var views = db.views();
 FwDict schema = db.tableSchemaFull("users");
-DBList fkeys = db.listForeignKeys("orders");
+DBList fkeys = db.listForeignKeys("demos");
+foreach (DBRow key in fkeys)
+    Console.WriteLine($"{key["column"]} -> {key["pk_table"]}.{key["pk_column"]}");
 ```
 
-Refer to the `DB.cs` source for detailed behaviour of each method. For full CRUD examples using both FwDict-based and typed models see [`docs/crud.md`](./crud.md).
+For dictionary and typed model examples, see [CRUD workflows](crud.md).
 
 ### Attachment lookup helpers
 

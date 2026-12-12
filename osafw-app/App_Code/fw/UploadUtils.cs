@@ -35,7 +35,8 @@ public class UploadParams
     public string ext = string.Empty; // saved ext
     public ulong filesize;
 
-    // example: Dim up As New UploadParams("file1", ".doc .pdf")
+    // Example with a server-selected directory and name and an explicit extension allowlist.
+    // var upload = new UploadParams(fw, "file1", savePath, Utils.uuid(), ".doc .pdf");
     public UploadParams(FW fw, string field_name, string save_path, string save_filename_noext = "", string allowed_ext_str = "")
     {
         this.fw = fw;
@@ -290,8 +291,8 @@ public class UploadUtils
         return result;
     }
 
-    // return extension, lowercased, .jpeg=>.jpg
-    // Usage: Dim ext As String = Utils.get_upload_file_ext(file.FileName) 'file As IFormFile
+    /// <summary>Returns the lowercase extension including the dot and normalizes .jpeg to .jpg.</summary>
+    /// <example><c>var ext = UploadUtils.getUploadFileExt("photo.JPEG");</c> returns <c>.jpg</c>.</example>
     public static string getUploadFileExt(string filename)
     {
         string ext = System.IO.Path.GetExtension(filename).ToLower();

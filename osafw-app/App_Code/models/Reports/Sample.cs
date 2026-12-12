@@ -45,8 +45,8 @@ public class SampleReport : FwReportsBase
         return result;
     }
 
-    // define report filters in Me.f (available in report templates as f[...])
-    // filter defaults can be Set here
+    // Report templates read filter values through f[...].
+    // Use f for selected values and f_data for the choices in filter[select_events], etc.
     public override void setFilters()
     {
         base.setFilters();
@@ -69,7 +69,7 @@ public class SampleReport : FwReportsBase
 
         setListSorting();
 
-        // apply filters from Me.f
+        // Bind submitted filters to parameters. Date limits use the viewer's calendar days.
         string where = " ";
         FwDict where_params = [];
         var fromDateSql = DateUtils.Str2SQL(f["from_date"].toStr(), fw.userDateFormat);

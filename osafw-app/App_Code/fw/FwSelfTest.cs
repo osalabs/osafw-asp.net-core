@@ -407,7 +407,9 @@ public class FwSelfTest
     {
         fw.responseWrite("<!doctype html><html><head><title>Site Self Test</title></head><body>" + Environment.NewLine);
         echo("<h1>Site Self Test</h1>");
-        // If Not is_logged Then echo("<a href='" & fw.config("ROOT_URL") & "/Login'>Login</a> as an administrator to see error details and perform additional tests")
+        // Optional sign-in link for applications that expose this header to guests.
+        // if (!is_logged)
+        //     echo($"<a href=\"{Utils.htmlescape(fw.config("ROOT_URL").toStr())}/Login\">Sign in</a>");
         echo("<a href='#summary'>Test Summary</a>");
     }
 

@@ -98,7 +98,7 @@ public class FwCache
     /// <summary>
     /// Reads a value from the per-request cache.
     /// </summary>
-    /// <returns>FwRow, FwList, other value or null - since objects in cache serialized using json when stored</returns>
+    /// <returns>The decoded value, the original value if serialization failed, or null for a missing key.</returns>
     public object? getRequestValue(string key)
     {
         var result = request_cache[key];

@@ -103,13 +103,13 @@ public class MainController : FwController
         FwDict ps = [];
 
         FwDict one;
+        // See docs/dashboard.md for adding a pane and the trust requirements for HTML panels.
         FwDict panes = [];
         ps["panes"] = panes;
         bool isAssistantEnabled = fw.settings.readBool("ASSISTANT_ENABLED");
         ps["is_assistant_enabled"] = isAssistantEnabled;
 
         const int DIFF_DAYS = -7;
-        // init const int[] STATUSES with single value FwModel.STATUS_ACTIVE
         var STATUSES = new int[] { FwModel.STATUS_ACTIVE };
         var scopedUsersId = fw.userAccessLevel >= Users.ACL_SITEADMIN ? 0 : (fw.userId > 0 ? fw.userId : -1);
 
@@ -171,7 +171,6 @@ public class MainController : FwController
         one["type"] = "barchart";
         one["title"] = "Logins per day";
         one["id"] = "logins_per_day";
-        // one["url") ] "/Admin/Reports/sample"
         one["rows"] = listDailyActivityCounts("login", scopedUsersId);
         panes["barchart"] = one;
 
@@ -179,7 +178,6 @@ public class MainController : FwController
         one["type"] = "piechart";
         one["title"] = "Users by Type";
         one["id"] = "user_types";
-        // one["url") ] "/Admin/Reports/sample"
         FwList rows = db.arrayp("select access_level, count(*) as ivalue from users where status=0 group by access_level order by count(*) desc", DB.h());
         one["rows"] = rows;
         foreach (FwDict row in rows)
@@ -189,7 +187,9 @@ public class MainController : FwController
         one = [];
         one["type"] = "table";
         one["title"] = "Last Events";
-        // one["url") ] "/Admin/Reports/sample"
+        // Optional card link for readers who can open the sample report.
+        // if (fw.userAccessLevel >= Users.ACL_SITEADMIN)
+        //     one["url"] = "/Admin/Reports/sample";
         var lastEventsSql = "select al.idate as " + db.qid("On") + ", " + db.sqlConcat("fe.iname", db.q(" "), "lt.iname", db.q(" "), "al.idesc") + " as Event " +
             " from activity_logs al, log_types lt, fwentities fe " +
             " where al.log_types_id=lt.id" +
@@ -204,43 +204,38 @@ public class MainController : FwController
         addTableHeadersAndCols(one, rows, "On");
         panes["tabledata"] = one;
 
-        // Example of using Report class to generate html block
-        //one = [];
-        //one["type"] = "html";
-        //one["title"] = "Last Events Report";
-        ////from yesterday
-        //var f = new FwRow
-        //{
-        //    { "from_date", DateUtils.Date2Str(DateTime.Now) }
-        //};
-        //var ps_rep = new FwRow
-        //{
-        //    { "IS_SUPPRESS_TITLE", true }
-        //};
-        //one["html"] = FwReportsBase.createHtml(fw, "sample", f, ps_rep);
-        //panes["htmldata"] = one;
+        // Embed the sample event log for Site Admins only. The report reads across users.
+        // Replace the disabled htmldata tag in main.html with the following line.
+        // <~std_pane sub="panes[htmldata]" if="panes[htmldata]">
+        // if (fw.userAccessLevel >= Users.ACL_SITEADMIN)
+        // {
+        //     var today = DateUtils.convertTimezone(System.DateTime.UtcNow, DateUtils.TZ_UTC, fw.userTimezone);
+        //     var filters = new FwDict { ["from_date"] = DateUtils.Date2Str(today.AddDays(-1), fw.userDateFormat) };
+        //     var options = new FwDict { ["_layout"] = "report_html.html" };
+        //     panes["htmldata"] = new FwDict
+        //     {
+        //         ["type"] = "html",
+        //         ["title"] = "Events since yesterday",
+        //         ["html"] = FwReportsBase.createHtml(fw, "sample", filters, options)
+        //     };
+        // }
 
         one = [];
         one["type"] = "linechart";
         one["title"] = "Events per day";
         one["id"] = "eventsctr";
-        // one["url") ] "/Admin/Reports/sample"
         one["rows"] = listDailyActivityCounts(scopedUsersId: scopedUsersId);
         panes["linechart"] = one;
 
-        // Example for area chart
-        //one = [];
-        //one["type"] = "areachart";
-        //one["title"] = "Events Area";
-        //one["id"] = "events_area";
-        //one["rows"] = db.arrayp("with zzz as ("
-        //    + db.limit("select CAST(al.idate as date) as idate, count(*) as ivalue "
-        //    + " from activity_logs al, log_types lt "
-        //    + "where al.log_types_id=lt.id"
-        //    + " group by CAST(al.idate as date) order by CAST(al.idate as date) desc", 14)
-        //    + ")"
-        //    + " select CONCAT(MONTH(idate),'/',DAY(idate)) as ilabel, ivalue from zzz order by idate", DB.h());
-        //panes["areachart"] = one;
+        // Reuse the line chart rows here to keep its user scope and avoid a second query.
+        // Place <~std_pane sub="panes[areachart]"> in a visible column in main.html.
+        // panes["areachart"] = new FwDict
+        // {
+        //     ["type"] = "areachart",
+        //     ["title"] = "Events by day",
+        //     ["id"] = "events_area",
+        //     ["rows"] = one["rows"]
+        // };
 
         one = [];
         one["type"] = "progress";

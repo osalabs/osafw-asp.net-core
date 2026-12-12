@@ -102,10 +102,9 @@ public class AdminSendEmailController : FwAdminController
     {
         bool result = this.validateRequired(id, item, this.required_fields);
 
-        //if (result && !SomeOtherValidation())
-        //{
-        //    fw.FERR["other field name"] = "HINT_ERR_CODE";
-        //}
+        // Optional rule for a single sender address without a display name.
+        // if (result && item.ContainsKey("from") && !FormUtils.isEmail(item["from"].toStr()))
+        //     addFormError("from", "EMAIL");
 
         this.validateCheckResult();
     }

@@ -260,7 +260,11 @@ public class FwVueController : FwDynamicController
 
         FwList showform_fields = collectFormFields("showform_fields");
         var selectedValuesByLookupModel = listLookupSelectedValuesByLookupModel(showform_fields);
-        //FwRow hfields = _fieldsToHash(showform_fields);
+
+        // Look up the first configured definition of a field by name.
+        // var byName = _fieldsToHash(showform_fields);
+        // if (byName["iname"] is FwDict nameField)
+        //     ps["name_label"] = nameField["label"];
 
         // extract lookups from config and add to ps
         var lookups = new FwDict();
@@ -322,9 +326,9 @@ public class FwVueController : FwDynamicController
     }
 
     /// <summary>
-    /// basically return layout/js to the browser, then Vue will load data via API
+    /// Builds the initial Vue page or the requested JSON data scopes.
+    /// Export requests prepare the list rows for the framework export handler.
     /// </summary>
-    /// <returns>FwRow - related template will be parsed, null - no templates parsed (if action did all the output)</returns>
     public override FwDict IndexAction()
     {
         var scope = reqs("scope");
@@ -354,7 +358,7 @@ public class FwVueController : FwDynamicController
                 setScopeListRows(ps);
 
                 if (export_format.Length > 0)
-                    return []; // return empty hashtable just in case action overriden to avoid check for null
+                    return [];
             }
 
             // prepare data for lookups scope

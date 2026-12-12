@@ -175,8 +175,8 @@ class DevCodeGen
         return result;
     }
 
-    // if field is referece to other table - add named foreign key
-    // CONSTRAINT FK_entity["table_name")]remotetable FOREIGN KEY REFERENCES remotetable(id)
+    // For demos.demo_dicts_id, SQLite emits REFERENCES demo_dicts(id).
+    // SQL Server adds CONSTRAINT FK_demos_demo_dicts FOREIGN KEY before REFERENCES.
     private string entityFieldToSQLForeignKey(FwDict field, FwDict entity)
     {
         var result = "";
@@ -400,9 +400,12 @@ class DevCodeGen
             model_name = Utils.nameCamelCase(table_name);
         if (table_name == "" || model_name == "")
             throw new UserException("No table name or no model name");
-        // If _models().Contains(model_name) Then Throw New ApplicationException("Such model already exists")
 
         var path = fw.config("site_root") + @"\App_Code\models";
+        // Optional check for a create-only generator. Run before writing the model.
+        // if (File.Exists(Path.Combine(path, model_name + ".cs")))
+        //     throw new UserException("Model file already exists");
+
         string mdemo;
         if (is_junction)
         {
@@ -639,7 +642,6 @@ END" + Environment.NewLine;
 
         if (model_name == "")
             throw new ApplicationException("No model or no controller name or no title");
-        // If _controllers().Contains(controller_name & "Controller") Then Throw New ApplicationException("Such controller already exists")
 
         // save back to entity as it can be used by caller
         controller_options["url"] = controller_url;
@@ -652,6 +654,10 @@ END" + Environment.NewLine;
             this.createLookup(entity);
             return false;
         }
+
+        // Optional create-only check. Do it before copying or replacing templates.
+        // if (File.Exists(Path.Combine(fw.config("site_root").toStr(), "App_Code", "controllers", controller_name + ".cs")))
+        //     throw new UserException("Controller file already exists");
 
         // determine controller type used as a template
         var controller_from_class = "AdminDemosDynamic";
@@ -1193,6 +1199,9 @@ END" + Environment.NewLine;
         // default fields for list view
         var list_defaults = getListDefaults(fields, hforeign_keys, sys_fields, is_fw);
         config["view_list_defaults"] = list_defaults.view;
+        // Optional compact first view for generated lists that expose a name column.
+        // if (is_fw && hFieldsMap.ContainsKey("iname"))
+        //     config["view_list_defaults"] = "iname";
 
         if (!is_fw)
         {
@@ -1596,12 +1605,9 @@ END" + Environment.NewLine;
         return col;
     }
 
-    //return 2 separte values for view_list_defaults and edit_list_defaults
-    // show first 6 fields (priority to required) +status,
-    // except identity, large text and system fields
-    //
-    // alternatively - just show couple fields
-    // If is_fw Then config("view_list_defaults") = "id" & If(hfields.ContainsKey("iname"), " iname", "") & If(hfields.ContainsKey("add_time"), " add_time", "") & If(hfields.ContainsKey("status"), " status", "")
+    // Skip identity, unbounded text and system fields except status. Prefer required fields
+    // without defaults and include status even after the first six fields.
+    // Editing needs the original field names. The view can use display aliases.
     public static (string view, string edit) getListDefaults(FwList fields, FwDict hforeign_keys, FwDict sys_fields, bool is_fw)
     {
         string view_list_defaults = "";

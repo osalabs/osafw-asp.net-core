@@ -100,10 +100,10 @@ public class MySettingsController : FwController
             addFormError("email", "EMAIL");
         }
 
-        //if (result && !SomeOtherValidation())
-        //{
-        //    fw.FERR["other field name"] = "HINT_ERR_CODE";
-        //}
+        // Optional North American phone format. Leave the field empty to clear it.
+        // string phone = item["phone"].toStr().Trim();
+        // if (result && phone.Length > 0 && !FormUtils.isPhone(phone))
+        //     addFormError("phone", "INVALID");
 
         this.validateCheckResult();
     }
