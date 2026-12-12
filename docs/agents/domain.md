@@ -1,7 +1,5 @@
 # Domain / Bounded Context
 
-Updated: 2026-08-09
-
 Purpose
 - Provide a reusable admin/back-office web framework for CRUD-heavy business apps on ASP.NET Core.
 
@@ -18,8 +16,7 @@ Core Subdomains
 - Content and Pages
   - Static pages (`spages`) with optional templates, metadata, and publish dates.
 - Settings
-  - Key-value site settings (`settings`) with categories and UI metadata; user-editable flags.
-  - Runtime `FwConfig` settings are the flat contents of JSON `appSettings`; callers read `db`, `SITE_NAME`, etc. directly, not through an `appSettings` child key.
+  - [Database-backed Site Settings](../settings.md#runtime-api-and-defaults) and deployment configuration have distinct owners. Read flat `FwConfig` keys directly without an `appSettings` child.
 - Files / Attachments
   - `att`, `att_links`, `att_categories` for uploads; supports S3 and inline images. Linked to entities via `fwentities`.
   - Direct attachment bindings in `att.fwentities_id/item_id` require parent-object authorization for view/download/link decisions; `att_links` are reusable references and do not make active library attachments private.
@@ -31,14 +28,13 @@ Core Subdomains
   - Controllers with JSON configs for fields, lists, lookups, subtables, attachments, and Vue inline editing.
   - Model-backed dynamic lookup controls default to active rows; edit forms can include the same-field saved inactive row as an ` (inactive)` exception.
 - Scheduling
-  - `fwcron` for cron-like background jobs; optional `FwCronService` hosted service.
+  - [Scheduled Tasks](../cron.md) covers the runner, recurring reports, claims and recovery.
 - Virtual Controllers
   - `fwcontrollers` define controller metadata stored in DB to render screens without code.
 
 Boundaries
 - DB access encapsulated by `DB` helper and models.
-- Database providers are a bounded runtime concern. SQL Server is the production-primary provider and primary schema/update authority. SQLite is optional for embedded single-node applications and preferred for disposable provider-neutral local tests/worktree isolation. MySQL is optional and its fresh schema is not assumed to have parity. OLE/ODBC/MS Access behavior is mainly a compatibility/import surface. Provider-specific scripts live under `App_Data/sql/<provider>/` when SQL diverges.
-- Optional compile-time framework features are enabled from `osafw-app/osafw-app.csproj` with project constants: `isSQLite`, `isMySQL`, `isS3`, `isRoles`, `isWindowsAuth`, `isFwCronService`, `isSentry`, and `isExcelDataReader`.
+- Check the [provider and schema matrix](../db.md#provider-status-fresh-schemas-and-updates) and actual [project constants](../../osafw-app/osafw-app.csproj) for supported paths and optional features.
 - Datetime boundaries: SQL `date` is calendar-only, ordinary `datetime`/`datetime2` is DB-timezone-normalized to UTC, `_utc` fields are already UTC, and SQL Server `datetimeoffset` is offset-aware instant storage.
 - Dynamic/Vue `datetime_local` fields submit browser-native `YYYY-MM-DDTHH:mm` values that the backend parses as user-local datetimes before UTC save conversion.
 - User timezone `auto` is stored as an empty `users.timezone` value and is the new-user default; login/settings screens resolve it from the browser timezone into the active session. `UTC` is an explicit stored preference.

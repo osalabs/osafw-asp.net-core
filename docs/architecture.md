@@ -67,7 +67,7 @@ Compose screens with the common header, list, form and delete-confirmation templ
 - Offline work has no browser request or logged-in user unless the caller establishes the necessary context. A report running in the background must deliberately establish its identity, input context and access checks.
 - Existing source contains older conventions and specialized exceptions. Consult the relevant base implementation and canonical docs before copying an example or removing code that appears redundant.
 
-Typed request-cache reads use the database property mapper to copy the saved row and return detached copies. Standard updates invalidate both typed and dictionary lookups. Audit comparison includes time for submitted `DateTime`/`DateTimeOffset` values and timestamp text containing a colon; date-only form text and unspecified-midnight DateTime values still compare calendar dates. This lets conditional task-definition updates reuse the standard model audit path.
+See [CRUD workflows](crud.md) for detached typed rows, cache invalidation and audit comparisons, and [controller saves](crud.md#controller-saves) for field filtering and conversion.
 
 ## Evaluate a framework change by the work it removes
 

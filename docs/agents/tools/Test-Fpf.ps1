@@ -1,15 +1,16 @@
+#Requires -Version 7.6
+
 <#
 .SYNOPSIS
 Exercises the real FPF CLI entrypoints against task-owned, offline Git fixtures.
 .DESCRIPTION
-Run with Windows PowerShell 5.1 and PowerShell 7. No production repository, database,
-network source or user configuration is modified. Failed fixtures are retained under artifacts.
+No production repository, database, network source or user configuration is modified.
+Failed fixtures are retained under artifacts.
 #>
 [CmdletBinding()]
 param([switch]$KeepArtifacts)
 . (Join-Path $PSScriptRoot "Fpf.Common.ps1")
 $testRoot = Join-Path ([System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../../.."))) ("artifacts/fpf-tests-" + [guid]::NewGuid().ToString("N"))
-$shellPath = (Get-Process -Id $PID).Path
 $passed = 0; $succeeded = $false
 
 function Assert-FpfTest {
@@ -30,10 +31,10 @@ function Invoke-FpfFixtureGit {
 function Start-FpfTestTool {
     param([string]$Name, [string[]]$Arguments, [switch]$WithoutGit)
     $info = [System.Diagnostics.ProcessStartInfo]::new()
-    $info.FileName = $script:shellPath
+    $info.FileName = [Environment]::ProcessPath
     $toolPath = if ([IO.Path]::IsPathRooted($Name)) { $Name } else { Join-Path $PSScriptRoot $Name }
-    $argv = @("-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", $toolPath) + $Arguments
-    $info.Arguments = ($argv | ForEach-Object { ConvertTo-FpfArgument $_ }) -join " "
+    $argv = @("-NoLogo", "-NoProfile", "-NonInteractive", "-File", $toolPath) + $Arguments
+    foreach ($arg in $argv) { $info.ArgumentList.Add($arg) }
     $info.UseShellExecute = $false; $info.CreateNoWindow = $true
     $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
     $info.StandardOutputEncoding = $script:FpfUtf8
@@ -50,7 +51,7 @@ function Complete-FpfTestTool {
         $errorOutput = $Run.Error.GetAwaiter().GetResult()
         if ($Run.Process.ExitCode -ne $ExpectedExit) { throw "Unexpected helper exit $($Run.Process.ExitCode): $output $errorOutput" }
         $script:lastFpfOutput = $output
-        return ($output | ConvertFrom-Json)
+        return ($output | ConvertFrom-Json -DateKind String)
     }
     finally { $Run.Process.Dispose() }
 }
@@ -62,9 +63,8 @@ function Invoke-FpfTestTool {
 function Get-FpfFixtureStamp {
     param([string]$Root)
     return (@(Get-FpfTreePaths $Root | Sort-Object | ForEach-Object {
-        $ioPath = Get-FpfIoPath $_
-        if (-not ([IO.File]::GetAttributes($ioPath) -band [IO.FileAttributes]::Directory)) {
-            $_ + "|" + [IO.FileInfo]::new($ioPath).Length + "|" + [IO.File]::GetLastWriteTimeUtc($ioPath).Ticks + "|" + (Get-FpfBytesHash (Read-FpfBytes $_))
+        if (-not ([IO.File]::GetAttributes($_) -band [IO.FileAttributes]::Directory)) {
+            $_ + "|" + [IO.FileInfo]::new($_).Length + "|" + [IO.File]::GetLastWriteTimeUtc($_).Ticks + "|" + (Get-FpfBytesHash (Read-FpfBytes $_))
         }
     }) -join "`n")
 }
@@ -75,9 +75,8 @@ function Remove-FpfFixturePath {
     $allowed = [IO.Path]::GetFullPath($script:testRoot).TrimEnd([char[]]"\/") + [IO.Path]::DirectorySeparatorChar
     if (-not $resolved.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase)) { throw "Fixture cleanup escaped its task root." }
     foreach ($path in @(Get-FpfTreePaths $resolved)) {
-        $ioPath = Get-FpfIoPath $path
-        if ([IO.Directory]::Exists($ioPath)) { [IO.Directory]::Delete($ioPath, $false) }
-        else { [IO.File]::SetAttributes($ioPath, [IO.FileAttributes]::Normal); [IO.File]::Delete($ioPath) }
+        if ([IO.Directory]::Exists($path)) { [IO.Directory]::Delete($path, $false) }
+        else { [IO.File]::SetAttributes($path, [IO.FileAttributes]::Normal); [IO.File]::Delete($path) }
     }
 }
 function New-FpfFixtureApp {
@@ -185,7 +184,7 @@ try {
     Assert-FpfTest ($bad.Notice -like "*ReviewNote*") "adoption requires a recorded review"
     $accepted1 = Invoke-FpfTestTool "Sync-Fpf.ps1" ($baseArgs + @("-Action", "Accept", "-Revision", $revision1, "-ReviewNote", "Reviewed synthetic corpus conditions."))
     Assert-FpfTest ($accepted1.AcceptedRevision -eq $revision1 -and -not $accepted1.ReviewRequired) "reviewed candidate is adopted only for this checkout"
-    Assert-FpfTest ([DateTimeOffset]$accepted1.LastAttemptUtc -eq [DateTimeOffset]$first.LastAttemptUtc -and ($script:lastFpfOutput -match '"LastAttemptUtc":\s*"[^"]+(?:Z|\+00:00)"')) "UTC source timestamps preserve their instant across state reads and shell versions"
+    Assert-FpfTest ([DateTimeOffset]$accepted1.LastAttemptUtc -eq [DateTimeOffset]$first.LastAttemptUtc -and ($script:lastFpfOutput -match '"LastAttemptUtc":\s*"[^"]+(?:Z|\+00:00)"')) "UTC source timestamps preserve their instant across state reads and writes"
     $statusBefore = [System.IO.File]::ReadAllText((Join-Path $app ".codex-local/fpf/adoption.json"))
     $selected = Invoke-FpfTestTool "Sync-Fpf.ps1" ($baseArgs + @("-Action", "Select", "-Revision", $revision1))
     $null = Invoke-FpfTestTool "Read-Fpf.ps1" ($readArgs + @("-PatternId", "A.1"))
@@ -198,6 +197,75 @@ try {
     Write-FpfFixture (Join-Path $upstream "Engineering DPF Suite/SYSTEMS-ENGINEERING-PRINCIPLES-FRAMEWORK.md") "# Changed publication`n## SYSE.2 - New pattern`n### SYSE.2:4 - Solution`nChanged result.`n"
     [void](Invoke-FpfFixtureGit $upstream @("add", ".")); [void](Invoke-FpfFixtureGit $upstream @("commit", "-m", "Change source instructions and pattern identities"))
     $revision2 = Invoke-FpfFixtureGit $upstream @("rev-parse", "HEAD")
+    # Simulate pulling a reviewed record onto another machine after main has moved.
+    $clone = Join-Path $testRoot "second checkout"
+    New-FpfFixtureApp $clone
+    $recordPath = Join-Path $clone "docs/agents/fpf-adoption.json"
+    $record = [pscustomobject]@{ SchemaVersion = 1; Revision = $revision1; PolicyHash = (Get-FpfPolicyHash $clone) }
+    Write-FpfJson $recordPath $record
+    $cloneArgs = @("-RepositoryRoot", $clone)
+    $syncArgs = $cloneArgs + @("-RepositoryEdition", "-SourcePath", $upstream)
+    $inspect = Invoke-FpfTestTool "Sync-Fpf.ps1" ($cloneArgs + @("-Offline")) -WithoutGit
+    Assert-FpfTest ($inspect.RepositorySyncRequired -and $inspect.RepositoryRevision -ceq $revision1 -and
+        -not (Test-Path (Join-Path $clone ".codex-local"))) "offline inspection identifies the missing reviewed edition without setup"
+    $status = Invoke-FpfTestTool "Sync-Fpf.ps1" ($cloneArgs + @("-Action", "Status")) -WithoutGit
+    Assert-FpfTest ($status.RepositoryPolicyMatches -and $status.RepositorySyncRequired -and
+        -not (Test-Path (Join-Path $clone ".codex-local"))) "first-use Status identifies the required installation without creating a cache"
+    $sync = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncArgs
+    Assert-FpfTest ($sync.AcceptedRevision -ceq $revision1 -and $sync.SelectedIsAccepted -and -not $sync.RepositorySyncRequired) "a new machine installs the exact repository pin even after main moves"
+    $cloneAdoption = Join-Path $clone ".codex-local/fpf/adoption.json"
+    $receipt = [IO.File]::ReadAllText($cloneAdoption)
+    $stamp = Get-FpfFixtureStamp $sync.CacheRoot
+    $status = Invoke-FpfTestTool "Sync-Fpf.ps1" ($cloneArgs + @("-Action", "Status")) -WithoutGit
+    $usage = Invoke-FpfTestTool "Read-Fpf.ps1" ($cloneArgs + @("-Revision", $status.AcceptedRevision, "-Path", "USING-FPF.md")) -WithoutGit
+    Assert-FpfTest (-not $status.RepositorySyncRequired -and $status.AcceptedRevision -ceq $revision1 -and
+        $usage.IsAccepted -and $usage.Content -like "*Original fixture result*" -and
+        (Get-FpfFixtureStamp $sync.CacheRoot) -ceq $stamp) "matching Status and first read need no Ensure, Git or cache changes"
+    $again = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncArgs -WithoutGit
+    Assert-FpfTest ($again.CheckResult -eq "cached" -and [IO.File]::ReadAllText($cloneAdoption) -ceq $receipt) "matching adoption needs no Git or acceptance rewrite"
+    $candidateOnly = Invoke-FpfTestTool "Sync-Fpf.ps1" $cloneArgs
+    $stillPinned = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncArgs -WithoutGit
+    Assert-FpfTest ($candidateOnly.CandidateRevision -ceq $revision2 -and $stillPinned.AcceptedRevision -ceq $revision1 -and $stillPinned.ReviewRequired) "upstream discovery never confers repository approval"
+    $otherPolicy = Join-Path $clone "docs/agents/fpf-app.md"
+    $originalPolicy = [IO.File]::ReadAllText($otherPolicy)
+    Write-FpfFixture $otherPolicy "# Local changes"
+    $mismatch = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncArgs 1 -WithoutGit
+    Assert-FpfTest ($mismatch.Notice -like "*policy*" -and [IO.File]::ReadAllText($cloneAdoption) -ceq $receipt) "application policy drift prevents automatic acceptance"
+    # A policy-only review keeps the already approved edition while main advances.
+    $status = Invoke-FpfTestTool "Sync-Fpf.ps1" ($cloneArgs + @("-Action", "Status")) -WithoutGit
+    Assert-FpfTest ($status.AcceptedRevision -ceq $record.Revision -and $status.PolicyChanged -and
+        -not $status.RepositoryPolicyMatches -and -not $status.RepositorySyncRequired) "policy drift alone cannot authorize a sync"
+    $record.PolicyHash = $status.PolicyHash
+    Write-FpfJson $recordPath $record
+    $reviewed = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncArgs -WithoutGit
+    Assert-FpfTest ($reviewed.SelectedRevision -ceq $revision1 -and $reviewed.SelectedIsAccepted -and
+        $reviewed.RepositoryPolicyMatches -and -not $reviewed.PolicyChanged -and -not $reviewed.RepositorySyncRequired -and
+        $reviewed.CandidateRevision -ceq $revision2 -and $reviewed.ReviewRequired) "reviewing new policy on the accepted pin keeps the newer candidate pending"
+    $receipt = [IO.File]::ReadAllText($cloneAdoption)
+
+    [IO.File]::WriteAllText($otherPolicy, $originalPolicy.Replace("`r`n", "`n"), $script:FpfUtf8)
+    $record.Revision = $revision2
+    $record.PolicyHash = $sync.PolicyHash
+    Write-FpfJson $recordPath $record
+    $wrongSource = Invoke-FpfTestTool "Sync-Fpf.ps1" ($cloneArgs + @("-RepositoryEdition")) 1 -WithoutGit
+    Assert-FpfTest ($wrongSource.Notice -like "*public FPF source*" -and [IO.File]::ReadAllText($cloneAdoption) -ceq $receipt) "implicit adoption cannot reuse a cache bound to another source"
+    $status = Invoke-FpfTestTool "Sync-Fpf.ps1" ($cloneArgs + @("-Action", "Status")) -WithoutGit
+    Assert-FpfTest ($status.RepositorySyncRequired -and $status.AcceptedRevision -ceq $revision1 -and
+        $status.RepositoryRevision -ceq $revision2 -and [IO.File]::ReadAllText($cloneAdoption) -ceq $receipt) "a pulled pin is detected without changing acceptance"
+    $advance = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncArgs -WithoutGit
+    Assert-FpfTest ($advance.AcceptedRevision -ceq $revision2 -and -not $advance.PolicyChanged) "a pulled record adopts an available snapshot without Git even on LF checkouts"
+    $receipt = [IO.File]::ReadAllText($cloneAdoption)
+    $record.Revision = "main"
+    Write-FpfJson $recordPath $record
+    $malformed = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncArgs 1 -WithoutGit
+    Assert-FpfTest ($malformed.Notice -like "*commit SHA*" -and [IO.File]::ReadAllText($cloneAdoption) -ceq $receipt) "symbolic repository pin rejected before fetch"
+    $record.Revision = "e" * 40
+    Write-FpfJson $recordPath $record
+    $missing = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncArgs 1
+    $retry = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncArgs 1 -WithoutGit
+    Assert-FpfTest ($missing.Status -eq "error" -and $retry.Notice -like "*recent attempt*" -and
+        [IO.File]::ReadAllText($cloneAdoption) -ceq $receipt) "failed exact fetch preserves adoption and repeated attempts are throttled"
+
     $throttled = Invoke-FpfTestTool "Sync-Fpf.ps1" $baseArgs
     Assert-FpfTest ($throttled.CheckResult -eq "throttled" -and $throttled.CandidateRevision -eq $revision1) "daily throttle does not fetch on every task"
     $pending = Invoke-FpfTestTool "Sync-Fpf.ps1" ($baseArgs + @("-Force"))
@@ -316,6 +384,8 @@ try {
     foreach ($path in @($script:FpfRequired) + @("FPF-LIBRARY-REFERENCE.md", "CHANGELOG.md", "DPFs/README.md")) {
         Write-FpfFixture (Join-Path $modernSource $path) ("# " + $path + "`n## M.1 - Fixture method`nCurrent layout condition.`n")
     }
+    $longPublication = "DPFs/Fixture Suite/" + ("nested/" * 18) + "Date.md"
+    Write-FpfFixture (Join-Path $modernSource $longPublication) "# 2026-12-12`nA literal date title.`n"
     for ($number = 1; $number -le 65; $number++) {
         Write-FpfFixture (Join-Path $modernSource ("DPFs/Fixture Suite/Case-" + $number + ".md")) ("# Case`n## P." + $number + " - Read`nCurrent layout body.`n")
     }
@@ -325,6 +395,8 @@ try {
     $modernArgs = @("-RepositoryRoot", $modernApp)
     $modern = Invoke-FpfTestTool "Sync-Fpf.ps1" ($modernArgs + @("-SourcePath", $modernSource))
     Assert-FpfTest ($modern.CandidateRevision -eq $modernPin -and $modern.Changes.Truncated) "current DPF layout is indexed recursively without retired publications"
+    $longRead = Invoke-FpfTestTool "Read-Fpf.ps1" ($modernArgs + @("-Revision", $modernPin, "-Path", $longPublication, "-Heading", "2026-12-12")) -WithoutGit
+    Assert-FpfTest ($longRead.Content -like "*A literal date title*") "long publication paths and date-like headings survive the snapshot and JSON round trip"
     $navigation = @($modern.Changes.Files | Where-Object { $_.Attention -eq "instructions-or-navigation" } | ForEach-Object { $_.Path })
     Assert-FpfTest ("CHANGELOG.md" -in $navigation -and "FPF-LIBRARY-REFERENCE.md" -in $navigation -and "DPFs/Variants.md" -notin $navigation) "review prioritizes the Library catalogue and changelog alongside usage and README files"
     $firstPatterns = Invoke-FpfTestTool "Read-Fpf.ps1" ($modernArgs + @("-Action", "List", "-Revision", $modernPin, "-ChangesFrom", "empty", "-Offset", [string]$modern.Changes.FileCount, "-MaxLines", "2"))
@@ -552,6 +624,43 @@ try {
     [void](Invoke-FpfGit -GitDirectory $modernContext.GitDirectory -Arguments @("config", "--local", "--unset", "gc.recentObjectsHook"))
     $null = Invoke-FpfTestTool "Sync-Fpf.ps1" $modernArgs
 
+    # The worktree has an expired local adoption, a shared full cache and a
+    # newer discovery candidate. A pulled pin restores exactly the reviewed SHA.
+    $worktreeRecord = Join-Path $retentionWorktree "docs/agents/fpf-adoption.json"
+    $review = [pscustomobject]@{ SchemaVersion = 1; Revision = $modernPin; PolicyHash = (Get-FpfPolicyHash $retentionWorktree) }
+    Write-FpfJson $worktreeRecord $review
+    $syncWorktree = @("-RepositoryRoot", $retentionWorktree, "-RepositoryEdition", "-SourcePath", $modernSource)
+    $primaryBefore = [IO.File]::ReadAllText($adoptionPath)
+    $restored = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncWorktree
+    Assert-FpfTest ($restored.AcceptedRevision -ceq $modernPin -and $restored.CandidateRevision -ceq $lastPin -and
+        $primaryBefore -ceq [IO.File]::ReadAllText($adoptionPath) -and @(Get-ChildItem -LiteralPath (Join-Path $modernCache "snapshots") -Directory).Count -le 3) "a trusted pin can restore an expired worktree edition without adopting main or changing its peer"
+    $review.Revision = $editions[0]
+    Write-FpfJson $worktreeRecord $review
+    $blocked = [IO.File]::Open($otherAdoptionPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try { $failedSwap = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncWorktree 1 }
+    finally { $blocked.Dispose() }
+    $prior = Invoke-FpfTestTool "Sync-Fpf.ps1" @("-RepositoryRoot", $retentionWorktree, "-Action", "Status") -WithoutGit
+    Assert-FpfTest ($failedSwap.Notice -like "*adoption.json*" -and $prior.AcceptedRevision -ceq $modernPin -and $prior.RepositorySyncRequired) "an interrupted exact install leaves the old pin readable"
+    $resumed = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncWorktree
+    Assert-FpfTest ($resumed.AcceptedRevision -ceq $editions[0] -and $resumed.CheckResult -eq "cached" -and
+        $primaryBefore -ceq [IO.File]::ReadAllText($adoptionPath) -and @(Get-ChildItem -LiteralPath (Join-Path $modernCache "snapshots") -Directory).Count -le 3) "interrupted sync reuses staged data and completes bounded cleanup"
+
+    # X retains A while another checkout discovers B then C and accepts C.
+    $unchanged = [IO.File]::ReadAllText($otherAdoptionPath)
+    foreach ($label in @("B", "C")) {
+        Write-FpfFixture (Join-Path $modernSource "USING-FPF.md") "# Peer edition $label`n"
+        [void](Invoke-FpfFixtureGit $modernSource @("commit", "-am", "Publish peer edition $label"))
+        $peer = Invoke-FpfTestTool "Sync-Fpf.ps1" ($modernArgs + @("-Force"))
+        if ($peer.CheckResult -ne "checked") { throw "Peer discovery failed." }
+    }
+    $null = Invoke-FpfTestTool "Sync-Fpf.ps1" ($modernArgs + @("-Action", "Accept", "-Revision", $peer.CandidateRevision, "-ReviewNote", "Peer approval."))
+    $peerReceipt = [IO.File]::ReadAllText($adoptionPath)
+    $cached = Invoke-FpfTestTool "Sync-Fpf.ps1" $syncWorktree
+    Assert-FpfTest ($cached.AcceptedRevision -ceq $review.Revision -and $cached.SelectedIsAccepted -and -not $cached.RepositorySyncRequired -and
+        $cached.CandidateRevision -ceq $peer.CandidateRevision -and $peerReceipt -ceq [IO.File]::ReadAllText($adoptionPath) -and
+        $unchanged -ceq [IO.File]::ReadAllText($otherAdoptionPath) -and @(Get-ChildItem -LiteralPath (Join-Path $modernCache "snapshots") -Directory).Count -le 3) "a cache hit protects the requested edition through peer cleanup without rewriting either adoption"
+    $again = Invoke-FpfTestTool "Read-Fpf.ps1" @("-RepositoryRoot", $retentionWorktree, "-Revision", $review.Revision, "-Path", "USING-FPF.md") -WithoutGit
+    Assert-FpfTest ($again.IsAccepted -and $again.Content -like "*Usage edition 1*") "the synced pin remains readable after a peer accepts the newest candidate"
 
     $succeeded = $true
 }
@@ -562,9 +671,8 @@ finally {
         if (-not $resolved.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase)) { throw "Refusing cleanup outside the test artifacts directory." }
         Assert-FpfDirectory $resolved
         foreach ($path in @(Get-FpfTreePaths $resolved)) {
-            $ioPath = Get-FpfIoPath $path
-            if ([IO.Directory]::Exists($ioPath)) { [IO.Directory]::Delete($ioPath, $false) }
-            else { [IO.File]::SetAttributes($ioPath, [IO.FileAttributes]::Normal); [IO.File]::Delete($ioPath) }
+            if ([IO.Directory]::Exists($path)) { [IO.Directory]::Delete($path, $false) }
+            else { [IO.File]::SetAttributes($path, [IO.FileAttributes]::Normal); [IO.File]::Delete($path) }
         }
     }
     else { Write-Output "Fixture evidence retained: $testRoot" }

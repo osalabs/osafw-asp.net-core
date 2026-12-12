@@ -1,3 +1,5 @@
+#Requires -Version 7.6
+
 <#
 .SYNOPSIS
 Collects explicit learning signals from bounded, committed task summaries.
@@ -29,26 +31,12 @@ $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $originalOutputEncoding = [Console]::OutputEncoding
 [Console]::OutputEncoding = $utf8
 
-function ConvertTo-LearningGitArgument {
-    param([string]$Value)
-
-    # Quote argv for ProcessStartInfo.Arguments on Windows PowerShell 5.1 too.
-    if ($Value -notmatch '[\s"]' -and $Value.Length -gt 0) {
-        return $Value
-    }
-
-    $escaped = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
-    $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
-    return '"' + $escaped + '"'
-}
-
 function Invoke-LearningGit {
     param([string[]]$Arguments, [switch]$IsNonzeroAllowed)
 
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = $script:gitPath
-    $argv = @("-C", $script:root) + $Arguments
-    $info.Arguments = ($argv | ForEach-Object { ConvertTo-LearningGitArgument $_ }) -join " "
+    foreach ($arg in @("-C", $script:root) + $Arguments) { $info.ArgumentList.Add($arg) }
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.RedirectStandardOutput = $true

@@ -6,6 +6,12 @@ Limit claims to the inputs, configurations, providers and consumers a check actu
 
 For a new or changed reusable check, verify that it distinguishes a relevant failure from a legitimate passing case. An aggregate pass rate cannot supply a missing observation. Beyond required coverage, prefer checks that can change the fix, confidence in a claim or the next action enough to justify their cost. Use the [FPF question map](fpf-profile.md) if that connection is unclear. Record material limits in the existing task evidence.
 
+## Development prerequisites
+
+Use PowerShell 7.6 LTS or newer (`pwsh`) for the development scripts. Check a prerequisite when the next step needs it, reusing a known working version. Use `pwsh --version` if uncertain. Git is needed for repository operations, ripgrep for broad search and the project SDK for builds. Deployment and scheduled server scripts retain [Windows PowerShell 5.1 support](../deploy.md#prerequisites).
+
+If `pwsh` is missing or older on Windows, offer the appropriate command through normal Codex permission approval. Use `winget install --id Microsoft.PowerShell --exact --source winget` or `winget upgrade --id Microsoft.PowerShell --exact --source winget`. Respect installation scope and machine policy. Never install or upgrade during read-only or no-setup work. When installation is unavailable, give [manual installation steps](https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows) and continue independent work. Reopen the shell if needed and verify the version before retrying.
+
 ## Retained tests and everyday execution
 
 Retain a test when it can catch an identifiable behavioral regression. Before adding one, inspect existing coverage and prefer the nearest useful public boundary. A request to run browser/provider checks does not by itself justify new permanent tests; avoid repeating existing scenarios on another provider without a distinct provider-specific risk. Do not test ordinary field storage, repeat direct assignments, pin incidental wording, or duplicate renderer coverage inside controller tests. Simple security defaults, persisted identifiers and compatibility contracts can still justify a small test. Controller tests normally assert authorization, validation, page state and effects.
@@ -52,7 +58,7 @@ A reviewed test is not an executed test. An external cause does not make require
 | Queues/background services | Disable when irrelevant or give workers/queues a task-specific namespace. Prevent two instances from consuming the same real queue or running the same cron work. | Stop only task-started workers and reconcile task-created messages/jobs. |
 | Containers | Use unique project/container/network/volume names and host ports. Containers do not make external databases/accounts isolated automatically. | Verify labels/names and remove only task-created resources. |
 | External accounts/services | Prefer a sandbox tenant/account and unique object IDs. External writes, messages, deployment, billing, or destructive cleanup require request authority. | Delete/revert only exact task-created objects when authorized; otherwise report them for human cleanup. |
-| Optional FPF cache | Adoption state and publication cache live under the ignored checkout-local `.codex-local/fpf/`. A linked worktree may reuse the primary checkout source cache, local publication snapshots and checksummed indexes, but retains its own adoption. Task pins are explicit. Use the `-LocalCache` switch when sharing is unavailable or inappropriate. | Only writable Ensure performs documented three-edition cleanup under the source lock; older shared-worktree pins can expire. Reads and acceptance never prune. Other cleanup removes only exact task-owned fixtures; never execute upstream code. |
+| Optional FPF cache | [First use and cache ownership](fpf.md#sync-on-first-use). Linked worktrees can share snapshots while keeping separate adoption. | [Writable Ensure](fpf.md#cache-migration-retention-and-recovery) owns recovery and pruning. Keep the cache when removing task fixtures. |
 
 Windows with IIS is the primary real-application development/deployment path. Linux/container support is optional and must not be claimed from a successful Windows-only check. Conversely, optional-platform work must not weaken Windows/IIS behavior or DPAPI/security defaults.
 
@@ -60,21 +66,21 @@ Windows with IIS is the primary real-application development/deployment path. Li
 
 | Change surface | Minimum falsifying evidence | Add when risk warrants |
 | --- | --- | --- |
-| Agent/docs-only | Validate links/routes, strict UTF-8/CRLF, summary index entry, and representative prompt routing. Check commands/examples against real paths. | Integrating review plus the `agent-workflow` overlay for shared workflow changes; follow the capability-conditional execution in `review-routing.md`. |
+| Agent/docs-only | Validate links/routes, strict UTF-8/CRLF, any required summary index entry, and representative prompt routing. Check commands/examples against real paths. | Integrating review plus the `agent-workflow` overlay for shared workflow changes; follow the capability-conditional execution in `review-routing.md`. |
 | FPF guide/profile wording | Agent/docs checks above plus affected publication routes and bounded reads at the selected revision. Include ordinary direct work and a question that needs a method; check that the returned result supports its receiving use. | Review licensing/provenance when source selection or copied expression changes; inspect `PolicyChanged` and review affected policy/source compatibility under the guide's adoption procedure. Wording alone does not require cache lifecycle tests. |
-| FPF source helpers/cache behavior or fixtures | Run `Test-Fpf.ps1` through both supported Windows PowerShell entrypoints. Exercise legacy/current publication discovery, migration, last-good/offline behavior, adoption, zero-Git/no-write reads, checksums, bounds/continuation and paged comparisons. Test three-edition retention, expired worktree pins, object reclamation, interrupted cleanup and redirected paths using task-owned fixtures. | Copied-application/worktree recovery walkthrough for affected behavior. Unix behavior remains unverified until exercised there. |
-| Learning collector or fixtures | Run `Test-LearningSignals.ps1` through both supported Windows PowerShell entrypoints. It uses disposable local Git fixtures to check pinned ranges, inert notes, encoding, bounds/gaps, and continuation. | For workflow changes, walk through the affected [learning scenarios](learning-scenarios.md); these do not establish productivity gains or count as real maintenance cycles. |
-| C# implementation | Focused compile/test at the nearest public controller/action/model/helper boundary. | `dotnet build osafw-app/osafw-app.csproj`, affected test class, then solution/full tests for shared code. |
+| FPF source helpers/cache behavior or fixtures | Run `Test-Fpf.ps1`. Exercise legacy/current publication discovery, migration, last-good/offline behavior, adoption, zero-Git/no-write reads, checksums, bounds/continuation and paged comparisons. Test exact repository sync with newer upstream, policy drift and failed downloads, three-edition retention, expired worktree pins, object reclamation, interrupted cleanup and redirected paths using task-owned fixtures. | Copied-application/worktree recovery walkthrough for affected behavior. Unix behavior remains unverified until exercised there. |
+| Learning collector or fixtures | Run `Test-LearningSignals.ps1`. It uses disposable local Git fixtures to check pinned ranges, inert notes, encoding, bounds/gaps, and continuation. | For workflow changes, walk through the affected [learning scenarios](learning-scenarios.md); these do not establish productivity gains or count as real maintenance cycles. |
+| C# implementation | Focused compile/test at the nearest public controller/action/model/helper boundary. | Start with the [filtered test profile](#retained-tests-and-everyday-execution), then add affected builds or integration profiles within database authority. |
 | Public/source-copy contract | Search call sites and overrides; test old and new behavior or a compatibility shim; inspect generated/template/config consumers. | Clean-output solution build, copied-app upgrade thought experiment/diff, migration note, and `docs/CHANGELOG.md`. This repository distributes source and produces no framework NuGet package, so package-compatibility checks do not apply. |
 | Route/template/frontend/email | Render or exercise the affected public route and verify page-state/JSON/HTML/include selectors and important empty/error cases. | Browser/manual cross-flow check, asset build/load behavior, downstream template override search, and compatibility note. |
 | Scaffold/generated output | Run the built-in CLI against an approved disposable table/database and compare generated model/controller/config/templates with canonical examples. | Repeat for an affected provider and verify regeneration does not overwrite intentional app customizations. |
-| SQL/schema/provider | Compile the provider path, test fresh schema only on a new disposable database, then apply additive updates sequentially to a suitable prior schema. Verify runtime update discovery/order. | SQL Server integration for production behavior; focused SQLite `-p:DefineConstants=isSQLite`; MySQL only when explicitly in scope. Verify transactions, concurrency, null/default/type/date behavior. |
+| SQL/schema/provider | Compile the provider path, test fresh schema only on a new disposable database, then apply additive updates sequentially to a suitable prior schema. Verify runtime update discovery/order. | SQL Server integration for production behavior; focused SQLite via Fast; MySQL only when explicitly in scope. Verify transactions, concurrency, null/default/type/date behavior. |
 | Authentication/security/privacy | Exercise positive and negative authorization at the actual row/render/serve boundary; verify POST/XSS-token, redirect, sanitization, attachment, redaction, and environment gates as triggered. | Threat-focused review, production-mode response check, IIS header/config check, and provider-backed tests. Never rely only on a happy-path unit test. |
 | Project/package/config symbols | Restore/build with the exact symbol/config combination and inspect conditional references/output. | Clean-output solution build plus startup/smoke check with value-free config contract. |
 | Deployment/IIS/script | Use script check/dry-run modes first and inspect resolved paths/branch/environment. | Publish to a task-owned target, validate IIS configuration/header/runtime paths, and document rollback. Deploy only when explicitly requested. |
 | Documentation/example/release | Verify every edited path, command, API, config key, sample shape, and link against the current tree. | Run sample commands, perform copied-app upgrade walkthrough, and check dated changelog/migration coverage. This repository has no GitHub Actions gate; report only checks that exist. |
 
-Instruction-validator changes also require `Test-AgentInstructionFixtures.ps1` in both Windows shells. It exercises managed-file coverage, private-path exclusions, preserved application customizations and safe fixture isolation. Pure instruction/helper changes need no application build or database. Run actual-shell pinned reads and record platform coverage; portable code alone does not establish Unix behavior.
+Changes to the instruction validator, including TOML parsing or policy, require `Test-AgentInstructionFixtures.ps1`. It tests project configuration, managed-file coverage, private-path exclusions, preserved application customizations and safe fixture isolation. Pure instruction/helper changes need no application build or database. Run actual-shell pinned reads and record platform coverage; portable code alone does not establish Unix behavior.
 
 ### Text checks and diff scope
 
@@ -93,17 +99,16 @@ The first two checks cover unstaged and staged tracked edits and require exit 0 
 
 ## Common commands
 
-The instruction pack's `validation` and fallback arrays list available portable commands. Select the applicable checks from the change-surface table above:
+Select relevant commands from the instruction pack’s `validation` list and the change-surface table above.
 
 ```powershell
 dotnet build osafw-app/osafw-app.csproj
 dotnet build osafw-asp.net-core.sln
-dotnet test osafw-tests/osafw-tests.csproj
-dotnet test osafw-tests/osafw-tests.csproj -p:DefineConstants=isSQLite
+pwsh -NoProfile -File scripts/test.ps1 -Filter 'FullyQualifiedName~ClassName'
+pwsh -NoProfile -File docs/agents/tools/Test-AgentInstructions.ps1
+pwsh -NoProfile -File docs/agents/tools/Test-AgentInstructionFixtures.ps1
 pwsh -NoProfile -File docs/agents/tools/Test-Fpf.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Test-Fpf.ps1
 pwsh -NoProfile -File docs/agents/tools/Test-LearningSignals.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Test-LearningSignals.ps1
 ```
 
 If ordinary output is locked, use an absolute task-owned output path, for example:

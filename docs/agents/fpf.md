@@ -10,27 +10,41 @@ A citation identifies a source. Inspect it when the decision depends on its mean
 
 [fpf-profile.md](fpf-profile.md) supplies question-based entry points, supplemented by optional app-owned `docs/agents/fpf-app.md`. Neither is the whole repertoire. Find a named method directly; otherwise search by the difficulty and needed result. Core is a direct entry when it owns the question, not a mandatory first or last stage. Use current Library/Suite references to discover connected methods and unfamiliar publications.
 
+## Sync on first use
+
+Before the first lookup, check the ignored cache from the repository root with [PowerShell 7.6+](verification.md#development-prerequisites). Reuse the result until the checkout, policy or pin changes. Skip this check for unrelated tasks. Pulling alone runs no code.
+
+```powershell
+pwsh -NoProfile -File docs/agents/tools/Sync-Fpf.ps1 -Action Status
+```
+
+The optional `docs/agents/fpf-adoption.json` holds the repository's reviewed full commit SHA and policy hash. Use it only from a trusted checkout. A copied application must approve its own record. An inherited file, an unreviewed local edit or a PR under review cannot supply approval.
+
+- For automatic sync, require the public `https://github.com/ailev/FPF.git` source and `RepositoryPolicyMatches`. If `AcceptedRevision` matches `RepositoryRevision` and `PolicyChanged` is false, read that pin directly. A separate candidate can still show `needs-review`.
+- If `RepositorySyncRequired` is true for that trusted record, the primary runs the command below before reading, even when answering a question without code changes. It applies the existing review to the ignored cache, reusing a verified snapshot or fetching the exact SHA even if `main` has moved.
+- Use local inspection only for reviews, explicit read-only, offline or no-setup requests, or when permissions prevent sync. Report a missing required pin and continue independent work.
+
+```powershell
+pwsh -NoProfile -File docs/agents/tools/Sync-Fpf.ps1 -Action Ensure -RepositoryEdition
+```
+
+Verify the returned pin and policy as above. A failed fetch or pre-install check preserves the prior adoption. Check Status after interruption. Exact fetch attempts are limited to once per 24 hours for the same pin, separately from discovery. A changed pin is eligible immediately. A policy mismatch needs [compatibility review](#review-and-accept). Without a trusted record, use the checkout's own reviewed edition when eligible. Never silently substitute a different pin.
+
 ## Select and read an edition
 
-The source helpers need PowerShell 7 or Windows PowerShell 5.1; only writable refresh/recovery needs Git. Publication files live at `<CacheRoot>/snapshots/<full-sha>/`. The reader discovers Markdown recursively, including legacy layouts and the current Library Reference, all suites and standalone publications under `DPFs/`. No private source or Python prerequisite is involved.
-
-1. For read-only work, call `docs/agents/tools/Sync-Fpf.ps1 -Action Status`. Status, Select, List, Search, Read and Ensure -Offline use local files with zero Git calls and no writes, directory/lock creation, migration or repair. Missing or damaged source leaves dependent conclusions open; continue independent work.
-2. When an authorized write task actually needs retrieval, call Ensure once. Network refresh runs at most once per 24 hours, including failed attempts; `-Force` explicitly retries. Local recovery and pending cleanup can run inside that interval. A healthy fresh cache needs no Git calls. There is no scheduler.
+1. Status, Select, List, Search, Read and Ensure -Offline use local files without Git, writes, locks, migration or repair. Publications live at `<CacheRoot>/snapshots/<full-sha>/`. The reader discovers Markdown recursively across legacy layouts and current suites and standalone publications under `DPFs/`.
+2. Use ordinary Ensure only for authorized recovery or upstream discovery. It checks `main` at most once per 24 hours including failures. `-Force` explicitly retries. Local recovery and pending cleanup can run inside that interval.
 3. Pin one full commit SHA per task and pass it to every lookup. Select checks an available pin without changing adoption. A missing or expired pin fails explicitly; never substitute another edition. Label both pins for deliberate comparisons.
 4. Before relying on methods, read that edition's `USING-FPF.md` through the pinned reader. Reuse it while the edition, conditions and operative guidance remain in context. Recover missing guidance after interruption or compaction.
 5. Establish the publication set with List once, then reuse it. Recover document identities and current carriers through the pinned edition's catalogue (currently `FPF-LIBRARY-REFERENCE.md`, `Library.Reference:11.1`), or its publication list and declared titles/IDs. Preserve complete IDs/section references, including suffixes and every list member or range endpoint. Confirm the intended document and target in the pinned edition; filenames, links and search hits are locators, not proof of equivalence or applicability.
 6. Read the selected method or technique with its conditions and dependencies. If it assumes a missing input, recover that input or leave the dependent conclusion open. When combining results, check that their conditions can hold together. Apply the result to the task, preserve Candidate/evolving status and distinguish source statements from your construction. Stop when the contribution is sufficient.
 
 ```powershell
-pwsh -NoProfile -File docs/agents/tools/Sync-Fpf.ps1 -Action Status
-pwsh -NoProfile -File docs/agents/tools/Sync-Fpf.ps1 -Action Ensure
 pwsh -NoProfile -File docs/agents/tools/Read-Fpf.ps1 -Action Read -Revision <full-sha> -Path 'USING-FPF.md'
 pwsh -NoProfile -File docs/agents/tools/Read-Fpf.ps1 -Action List -Revision <full-sha>
 pwsh -NoProfile -File docs/agents/tools/Read-Fpf.ps1 -Action Search -Revision <full-sha> -Query 'retry'
 pwsh -NoProfile -File docs/agents/tools/Read-Fpf.ps1 -Action Read -Revision <full-sha> -Path 'DPFs/Engineering DPF Suite/SYSTEMS-ENGINEERING-PRINCIPLES-FRAMEWORK.md' -PatternId 'SYSE.38'
 ```
-
-Use `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` instead of `pwsh -NoProfile -File` for Windows PowerShell 5.1. Run examples from the repository root.
 
 Search is case-insensitive literal text, not regex. Omit Path to search the available corpus; List with Path returns exact headings. PatternId identifies top-level methods; Heading matches the exact heading, including a subsection. Ambiguity fails instead of guessing, and fenced examples do not become headings.
 
@@ -54,7 +68,14 @@ Continue on an eligible accepted edition when it supports the work. Review a can
 pwsh -NoProfile -File docs/agents/tools/Sync-Fpf.ps1 -Action Accept -Revision <full-sha> -ReviewNote '<reviewed scope and compatibility basis>'
 ```
 
-Accept validates local snapshot files, rejects stale candidates, and records adoption; it neither refreshes, repairs nor prunes. Read-only reviewers never call Ensure or Accept.
+Accept validates the local candidate, rejects stale approvals and records checkout adoption without refresh, repair or pruning. Read-only reviewers never run writable Ensure or Accept.
+
+To update `docs/agents/fpf-adoption.json` during authorized maintenance, review the final policy against the intended edition.
+
+- **New edition.** After successful Accept, record only `SchemaVersion` (1), `Revision` (returned `AcceptedRevision`) and `PolicyHash`.
+- **Same edition, changed policy.** Verify that the trusted record's revision is still the accepted pin. After reviewing the changed policy against that pin, update only the record's `PolicyHash` from Status. Run `Ensure -RepositoryEdition` and confirm that the same edition is selected and accepted. Any different candidate must still require review. Accept remains restricted to the current candidate.
+
+Verify with Status and test sync from an empty cache. The hash covers this guide, the shared and optional app profiles and the three source helpers, treating CRLF and LF alike. It detects drift, not authorship. Keep the record out of generic instruction imports. An application can publish its own after review.
 
 ## Cache migration, retention and recovery
 
@@ -64,7 +85,7 @@ Writable Ensure migrates the old object-only cache to version-2 indexes and plai
 
 Refresh reads Git objects in bounded batches without running source scripts, checkout filters or hooks. Only Ensure recovers owned files/indexes from retained objects. `Ensure -SourcePath <localGitRepo>` supports explicit synthetic/offline preparation and binds that cache to the source; it cannot combine with Offline. Failed migration or installation preserves prior adoption and any established cache root. LocalCache can stage another root, but cannot persist it while stranding an accepted pin; reviewed acceptance can explicitly adopt a replacement candidate there.
 
-Writable Ensure retains at most three distinct editions: the cache-wide latest explicitly accepted edition, latest candidate, and most recent other edition. Recency follows validated candidate observations; repairing an existing snapshot does not promote it. Acceptance preserves that order. Legacy migration seeds retention from the latest accessible calling/primary adoption and retained index order. This is a count limit, not a byte quota. Cleanup removes expired snapshots, obsolete indexes, snapshot refs and unreachable Git objects.
+Writable Ensure retains at most three distinct editions: the cache-wide latest reviewed adoption, latest candidate, and most recent other edition. An exact install validates and records adoption before cleanup. Sync protects the requested edition during that cleanup, even on a cache hit after another worktree accepts a different edition. If cleanup fails, check `CheckResult` and `Notice` separately from the accepted pin and retry writable Ensure. If needed, that pin takes the third slot ahead of recency. Repair alone does not promote a snapshot. Acceptance preserves that order. Legacy migration seeds retention from the latest accessible calling/primary adoption and retained index order. This is a count limit, not a byte quota. Cleanup removes expired snapshots, obsolete indexes, snapshot refs and unreachable Git objects.
 
 An interrupted acceptance temporarily protects its prior edition when the three-edition cap permits. The accepting checkout's retry reconciles completed adoption. A later refresh that fills all three normal retention slots ends this temporary protection; the older checkout pin can then expire under the same policy, without cross-checkout adoption writes.
 
@@ -80,4 +101,4 @@ Translate useful distinctions into ordinary repository language. When a method m
 
 This guide adapts Anatoly Levenchuk's [FPF Library usage guidance, edition 0ddb71c2e35f03633dfeccb6be32635bbc7c81ad](https://github.com/ailev/FPF/blob/0ddb71c2e35f03633dfeccb6be32635bbc7c81ad/USING-FPF.md), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes include condensed retrieval and application guidance, plus repository evidence, authority and cache rules. Retain source licensing and notices for copied or adapted text. No endorsement is implied. This provenance pin is not automatic adoption or an application runtime dependency.
 
-[verification.md](verification.md) owns check selection. Wording changes need affected routing/read walkthroughs; helper/cache changes require `docs/agents/tools/Test-Fpf.ps1` in both supported Windows shells. Keep source files, indexes, fingerprints, review notes, machine paths and diagnostic artifacts ignored.
+[verification.md](verification.md) owns check selection. Wording changes need affected routing/read walkthroughs; helper/cache changes require `docs/agents/tools/Test-Fpf.ps1` in PowerShell 7.6+. Keep source files, indexes, local receipts, review notes, machine paths and diagnostic artifacts ignored.

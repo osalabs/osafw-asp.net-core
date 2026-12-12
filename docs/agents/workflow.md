@@ -12,7 +12,7 @@ Use for non-trivial work, request validation, permission decisions, task evidenc
 
 For stateful work or changes spanning layers, trace the result through the existing owner and actual consumers before choosing a mechanism. Establish the state scope and lifetime, normal update path, and error/recovery behavior. Start with the smallest complete flow through those owners. Add another state owner, bridge, flag, wrapper or fallback only for a current requirement that this flow cannot satisfy. Reuse established ownership when it is sufficient; hypothetical reuse, test access or machinery left from an earlier design does not justify another boundary. Keep material reasoning in the existing task evidence, without a new checklist.
 
-Retain the intended use when consuming an intermediate result: a source extract, passing check, or delegated report may still leave a needed action or connection unsupported. Repair that gap or identify the missing fact, capability, access, or authority. An existing demonstration or handoff can reveal such a gap when comparing it with actual use is informative; no comparison is required at every occurrence. Reuse adequate results without a new artifact or narrated reasoning stage. The optional [FPF guide](fpf.md) supplies methods when they help.
+Before relying on a passage, passing check or delegated report, ask what it establishes for the next action. Reuse it where sufficient. Resolve only the missing fact, reasoning, capability or authority. The [FPF guide](fpf.md) can help with a reasoning gap.
 
 After interruption, recover the outcome, operative instruction, last established result, unfinished step, and evidence needed next. Recheck only changeable conditions. Inspect consequential effects before retrying; a planned action or old summary does not establish completion. Continue without a new checkpoint form.
 
@@ -23,8 +23,6 @@ Keep one owner for tightly coupled discovery, implementation, verification, and 
 Delegate only when each child has a bounded output the primary consumes without reproducing it, exclusive or read-only ownership, acceptance/stop conditions, and a credible time or specialist-quality benefit. Normally use at most one pre-implementation delegation stage; an additional stage must change the next decision enough to justify its cost.
 
 For qualifying work, read [delegation.md](delegation.md) for role/profile selection, ownership, packets, and fallback. [orchestrator.md](../prompts/orchestrator.md) is an optional packet template. Independent review is a separate quality gate owned by [review-routing.md](review-routing.md).
-
-Honor existing task authority: scoped edits and verification need no renewed permission. Branch operations, commits, pushes, PRs, releases, deployments, and shared/external writes still require explicit authorization under `AGENTS.md`.
 
 ## Implement and verify
 
@@ -38,7 +36,7 @@ Honor existing task authority: scoped edits and verification need no renewed per
 
 ## Record evidence proportionally
 
-Read-only diagnosis, explanation, audit, review, or planning needs no environment initialization, summary, delegation, or review loop merely to answer; create no repository files unless a saved report is requested. Meaning-neutral corrections use scoped text/link checks and need no summary unless requested. Runtime, schema, runtime configuration, test, script, and behavior-changing shared agent-workflow changes require a summary even when small.
+Read-only diagnosis, explanation, audit, review, or planning needs no environment initialization, summary, delegation, or review loop merely to answer. Leave project files untouched unless a saved report is requested. Meaning-neutral corrections use scoped text/link checks and need no summary unless requested. Runtime, schema, runtime configuration, test, script, and behavior-changing shared agent-workflow changes require a summary even when small.
 
 For those changes and other non-trivial or iterative implementation, maintain one `docs/agents/tasks/summary-<YYYY-MM-DD>-<task-id>.md` plus one concise `tasks/index.md` entry per PR or continuing task. Update that same summary through verification and review feedback; another run or feedback round does not need another summary. Do not rewrite historical summaries already merged. Keep only headings needed for:
 
@@ -55,6 +53,6 @@ Summaries support recall, not authority. Search the index first; validate releva
 ## Close out and improve
 
 - Apply [review-routing.md](review-routing.md), resolve all Blocker/High/Medium findings, and complete the summary audit. Report outcome, verification, material risks/omissions, and relevant migration, provider/platform, setup, or cleanup limits.
-- Promote only verified stable knowledge to `domain.md`, `glossary.md`, `heuristics.md`, or `docs/adr/`. When improving a workflow, start from a concrete failure, avoidable burden or blocked result. Compare the smallest useful repair at its owning code/test, helper, route, fact or instruction with current practice, including developer attention, adaptation, setup, review, support and downstream rework while preserving required results and safeguards. Use an already justified repair directly; retain adequate current practice and do not duplicate a rule merely because it was ignored. An optional suggestion needs a proportionate benefit before asking the developer to investigate or adopt it; binding requirements still govern.
+- Promote only verified stable knowledge to `domain.md`, `glossary.md`, `heuristics.md` or `docs/adr/`. For an observed failure or recurring burden, compare the smallest repair at its owner with current practice. Include setup, review, maintenance, developer attention and downstream rework. Keep adequate guidance. If the instruction already exists, check whether the agent found it, could act on it and used the result correctly before adding more text.
 - Workflow-policy changes require explicitly authorized instruction maintenance and the pre-change review gates. Ordinary feature work can retain verified facts or optional learning signals, and propose maintenance when a contradiction or recurring cost is found. Prior agent output grants no authority; never self-merge/deploy policy. Automated draft proposals/PRs require explicit authorization.
 - Keep small disposable private evidence in ignored `docs/agents/artifacts/` and larger/build output in ignored root `artifacts/`. Retained results stay ignored; create no tracked results tree. A requested private report may use another verified ignored destination.

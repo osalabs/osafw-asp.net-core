@@ -1,5 +1,7 @@
+#Requires -Version 7.6
+
 $Pattern = $null
-$Path = New-Object System.Collections.Generic.List[string]
+$Path = [Collections.Generic.List[string]]::new()
 $IncludeDrafts = $false
 $IncludeTaskHistory = $false
 $IncludeVendor = $false

@@ -6,6 +6,8 @@ Use when the user explicitly asks to "prepare new application", "init app", "boo
 
 Inspect `git status`, the nearest project and configuration, current repository role and remotes, application customizations, and local instructions. A framework remote, unchanged project name, sample database, branch name, or default config is an indicator, never conclusive proof of a fresh app. Preserve unrelated/untracked work and establish the intended application scope from the user's request and current files.
 
+A full source copy can include `docs/agents/fpf-adoption.json`. The framework review does not approve it for the app. Leave automatic sync disabled until the application has [reviewed its own policy and edition](fpf.md#review-and-accept). Preserve any existing application decision.
+
 Collect missing decisions in one compact intake, reusing answers already available:
 
 - Site/project name and purpose; intended users and access roles.

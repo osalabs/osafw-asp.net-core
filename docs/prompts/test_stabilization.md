@@ -20,4 +20,4 @@ Goal: reproduce the failure, identify whether it is a product bug, test bug, env
 - If the full command is blocked by environment or known unrelated failures, run the closest focused command and document the remaining blocker with evidence.
 
 Placeholder:
-- `<TEST_COMMAND>`: build or test command to stabilize, for example `dotnet test` or `dotnet build osafw-asp.net-core.sln`
+- `<TEST_COMMAND>`: build or test command to stabilize, for example `pwsh -NoProfile -File scripts/test.ps1 -Filter 'FullyQualifiedName~ClassName'`. Preserve the failing profile and its [prerequisites](../agents/verification.md#retained-tests-and-everyday-execution).

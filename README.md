@@ -34,8 +34,12 @@ http://demo.engineeredit.com/ - this is how it looks in action right after insta
 
 - [CRUD workflows with `FwModel`](docs/crud.md) - compare `FwDict`/`FwList` and typed DTO approaches for standard operations.
 - [Feature modules](docs/feature_modules.md) - generate or scaffold modules from database tables.
+- [Copied application maintenance](docs/prompts/README.md) - use “self-improve” for agent instructions or “upgrade to latest framework” for application code.
 
 ### Development
+
+Use Git, the .NET 10 SDK and a compatible IDE. Development scripts and the test runner require [PowerShell 7.6 LTS or newer](docs/agents/verification.md#development-prerequisites) (`pwsh`). The repository search helper uses ripgrep (`rg`). See [deployment prerequisites](docs/deploy.md#prerequisites) for server tools.
+
 1. clone this git repository
   - for an application fork, use the [new-application guide](docs/agents/new-application.md) to plan configuration and optional app-scoped cleanup
 2. in Visual Studio open `osafw-asp.net-core.sln` (you may "save as" solution with your project name)

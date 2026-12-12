@@ -1,43 +1,28 @@
-# Optional Model-Selection Advice
+# Model selection and calibration
 
-Snapshot: 2026-10-01. Use when choosing a developer starting model or deliberately recalibrating profiles. This is dated advice, not a required read or binding routing policy. The current developer choice, explicit constraints, runtime availability, and [workflow](workflow.md) take precedence. Do not change user settings or introduce a primary/project-wide model pin.
+Reviewed 2026-12-12. The seven project profiles use `gpt-6.3-astra`. The primary model remains the developer's choice. [Delegation](delegation.md) and [review routing](review-routing.md) own eligibility and fallback. The TOML files under `.codex/agents/` own executable settings.
 
-## Recommended starting points
-
-- **GPT-6.1 Sol High:** recommended starting model for normal framework and copied-application development. The standard implementation profile `implementation_sol_high` and ordinary independent reviewer `reviewer_high` also select this model and effort.
-- **GPT-6 Astra:** retain for difficult work and deeper reviews. `reviewer_astra_high` supplies the deeper review alternative; Extra High implementation, architecture, and review profiles follow their existing risk/recovery gates. A consequential task may start with the appropriate Astra profile without first failing with Sol.
-- **GPT-6 Luna:** use Medium in `discovery_fast` for bounded repository research and contract tracing, and High in `implementation_fast` for small, low-risk changes with deterministic checks. Low is suitable for mechanical lookup or extraction when deliberately selected; it is not the configured discovery default.
-- **GPT-6.1 Sol Max:** `implementation_max`, `architect_max`, and `reviewer_max` remain alternatives when explicit constraints or availability favor them. Their existing profile and review-router gates still apply; Astra remains preferred for qualifying difficult work and deeper reviews.
-- Add effort only for the actual packet's demands. A primary model choice does not require every child to use the same model or generation.
-
-These are operating recommendations, not claims about the product's built-in default or universal model superiority. Profile TOML files own executable model and effort settings. Select a role-appropriate available profile; settings in a pinned profile take precedence over spawn overrides. A Sol starting choice permits Astra delegation unless an explicit developer constraint rules it out. The workflow and [review router](review-routing.md) own selection, fallback, independence, and the short selection reason.
-
-## External evidence
-
-The 2026-09-30 Artificial Analysis Intelligence Index v4.3.2 snapshot reports:
-
-| Configuration | Intelligence Index | Average API cost per index task |
+| Reasoning effort | Starting use | Reason |
 | --- | --- | --- |
-| [GPT-6.1 Sol High](https://artificialanalysis.ai/models/gpt-6-1-sol-high) | 50 | $0.32 |
-| [GPT-6 Astra Medium](https://artificialanalysis.ai/models/gpt-6-astra-medium) | 50 | $1.54 |
-| [GPT-6 Astra High](https://artificialanalysis.ai/models/releases/gpt-6-astra) | 51 | $1.73 |
+| Low | Discovery and small implementation | A narrow question or a deterministic check makes mistakes cheap to detect. |
+| Medium | Standard implementation and focused review | Allow more reasoning for ordinary multi-step work. Focused review is advisory. |
+| High | Difficult implementation | Reserve extra effort for interacting behavior or recovery. |
+| Extra High | Architecture and independent final or PR review | A missed constraint can redirect the whole task or survive acceptance. |
 
-The [previous GPT-6 Sol High](https://artificialanalysis.ai/models/releases/gpt-6-sol) scores 43 on this index version. Aggregate equality and small score differences do not establish interchangeable performance on every task or statistically established superiority. Do not compare these numbers directly with an older index version.
+## Evidence and limits
 
-[OpenAI's release report](https://openai.com/index/introducing-gpt-6-1-sol/) describes near-Astra coding performance and matching Astra on DeepSWE at roughly one-fifth the cost. The public DeepSWE table inspected for this refresh did not yet expose Sol 6.1 results, so an effort-specific coding duration was not independently verified. [DeepSWE's methodology](https://deepswe.datacurve.ai/blog/deepswe#evaluation-harness) uses mini-swe-agent and five languages excluding C#; it does not validate this repository's Windows, Codex, FW contracts, or independent-review quality.
+For the fast roles, compare Intelligence Index score with average minutes per index task, using the settings available to Codex with both measurements. [GPT-6.3 Astra Low](https://artificialanalysis.ai/models/gpt-6-3-astra) scored 43 in 1.0 minute. [GPT-6 Luna Low](https://artificialanalysis.ai/models/gpt-6-luna) was faster at 0.5 minutes but scored 10. [GPT-6.2 Sol Low](https://artificialanalysis.ai/models/gpt-6-2-sol) scored 41 in 1.8 minutes and [GPT-6.2 Astra Low](https://artificialanalysis.ai/models/gpt-6-2-astra) scored 46 in 2.4. Astra 6.3 Low is on this speed–intelligence Pareto frontier. Every measured alternative with a higher score took longer. Use `implementation_standard` for ordinary edits. Reserve `implementation_fast` for a specified result with a decisive check.
 
-Throughput, first-answer latency, reasoning-token use, tool time, and retries contribute differently to completed-task time. Artificial Analysis reported higher output throughput for Sol 6.1 High than Astra Medium, but a longer first-answer wait; these measurements vary. This recommendation does not claim that Sol finishes our tasks faster.
+Astra 6.3 Medium scored 57 in 2.2 minutes. High scored 61 in 4.1, Extra High 62 in 5.6 and Max 64 in 12.5. Reserve Extra High for consequential decisions. The small additional gain at Max did not justify a standing tier. These [Artificial Analysis results](https://artificialanalysis.ai/models/gpt-6-3-astra) cannot establish repository latency, cost or C# quality. Revisit the choice if actual rework, latency or availability changes.
 
-[Official Codex model guidance](https://learn.chatgpt.com/docs/models) recommends Sol 6.1 for complex coding when available and retains Astra for the most demanding work. High is our selected starting effort, not a universal product default or a cross-model quality equivalence. [Codex pricing](https://learn.chatgpt.com/docs/pricing) publishes Standard paid-credit input/output rates one-fifth Astra's for Sol 6.1; API prices and credit rates do not imply a fixed ratio of completed tasks within included subscription limits. Speed modes and actual token use also affect consumption. Check the active runtime for availability and effective settings.
-
-[Official subagent guidance](https://learn.chatgpt.com/docs/agent-configuration/subagents) recommends GPT-6 Luna for narrow, repeatable work and uses Luna High for focused code fixes. Our Medium discovery and High small-implementation settings are role-specific starting choices, not measured equivalents of the previous helpers. [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) supports `none`, `low`, `medium`, `high`, `xhigh`, and `max`; its standard API input/output rates are one-twentieth those of [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol). Actual task cost and Codex subscription consumption also depend on token use, speed mode, and retries. Historical task records retain the model settings actually used.
+Check [Codex subagent behavior](https://learn.chatgpt.com/docs/agent-configuration/subagents) and the active runtime when changing profiles. A role name alone cannot establish model, effort or isolation.
 
 ## Lightweight calibration
 
 For a model or effort change with unchanged workflow safeguards:
 
 1. Run the instruction validator, strict UTF-8/CRLF checks, manifest/role checks, and fresh-runtime profile discovery. Distinguish file validation from an advertised and correctly configured runtime role.
-2. Use three bounded checks: real repository contract tracing at the recommended starting effort, a small isolated implementation with prewritten behavioral checks, and independent review of a prepared diff containing known defects and preserved-valid behavior.
+2. Use three bounded checks: real repository contract tracing at discovery effort, a small isolated implementation with prewritten behavioral checks, and independent review of a prepared diff containing known defects and preserved-valid behavior.
 3. Record correctness, rework, elapsed time when available, and any tool/configuration fallback. An explicit-model fallback can check behavior but does not prove named-profile loading. A smoke check establishes bounded behavior, not a model ranking.
 4. Compare another model on the same fixture only when a failure or consequential unresolved choice warrants it. Do not repeat a full model-by-effort-by-workflow matrix for profile availability alone.
 

@@ -1,3 +1,5 @@
+#Requires -Version 7.6
+
 <#
 .SYNOPSIS
 Searches or reads a bounded part of one validated, commit-pinned FPF snapshot.

@@ -1,3 +1,5 @@
+#Requires -Version 7.6
+
 <# Runs isolated framework tests. No application connection settings are used. #>
 [CmdletBinding()]
 param(

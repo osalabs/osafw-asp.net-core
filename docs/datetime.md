@@ -70,7 +70,7 @@ UTC and offset-bearing instants use the explicit instant pipeline:
 - `datetimeoffset`: stored as an offset-aware instant; untyped framework output normalizes to UTC, while typed DTOs can preserve `DateTimeOffset`. SQLite uses declared `DATETIMEOFFSET` columns for the same framework contract.
 
 ## Converting user input for saving
-Use `FwController.modelAddOrUpdate` plus `FwModel.convertUserInput(item)` before `add`/`update`. It converts human-entered strings while keeping internals in UTC:
+The [standard controller save](crud.md#controller-saves) calls `FwModel.convertUserInput(item)` inside `FwController.modelAddOrUpdate`. Convert human-entered values once. Direct dictionary `add` and `update` calls bypass this step, so supply storage-ready values or convert the validated input first.
 - `date` fields -> `YYYY-MM-DD` via `DateUtils.Str2SQL(str, fw.userDateFormat)`
 - `datetime` fields -> parsed with the user's formats, converted from `fw.userTimezone` to UTC, and passed to DB as UTC `DateTime` values.
 - `datetimeoffset` fields -> parsed like `datetime`, then passed as UTC `DateTimeOffset` values.

@@ -1,45 +1,36 @@
 # Framework Upgrade Prompt
 
-The latest framework source is in `<FRAMEWORK_REPO_PATH>`. This application repository was created from an older copy of that framework and needs a compatibility-aware upgrade.
+In a copied application, “upgrade to latest framework” or an equivalent request means prepare, apply and verify a local framework upgrade. A plan, assessment or preview alone stays read-only. In the framework repository itself, clarify the intended target before attempting an application upgrade.
 
-Do a three-way framework upgrade, not a blind overwrite. Preserve the target application's behavior and intentional customizations unless the task explicitly changes them.
+## Source and workspace
 
-## Inputs
-
-- `<FRAMEWORK_REPO_PATH>`: clean/current framework checkout, for example `C:\projects\osafw-asp.net-core`.
-- `<APP_SPECIFIC_MARKER>`: existing marker for retained customizations, for example `APP SPECIFIC`, `CLIENT SPECIFIC`, or `<PROJECT_CODE> SPECIFIC`.
-- `<APP_LOG_PATH>`: optional application log path, for example `osafw-app\App_Data\logs\main.log`.
-- `<DATABASE_PROVIDER>`: optional known provider. Discover it from value-free configuration/project context when omitted; never print connection secrets.
-
-## Permissions and preparation
-
-1. Follow the target application's `AGENTS.md`, ignored local instructions, branch policy, line-ending rules, summary requirements, and review routing. Do not assume the upstream framework's `master` protection or release workflow applies to this app.
-2. Inspect status in both repositories and preserve unrelated/untracked work. Do not modify the framework source checkout.
-3. This prompt authorizes scoped application-file changes and verification. It does not authorize branch/commit/push/PR/release/deploy actions or database/external writes. Obtain explicit approval before applying updates to a configured/shared database.
+1. Follow the application's `AGENTS.md`, local instructions, branch policy and review gates. Inspect status and protect unrelated and untracked work. Use the current checkout and leave changes uncommitted. If policy requires a separate branch or worktree, continue analysis and wait for any missing authorization before creating it or editing files.
+2. Resolve the [framework source](README.md#framework-source) and pin the full commit. A developer-supplied checkout or revision can override the default. Inspect any supplied checkout read-only and distinguish committed source from local edits.
+3. Discover the app's provider, customization markers and log location from project files and value-free configuration. The upgrade request grants no authority to commit, push, open a PR, deploy or write to configured databases or external services.
 
 ## Merge work
 
-1. Identify the best old upstream baseline for this application using commit/version evidence plus file/hash/content comparison. Record uncertainty rather than forcing a false exact baseline.
-2. Review upstream `docs/CHANGELOG.md` entries after that baseline before merging. Inventory public API, route/template/include, schema/update, config/compile-symbol/package, storage, security/default, generated output, and frontend changes requiring app adaptation.
+1. Identify the previous framework revision using runtime upgrade history and file comparisons. An instruction-pack import does not establish runtime ancestry. Without a trustworthy base, compare the app and pinned source directly, document uncertainty and leave ambiguous replacements for a decision.
+2. Review upstream `docs/CHANGELOG.md` for the affected range before merging. Inventory public API, route/template/include, schema/update, config/compile-symbol/package, storage, security/default, generated output, and frontend changes requiring app adaptation.
 3. Inventory target-app divergence, including business code, templates, schema/update history, config shape, deployment scripts, tests, docs, and retained framework customizations/markers.
-4. Use the upstream baseline-to-latest delta as the primary merge guide, plus a targeted latest-framework-vs-app comparison to catch added or previously omitted files.
-5. Direct-copy only a file that still matches the baseline and has no relevant application change. Hand-merge diverged files and preserve still-required app behavior. Use `<APP_SPECIFIC_MARKER>` only where a marker genuinely helps future upgrades; do not add comment noise everywhere.
-6. Add required new framework files, templates, scripts, project/package references, configuration keys/default contracts, and generated/scaffolding changes. Merge application agent instructions rather than overwriting repository-specific policy, and never copy ignored local instructions or private values from either checkout.
+4. Use the old-to-new framework diff to guide the merge, then compare the pinned source to the app for missed changes. Trace additions, renames and removals through app consumers. Distinguish intentional app deletions from missing files.
+5. Replace a file directly only when it still matches the verified base and has no relevant application changes. Hand-merge diverged files, including unmarked edits in framework core. Keep useful app markers. Preserve intentional behavior and test it alongside the upstream change. Escalate irreconcilable security or compatibility conflicts before changing the affected behavior.
+6. Add required new framework files, templates, scripts, project/package references, configuration keys/default contracts, and generated/scaffolding changes. Adapt affected application docs. Preserve agent policy and private settings. Only perform a [harness upgrade](agent_upgrade.md) when also requested.
 
 ## Database upgrades
 
 - Determine the provider actually used by the application. SQL Server is the production-primary/common real-application path. SQLite and MySQL are optional and should be upgraded only when the target app uses them; do not infer MySQL schema parity.
-- Bring forward only additive update scripts newer than the detected baseline plus any required fresh-schema changes for future new databases. Fresh schema scripts are destructive and must never be run against an existing database.
+- Reconcile additive updates against the verified baseline and app migration history. Resolve uncertain ordering or collisions before applying anything. Update fresh schemas for future new databases as needed. Fresh schema scripts are destructive and must never be run against an existing database.
 - Preserve the framework's provider-specific discovery/override rules from `docs/db.md`. Existing databases apply new update scripts sequentially through the application's normal `FwUpdates` path; do not replay already-recorded successful updates or manually substitute another provider's SQL.
-- When database execution is explicitly approved, record the exact server/provider/database, preconditions, ordered scripts/result, and cleanup/rollback limits without exposing credentials. Prefer a disposable clone/database for upgrade rehearsal.
+- When database execution is explicitly approved, verify the exact target privately. Record the provider, preconditions, ordered scripts, results and rollback limits without publishing private identifiers. Prefer a disposable clone/database for upgrade rehearsal.
 
 ## Verification
 
 - Build with the target application's actual symbols/packages and run focused tests for merged flows. Expand to its solution/full suite only when risk or failures justify it.
 - Check public routes/actions, important templates/page-state, startup/config, authentication/security defaults, schema update discovery, generated modules, and preserved app-specific behavior affected by the upgrade.
-- If safe runtime startup is available, use a task-owned port/process, smoke-test affected flows, and inspect `<APP_LOG_PATH>` for new errors/warnings. Do not stop user-owned IIS/Visual Studio processes.
+- Before smoke testing, isolate the database and check for automatic updates and other startup writes. When safe, use a task-owned port/process and inspect the application log for new errors or warnings. Do not stop user-owned IIS/Visual Studio processes.
 - Route review through the target repo's adaptive review guidance, emphasizing lost customization, consumer compatibility, schema/provider order, security/default changes, project/package drift, and text hygiene. Fix adjudicated Blocker, High, and Medium findings.
 
 ## Closeout
 
-Summarize the baseline and confidence, upstream range, relevant changelog items handled, important retained/reimplemented customizations, database scripts brought forward or applied, verification results, material smoke/provider checks not completed, residual risks, and any human deployment/migration steps.
+Record the old baseline and confidence, full target SHA, unresolved merges, relevant changelog items handled, important retained/reimplemented customizations, database scripts brought forward or applied, verification results, material smoke/provider checks not completed, residual risks, and any human deployment/migration steps. Distinguish a partial upgrade from a verified runtime baseline for the next upgrade.

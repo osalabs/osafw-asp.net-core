@@ -9,7 +9,7 @@ Review the requested outcome and final changed work as a skeptical senior engine
 - Read `AGENTS.md`, `review-routing.md`, and only the selected specialist overlay(s). Read ignored local instructions when present but never expose or commit them.
 - Follow the router's review handoff sequence, including context isolation and the supplemental summary audit, before final adjudication.
 - Inspect `git status --short`, diff/stat, and untracked files in task scope. Preserve and distinguish unrelated work.
-- Read only nearby implementation, tests, schema, templates, and canonical topic docs needed to understand the changed contract. Run applicable deterministic checks before treating their results as review judgment.
+- Read only nearby implementation, tests, schema, templates, and canonical topic docs needed to understand the changed contract. Reuse deterministic results that cover the actual revision and conditions. Run the missing or disputed check when authorized, and distinguish it from review judgment.
 - If specialists supplied candidate findings, validate each against current code, deduplicate the underlying defect, and resolve contradictory advice from evidence or an explicit developer decision.
 
 ## Review priorities

@@ -2,6 +2,10 @@
 
 Site Settings are operational values stored in the `settings` table and managed at `/Admin/Settings`. Deployment/bootstrap configuration stays in `appsettings*.json`; framework defaults belong in `FwConfig`, application defaults and policy in `FwHooks.configure`, and model-specific constants with their model.
 
+## Environment selection
+
+[Startup](../osafw-app/Program.cs) passes the host's resolved environment name to `FwConfig.setDefaultOverrideName` before building startup settings. Standalone callers can set it before creating dependent instances. With no selected name, [FwConfig.getEnvironmentName](../osafw-app/App_Code/fw/FwConfig.cs) checks trimmed `ASPNETCORE_ENVIRONMENT` first, then `DOTNET_ENVIRONMENT`. This determines the default configuration override, separate from database-backed Site Settings.
+
 ## Model ownership
 
 `fw/FwSettings.cs` is the abstract framework model for storage, validation, encryption, transfer and application caching. `models/Settings.cs` inherits it and owns application-specific helpers, constants and `applyGlobals()`. Keep copied-app customizations in Settings; framework updates replace the shared core implementation. New setting codes normally need metadata/seed rows and consumers, not model overrides.

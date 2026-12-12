@@ -1,6 +1,18 @@
 # Documentation Map
 
-Open only the canonical documentation needed for the task. This map identifies topic owners and reading routes.
+## Start by task
+
+Use the nearest owner directly. These shortcuts connect common questions that cross files.
+
+| I need to… | Start here |
+| --- | --- |
+| Find where a request is handled | [Request lifecycle](architecture.md#follow-a-request-through-the-framework) → [REST mappings](../README.md#rest-mappings) |
+| Add an editable field or debug a rejected save | [Controller saves](crud.md#controller-saves) → [form issues](dynamic.md#form-issues) or [date conversion](datetime.md#converting-user-input-for-saving) |
+| Change a lookup, filter or title | [Select controls](dynamic.md#type-select), [list filters](dynamic.md#list-column-filters), [CRUD headers](layout.md#crud-page-header) |
+| Change client assets or the schema | [Browser asset versions](templates.md#browser-asset-versions) or [providers and updates](db.md#provider-status-fresh-schemas-and-updates) |
+| Verify a fix | [Test profiles and filters](agents/verification.md#retained-tests-and-everyday-execution) → [checks by change](agents/verification.md#verification-entrypoints-by-change-type) |
+| Maintain a copied app | [“Self-improve”](prompts/agent_upgrade.md) checks upstream instructions first. [“Upgrade to latest framework”](prompts/fw_upgrade.md) upgrades the application while preserving local changes. |
+| Prepare a new app or review recurring friction | Only on request, use [application preparation](agents/new-application.md) or [manual reflection](prompts/agent_reflection.md). A first prompt alone triggers neither. |
 
 ## Framework Docs
 
@@ -39,41 +51,14 @@ Open only the canonical documentation needed for the task. This map identifies t
 - [agents/code_reviewer.md](agents/code_reviewer.md): review criteria, severity, one final verdict, and loop stop rule.
 - [agents/reviewers/](agents/reviewers/): focused overlays loaded only for agent workflow, consumer compatibility, performance, security, or state-integrity risk.
 - [agents/mcp.md](agents/mcp.md): capability-conditional optional tooling, fallback, safety, and official product references.
-- [agents/fpf.md](agents/fpf.md): development-time FPF Library access, verified local snapshots, daily update checks, reviewed revisions, three-edition retention, migration, and licensing.
+- [agents/fpf.md](agents/fpf.md): development-time FPF Library access, [sync on first use](agents/fpf.md#sync-on-first-use), review and licensing.
 - [agents/fpf-profile.md](agents/fpf-profile.md): ordinary and larger development questions, including result sufficiency, wording, naming, checks, computation, and source access, routed to FPF Core and relevant DPFs.
 - [agents/learning-scenarios.md](agents/learning-scenarios.md): optional manual probes for the repository-learning pilot; load during maintenance or when changing that workflow.
-- [agents/model-selection.md](agents/model-selection.md): optional dated starting-model advice, benchmark evidence, and lightweight profile calibration; not required for ordinary tasks.
+- [agents/model-selection.md](agents/model-selection.md): optional dated effort choices, benchmark limits and lightweight profile calibration.
 - [agents/tasks/index.md](agents/tasks/index.md): compact task-history routing index; use targeted search when the index is insufficient.
 - [agents/tools/](agents/tools/): scoped repository search, optional FPF source/cache access, bounded learning-signal collection, strict UTF-8/CRLF validation, and isolated instruction-inventory fixtures.
-- [agents/instruction-pack.json](agents/instruction-pack.json): version and managed-path metadata for deliberate agent-instruction upgrades in copied applications.
+- [agents/instruction-pack.json](agents/instruction-pack.json): version and managed paths for copied applications. See the [tooling and profile migration notes](prompts/agent_upgrade.md#development-tooling-for-1150-2026-12-12).
 - [agents/domain.md](agents/domain.md): verified stable framework/domain facts.
 - [agents/glossary.md](agents/glossary.md): stable project terms.
 - [agents/heuristics.md](agents/heuristics.md): unique reusable working heuristics not already owned by a canonical framework doc or `AGENTS.md`.
-- [prompts/README.md](prompts/README.md): optional recurring workflow prompts, including framework upgrades and development-agent instruction upgrades.
-
-## Canonical Owners
-
-- Canonical framework docs above: detailed behavior, commands, and public contracts.
-- `docs/agents/workflow.md`: request/execution/evidence and delegation eligibility; `delegation.md`: delegated role/profile/ownership details; `verification.md`: verification/isolation.
-- `docs/agents/fpf.md` and `fpf-profile.md`: FPF Library source-use contract and repository/copy-specific method routing; current code, canonical docs, ADRs, and developer decisions remain authoritative.
-- `docs/agents/review-routing.md`, `code_reviewer.md`, and `reviewers/`: adaptive review router, sole integrator verdict, and triggered specialist evidence.
-- `docs/agents/tasks/summary-*.md`: current-task evidence and decisions, not reusable policy. Historical bodies are immutable.
-- `docs/agents/domain.md`, `glossary.md`, and `heuristics.md`: stable facts, terms, and non-duplicated recurring heuristics respectively.
-- `docs/prompts/`: optional task-specific workflows.
-
-## Route by Task
-
-- When choosing where a feature or framework improvement belongs, read [architecture.md](architecture.md) and the guide for the existing owner.
-
-- Templates, shared UI fragments, parser behavior: `templates.md`; add `layout.md` and `design_system.html` for layout/theme work, and `dynamic.md` for Dynamic/Vue screens.
-- Models, queries, schemas, or provider behavior: `crud.md`, then `db.md`; add `datetime.md` for date/time fields and `settings.md` for Site Settings.
-- Assistant, LLM, knowledge base, embedding, or retrieval: `assistant.md`, then only the relevant DB/CRUD/template docs.
-- Deployment or IIS scripts: `deploy.md`; existing-app Settings upgrades: `agents/migrations/settings.md`.
-- Explicit "prepare new application", "init app", or "bootstrap" request: `agents/new-application.md`. An unrelated first prompt does not trigger app conversion or cleanup.
-- Naming or public method/result conventions: `naming.md`.
-- Agent request validation, permissions, summaries, or staging: `agents/workflow.md`.
-- A useful FPF Library question at any point in development: `agents/fpf.md`, then `agents/fpf-profile.md`; use an adequate existing answer directly and read the pinned `USING-FPF.md` before relying on methods.
-- Build/test/provider/worktree/cleanup decisions: `agents/verification.md` plus the affected canonical topic doc.
-- Review: `agents/review-routing.md`, then `agents/code_reviewer.md` and only the triggered overlay(s).
-- Repository-learning maintenance: `prompts/agent_reflection.md`, then `agents/learning-scenarios.md`; ordinary tasks need neither.
-- Recurring maintenance workflow: select the narrowest matching prompt from `prompts/README.md`.
+- [prompts/README.md](prompts/README.md): recurring workflows and [framework source selection](prompts/README.md#framework-source).

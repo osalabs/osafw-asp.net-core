@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
-  "packVersion": "1.14.1",
+  "packVersion": "1.15.0",
+  "minimumPowerShellVersion": "7.6",
   "sourceRole": "framework-template",
   "upgradePolicy": "three-way-review",
   "description": "Versioned project-scoped Codex workflow files that may be deliberately adapted into copied application repositories.",
@@ -43,24 +44,16 @@
     { "path": "docs/prompts/pr_code_review.md", "upgradeMode": "merge" },
     { "path": "docs/prompts/orchestrator.md", "upgradeMode": "merge" },
     { "path": "docs/prompts/agent_upgrade.md", "upgradeMode": "merge" },
+    { "path": "docs/prompts/fw_upgrade.md", "upgradeMode": "merge" },
     { "path": "docs/prompts/agent_reflection.md", "upgradeMode": "merge" },
     { "path": "docs/agents/instruction-pack.json", "upgradeMode": "replace-metadata" },
     { "path": ".codex/agents/discovery_fast.toml", "upgradeMode": "replace-profile" },
     { "path": ".codex/agents/implementation_fast.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/implementation_max.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/reviewer_high.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/reviewer_max.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/architect_max.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/discovery_astra_low.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/implementation_astra_medium.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/implementation_astra_xhigh.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/implementation_astra_max.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/architect_astra_xhigh.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/architect_astra_max.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/reviewer_astra_high.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/reviewer_astra_xhigh.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/reviewer_astra_max.toml", "upgradeMode": "replace-profile" },
-    { "path": ".codex/agents/implementation_sol_high.toml", "upgradeMode": "replace-profile" }
+    { "path": ".codex/agents/implementation_standard.toml", "upgradeMode": "replace-profile" },
+    { "path": ".codex/agents/implementation_high.toml", "upgradeMode": "replace-profile" },
+    { "path": ".codex/agents/architect_high.toml", "upgradeMode": "replace-profile" },
+    { "path": ".codex/agents/reviewer_fast.toml", "upgradeMode": "replace-profile" },
+    { "path": ".codex/agents/reviewer_high.toml", "upgradeMode": "replace-profile" }
   ],
   "preserveInCopiedApplications": [
     ".codex/config.toml",
@@ -69,6 +62,7 @@
     "docs/agents/glossary.md",
     "docs/agents/heuristics.md",
     "docs/agents/fpf-app.md",
+    "docs/agents/fpf-adoption.json",
     "docs/agents/pr-review-policy.json",
     "docs/agents/tasks/",
     "docs/adr/",
@@ -83,12 +77,5 @@
     "pwsh -NoProfile -File docs/agents/tools/Test-LearningSignals.ps1",
     "pwsh -NoProfile -File docs/agents/tools/Normalize-TextFiles.ps1 -Check <changed-pack-files>",
     "git diff --check"
-  ],
-  "windowsPowerShell51Fallback": [
-    "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Test-AgentInstructions.ps1",
-    "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Test-AgentInstructionFixtures.ps1",
-    "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Test-Fpf.ps1",
-    "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Test-LearningSignals.ps1",
-    "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Normalize-TextFiles.ps1 -Check <changed-pack-files>"
   ]
 }

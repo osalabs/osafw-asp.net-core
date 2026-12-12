@@ -1,3 +1,5 @@
+#Requires -Version 7.6
+
 # Run from the repository root using the trusted target's copy of this tool and policy.
 [CmdletBinding()]
 param(
@@ -13,12 +15,12 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Preserve Git's NUL-delimited UTF-8 paths on Windows PowerShell 5.1 as well as pwsh.
-# Only fixed Git options and full hexadecimal object IDs enter the command line.
-function Read-GitOutput([string]$GitArguments) {
+# Read raw NUL-delimited UTF-8 paths without PowerShell line splitting.
+function Read-GitOutput([string[]]$GitArguments) {
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName = 'git'
-    $start.Arguments = "--no-replace-objects $GitArguments"
+    $start.ArgumentList.Add('--no-replace-objects')
+    foreach ($arg in $GitArguments) { $start.ArgumentList.Add($arg) }
     $start.WorkingDirectory = (Get-Location).ProviderPath
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
@@ -72,13 +74,14 @@ foreach ($field in @('documentationPaths', 'testPaths', 'ownerPaths', 'eligibleC
 }
 
 foreach ($commitId in @($Base, $Head)) {
-    if ((Read-GitOutput "cat-file -t $commitId").Trim() -ne 'commit') { throw "Expected a commit object: $commitId" }
+    if ((Read-GitOutput @('cat-file', '-t', $commitId)).Trim() -ne 'commit') { throw "Expected a commit object: $commitId" }
 }
-$mergeBase = (Read-GitOutput "merge-base --all $Base $Head").Trim()
+$mergeBase = (Read-GitOutput @('merge-base', '--all', $Base, $Head)).Trim()
 if ($mergeBase -notmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z') {
     throw 'A unique merge base is required for a PR diff.'
 }
-$rawDiff = Read-GitOutput "diff --no-relative --no-ext-diff --no-textconv --no-renames --ignore-submodules=none --raw --numstat -z $mergeBase $Head --"
+$rawDiff = Read-GitOutput @('diff', '--no-relative', '--no-ext-diff', '--no-textconv', '--no-renames',
+    '--ignore-submodules=none', '--raw', '--numstat', '-z', $mergeBase, $Head, '--')
 $tokens = $rawDiff.Split([char]0)
 $files = [Collections.Generic.List[object]]::new()
 $totals = [ordered]@{}

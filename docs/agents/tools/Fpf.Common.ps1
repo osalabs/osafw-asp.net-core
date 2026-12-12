@@ -1,3 +1,5 @@
+#Requires -Version 7.6
+
 # Shared implementation for the FPF helpers. No upstream code is executed.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
@@ -8,14 +10,6 @@ $script:FpfRequired = @(
 )
 $script:FpfIndexVersion = 2
 $script:FpfFileLimit = 64MB
-
-function Get-FpfIoPath {
-    param([string]$Path)
-    $full = [IO.Path]::GetFullPath($Path)
-    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or $full.StartsWith("\\?\")) { return $full }
-    if ($full.StartsWith("\\")) { return "\\?\UNC\" + $full.Substring(2) }
-    return "\\?\" + $full
-}
 
 function Get-FpfProperty {
     param($Object, [string]$Name, $Default = $null)
@@ -37,7 +31,7 @@ function Get-FpfBytesHash {
             [void]$algorithm.TransformBlock($prefix, 0, $prefix.Length, $prefix, 0)
         }
         [void]$algorithm.TransformFinalBlock($Bytes, 0, $Bytes.Length)
-        return ([BitConverter]::ToString($algorithm.Hash)).Replace("-", "").ToLowerInvariant()
+        return [Convert]::ToHexStringLower($algorithm.Hash)
     }
     finally { $algorithm.Dispose() }
 }
@@ -45,9 +39,8 @@ function Get-FpfBytesHash {
 function Read-FpfBytes {
     param([string]$Path, [long]$Limit = $script:FpfFileLimit)
     Assert-FpfDirectory $Path
-    $ioPath = Get-FpfIoPath $Path
-    if ([IO.File]::GetAttributes($ioPath) -band [IO.FileAttributes]::Directory) { throw "FPF input has an unsupported type." }
-    $stream = [IO.File]::Open($ioPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+    if ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::Directory) { throw "FPF input has an unsupported type." }
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
     try {
         if ($stream.Length -gt $Limit) { throw "FPF input exceeds its size bound." }
         $bytes = [byte[]]::new([int]$stream.Length)
@@ -64,17 +57,7 @@ function Read-FpfBytes {
 
 function Get-FpfHash {
     param([string]$Text)
-    $algorithm = [System.Security.Cryptography.SHA256]::Create()
-    try { return ([BitConverter]::ToString($algorithm.ComputeHash($script:FpfUtf8.GetBytes($Text)))).Replace("-", "").ToLowerInvariant() }
-    finally { $algorithm.Dispose() }
-}
-
-function ConvertTo-FpfArgument {
-    param([AllowEmptyString()][string]$Value)
-    # Quote Windows native argv, including embedded quotes and trailing backslashes.
-    $escaped = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
-    $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
-    return '"' + $escaped + '"'
+    return Get-FpfBytesHash ($script:FpfUtf8.GetBytes($Text))
 }
 
 function Invoke-FpfGit {
@@ -83,12 +66,12 @@ function Invoke-FpfGit {
     if ($null -ne $InputBytes -and $InputBytes.Length -gt 1MB) { throw "FPF Git batch input exceeds its bound." }
     $start = [System.Diagnostics.ProcessStartInfo]::new()
     $start.FileName = (Get-Command git -ErrorAction Stop).Source
-    $nullFile = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { "NUL" } else { "/dev/null" }
+    $nullFile = if ($IsWindows) { "NUL" } else { "/dev/null" }
     $prefix = @("-c", "credential.helper=", "-c", "core.hooksPath=$nullFile", "-c", "core.fsmonitor=false", "-c", "gc.auto=0",
         "-c", "maintenance.auto=false", "-c", "http.followRedirects=false",
         "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.file.allow=always")
     if ($GitDirectory) { $prefix += "--git-dir=$GitDirectory" }
-    $start.Arguments = (($prefix + $Arguments | ForEach-Object { ConvertTo-FpfArgument $_ }) -join " ")
+    foreach ($arg in $prefix + $Arguments) { $start.ArgumentList.Add($arg) }
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardOutput = $true
@@ -110,7 +93,6 @@ function Invoke-FpfGit {
         $outputTask = $process.StandardOutput.BaseStream.CopyToAsync($buffer)
         $errorTask = $process.StandardError.ReadToEndAsync()
         if ($null -ne $InputBytes) {
-            if ($InputBytes.Length -gt 1MB) { throw "FPF Git batch input exceeds its bound." }
             $process.StandardInput.BaseStream.Write($InputBytes, 0, $InputBytes.Length)
             $process.StandardInput.Close()
         }
@@ -141,7 +123,7 @@ function Assert-FpfDirectory {
     $cursor = [System.IO.Path]::GetFullPath($Path)
     while ($cursor) {
         $attributes = $null
-        try { $attributes = [IO.File]::GetAttributes((Get-FpfIoPath $cursor)) }
+        try { $attributes = [IO.File]::GetAttributes($cursor) }
         catch [IO.FileNotFoundException] { }
         catch [IO.DirectoryNotFoundException] { }
         if ($null -ne $attributes) {
@@ -159,16 +141,9 @@ function Read-FpfJson {
     param([string]$Path)
     Assert-FpfDirectory $Path
     if (-not [System.IO.File]::Exists($Path)) { return $null }
-    $value = $script:FpfUtf8.GetString((Read-FpfBytes $Path)) | ConvertFrom-Json
+    $value = $script:FpfUtf8.GetString((Read-FpfBytes $Path)) | ConvertFrom-Json -DateKind String
     if ($null -eq $value -or $null -eq $value.PSObject.Properties["SchemaVersion"] -or $value.SchemaVersion -ne 1) {
         throw "Unsupported or corrupt FPF state. Preserve the cache and inspect it before repair."
-    }
-    # PowerShell 7 may deserialize ISO timestamps into local DateTime values;
-    # Windows PowerShell retains strings. Keep persisted and displayed state in UTC.
-    foreach ($property in $value.PSObject.Properties) {
-        if ($property.Name.EndsWith("Utc") -and ($property.Value -is [DateTime] -or $property.Value -is [DateTimeOffset])) {
-            $property.Value = $property.Value.ToUniversalTime().ToString("o")
-        }
     }
     return $value
 }
@@ -179,11 +154,11 @@ function Write-FpfJson {
     $temporary = $Path + "." + [guid]::NewGuid().ToString("N") + ".tmp"
     try {
         $json = ($Value | ConvertTo-Json -Depth 12) -replace "\r?\n", "`r`n"
-        [System.IO.File]::WriteAllText((Get-FpfIoPath $temporary), $json + "`r`n", $script:FpfUtf8)
+        [System.IO.File]::WriteAllText($temporary, $json + "`r`n", $script:FpfUtf8)
         Move-FpfAtomicFile $temporary $Path
     }
     catch { throw ("FPF atomic state write failed for " + [IO.Path]::GetFileName($Path) + ": " + $_.Exception.Message) }
-    finally { if ([System.IO.File]::Exists((Get-FpfIoPath $temporary))) { [System.IO.File]::Delete((Get-FpfIoPath $temporary)) } }
+    finally { if ([System.IO.File]::Exists($temporary)) { [System.IO.File]::Delete($temporary) } }
 }
 
 function Move-FpfAtomicFile {
@@ -191,8 +166,8 @@ function Move-FpfAtomicFile {
     for ($attempt = 0; $attempt -lt 10; $attempt++) {
         try {
             Assert-FpfDirectory $Path
-            if ([IO.File]::Exists((Get-FpfIoPath $Path))) { [IO.File]::Replace((Get-FpfIoPath $Temporary), (Get-FpfIoPath $Path), [Management.Automation.Language.NullString]::Value) }
-            else { [IO.File]::Move((Get-FpfIoPath $Temporary), (Get-FpfIoPath $Path)) }
+            if ([IO.File]::Exists($Path)) { [IO.File]::Replace($Temporary, $Path, [Management.Automation.Language.NullString]::Value) }
+            else { [IO.File]::Move($Temporary, $Path) }
             return
         }
         catch {
@@ -208,6 +183,7 @@ function Move-FpfAtomicFile {
 
 function Open-FpfLock {
     param([string]$Path, [int]$TimeoutSeconds = 30)
+    Assert-FpfDirectory $Path
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
     do {
         try { return [System.IO.File]::Open($Path, "OpenOrCreate", "ReadWrite", "None") }
@@ -268,9 +244,44 @@ function Get-FpfPolicyHash {
     $parts = foreach ($relative in @("docs/agents/fpf.md", "docs/agents/fpf-profile.md", "docs/agents/fpf-app.md",
             "docs/agents/tools/Fpf.Common.ps1", "docs/agents/tools/Sync-Fpf.ps1", "docs/agents/tools/Read-Fpf.ps1")) {
         $path = Join-Path $RepositoryRoot $relative
-        if ([System.IO.File]::Exists($path)) { $relative + "`n" + $script:FpfUtf8.GetString([System.IO.File]::ReadAllBytes($path)) }
+        Assert-FpfDirectory $path
+        if ([IO.File]::Exists($path)) {
+            # One reviewed policy across Git checkouts with LF or CRLF.
+            $relative + "`n" + ($script:FpfUtf8.GetString((Read-FpfBytes $path)) -replace "\r?\n", "`r`n")
+        }
     }
     return Get-FpfHash ($parts -join "`n")
+}
+
+function Get-FpfRepositoryEdition {
+    param([string]$RepositoryRoot)
+    $edition = Read-FpfJson (Join-Path $RepositoryRoot "docs/agents/fpf-adoption.json")
+    if ($null -eq $edition) { return }
+    if ($edition.Revision -isnot [string] -or $edition.PolicyHash -isnot [string] -or $edition.PolicyHash -cnotmatch '\A[0-9a-f]{64}\z') {
+        throw "Invalid FPF repository adoption record."
+    }
+    Assert-FpfRevision $edition.Revision
+    return $edition
+}
+
+function Set-FpfAdoption {
+    param($Context, $State, [string]$Revision, [string]$PolicyHash, [string]$ReviewNote)
+    # Protect the existing checkout snapshot if writing the new receipt is interrupted.
+    $adoption = $Context.Adoption
+    $prior = $adoption.AcceptedRevision
+    if (-not $prior -or $adoption.CacheRoot -ne $Context.CacheRoot -or $prior -ceq $Revision -or
+        -not (Get-FpfProperty $State.IndexHashes $prior)) { $prior = $null }
+    Set-FpfProperty $State "PendingAcceptanceOldRevision" $prior
+    Set-FpfProperty $State "RetentionRevision" $Revision
+    Write-FpfJson $Context.SourceStatePath $State
+    $adoption.CacheRoot = $Context.CacheRoot
+    $adoption.AcceptedRevision = $Revision
+    $adoption.AcceptedPolicyHash = $PolicyHash
+    $adoption.AcceptedAtUtc = [DateTimeOffset]::UtcNow.ToString("o")
+    $adoption.ReviewNote = $ReviewNote.Trim()
+    Write-FpfJson $Context.AdoptionPath $adoption
+    Set-FpfProperty $State "PendingAcceptanceOldRevision" $null
+    Write-FpfJson $Context.SourceStatePath $State
 }
 
 function Get-FpfSource {
@@ -306,7 +317,7 @@ function Assert-FpfRepository {
 
 function Assert-FpfRevision {
     param([string]$Revision)
-    if ($Revision -cnotmatch '^[0-9a-f]{40}$') { throw "Revision must be a complete lowercase 40-character commit SHA." }
+    if ($Revision -cnotmatch '\A[0-9a-f]{40}\z') { throw "Revision must be a complete lowercase 40-character commit SHA." }
 }
 
 function Get-FpfManifest {
@@ -324,7 +335,7 @@ function Get-FpfManifest {
     $indexPath = Get-FpfIndexPath $Context $Revision
     $bytes = Read-FpfBytes $indexPath
     if ((Get-FpfBytesHash $bytes) -cne $checksum) { throw "FPF index checksum mismatch; use writable Ensure for recovery." }
-    $manifest = $script:FpfUtf8.GetString($bytes) | ConvertFrom-Json
+    $manifest = $script:FpfUtf8.GetString($bytes) | ConvertFrom-Json -DateKind String
     if ($manifest.SchemaVersion -ne 1 -or $manifest.IndexVersion -ne $script:FpfIndexVersion -or
         $manifest.Revision -cne $Revision -or $manifest.Source -cne $source.Source) {
         throw "FPF index identity does not match the selected source."
@@ -550,13 +561,13 @@ function Get-FpfChanges {
 function Write-FpfBytes {
     param([string]$Path, [byte[]]$Bytes)
     Assert-FpfDirectory $Path
-    [void][IO.Directory]::CreateDirectory((Get-FpfIoPath ([IO.Path]::GetDirectoryName($Path))))
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Path))
     $temporary = $Path + "." + [guid]::NewGuid().ToString("N") + ".tmp"
     try {
-        [IO.File]::WriteAllBytes((Get-FpfIoPath $temporary), $Bytes)
+        [IO.File]::WriteAllBytes($temporary, $Bytes)
         Move-FpfAtomicFile $temporary $Path
     }
-    finally { if ([IO.File]::Exists((Get-FpfIoPath $temporary))) { [IO.File]::Delete((Get-FpfIoPath $temporary)) } }
+    finally { if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) } }
 }
 
 function Save-FpfSnapshot {
@@ -633,7 +644,7 @@ function Restore-FpfSnapshots {
 }
 
 function Get-FpfRetainedRevisions {
-    param($State)
+    param($State, [string]$RequestedRevision)
     $keep = [Collections.Generic.List[string]]::new()
     foreach ($pin in @((Get-FpfProperty $State "RetentionRevision"), $State.CandidateRevision)) {
         if ($pin -and -not $keep.Contains($pin)) { Assert-FpfRevision $pin; $keep.Add($pin) }
@@ -648,6 +659,13 @@ function Get-FpfRetainedRevisions {
     $previous = $null
     foreach ($pin in $order) {
         if (-not $keep.Contains($pin) -and (Get-FpfProperty $hashes $pin)) { $previous = $pin }
+    }
+    # A peer may have accepted a different edition since this checkout's last sync.
+    # Use a free slot first, otherwise the requested pin takes the other-edition slot.
+    if ($RequestedRevision -and $RequestedRevision -notin $keep -and $RequestedRevision -cne $previous) {
+        Assert-FpfRevision $RequestedRevision
+        if ($keep.Count -lt 2) { $keep.Add($RequestedRevision) }
+        else { $previous = $RequestedRevision }
     }
     Set-FpfProperty $State "PreviousRevision" $previous
     if ($previous) { Assert-FpfRevision $previous; $keep.Add($previous) }
@@ -664,8 +682,8 @@ function Get-FpfTreePaths {
     param([string]$Path)
     # Check every child before descending; recursive enumeration can follow junctions.
     Assert-FpfDirectory $Path
-    if ([IO.File]::GetAttributes((Get-FpfIoPath $Path)) -band [IO.FileAttributes]::Directory) {
-        foreach ($child in [IO.DirectoryInfo]::new((Get-FpfIoPath $Path)).GetFileSystemInfos()) {
+    if ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::Directory) {
+        foreach ($child in [IO.DirectoryInfo]::new($Path).GetFileSystemInfos()) {
             Get-FpfTreePaths (Join-Path $Path $child.Name)
         }
     }
@@ -673,10 +691,10 @@ function Get-FpfTreePaths {
 }
 
 function Remove-FpfExpiredEditions {
-    param($Context, $State, [switch]$CollectObjects)
+    param($Context, $State, [switch]$CollectObjects, [string]$RequestedRevision)
     $beforePrevious = Get-FpfProperty $State "PreviousRevision"
     $beforePending = Get-FpfProperty $State "PendingAcceptanceOldRevision"
-    $keep = @(Get-FpfRetainedRevisions $State)
+    $keep = @(Get-FpfRetainedRevisions $State $RequestedRevision)
     $targets = [Collections.Generic.List[string]]::new()
     foreach ($relative in @("snapshots", "indexes", "indexes/v2")) {
         $folder = Join-Path $Context.CacheRoot $relative
@@ -733,8 +751,8 @@ function Remove-FpfExpiredEditions {
     if ([IO.File]::Exists($fetchHead)) { [IO.File]::Delete($fetchHead) }
     foreach ($path in $paths) {
         Assert-FpfDirectory $path
-        if ([IO.Directory]::Exists((Get-FpfIoPath $path))) { [IO.Directory]::Delete((Get-FpfIoPath $path), $false) }
-        else { [IO.File]::Delete((Get-FpfIoPath $path)) }
+        if ([IO.Directory]::Exists($path)) { [IO.Directory]::Delete($path, $false) }
+        else { [IO.File]::Delete($path) }
     }
     foreach ($property in $stale) { $hashes.PSObject.Properties.Remove($property.Name) }
     Set-FpfProperty $State "EditionOrder" @(Get-FpfProperty $State "EditionOrder" @() | Where-Object { $_ -in $keep })

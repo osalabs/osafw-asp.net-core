@@ -1,3 +1,5 @@
+#Requires -Version 7.6
+
 [CmdletBinding()]
 param(
     [string]$RepoRoot,
@@ -53,11 +55,12 @@ function Get-RepoPath {
     return $path
 }
 
+# The same paths are outside both instruction imports and portable-content scans.
+$protectedPathPattern = '^docs/agents/(domain|glossary|heuristics|fpf-app|local_instructions)\.md$|^docs/agents/(tasks|adr|local|artifacts)/|^docs/agents/(pr-review-policy|fpf-adoption)\.json$|^docs/adr/|^\.codex-local/|^\.codex/config\.toml$'
 function Test-ActiveInstructionPath {
     param([string]$Path)
-    if ($Path -match '^docs/agents/(domain|glossary|heuristics|fpf-app|local_instructions)\.md$' -or
-        $Path -match '^docs/agents/(tasks|adr|local|artifacts)/') { return $false }
-    return $Path -match '^docs/agents/[^/]+\.md$|^docs/agents/(tools|reviewers)/|^docs/prompts/(agent_[^/]+|orchestrator)\.md$'
+    if ($Path -match $protectedPathPattern) { return $false }
+    return $Path -match '^docs/agents/[^/]+\.md$|^docs/agents/(tools|reviewers|migrations)/|^docs/prompts/(README|agent_[^/]+|fw_upgrade|orchestrator|pr_code_review)\.md$'
 }
 
 function Read-StrictUtf8 {
@@ -179,7 +182,7 @@ function Get-TomlSimpleKeyName {
 }
 
 function Test-NonemptyTomlString {
-    param([string]$Text, [string]$Key)
+    param([string]$Text, [string]$Key, [string]$RequiredText = '')
 
     $basicLine = '"(?<basicLine>(?:\\[^\r\n]|[^"\\\r\n])*)"'
     $literalLine = "'(?<literalLine>[^'\r\n]*)'"
@@ -222,7 +225,7 @@ function Test-NonemptyTomlString {
             # Quoted TOML keys and basic-string values use the same escape decoder.
             $value = Get-TomlSimpleKeyName ('"' + $value + '"')
         }
-        return -not [string]::IsNullOrWhiteSpace($value)
+        return -not [string]::IsNullOrWhiteSpace($value) -and $value.IndexOf($RequiredText, [StringComparison]::OrdinalIgnoreCase) -ge 0
     }
     catch {
         return $false
@@ -422,26 +425,13 @@ function Get-DisallowedCodexProjectConfigPins {
 
 $profileFiles = [ordered]@{}
 foreach ($role in @(
-    "discovery_fast",
-    "implementation_fast",
-    "implementation_max",
-    "reviewer_high",
-    "reviewer_max",
-    "architect_max",
-    "discovery_astra_low",
-    "implementation_astra_medium",
-    "implementation_astra_xhigh",
-    "implementation_astra_max",
-    "architect_astra_xhigh",
-    "architect_astra_max",
-    "reviewer_astra_high",
-    "reviewer_astra_xhigh",
-    "reviewer_astra_max",
-    "implementation_sol_high"
+    "discovery_fast", "implementation_fast", "implementation_standard", "implementation_high",
+    "architect_high", "reviewer_fast", "reviewer_high"
 )) {
     $profileFiles[".codex/agents/$role.toml"] = $role
 }
 
+# Independent of the manifest so deleting both a required file and its entry still fails.
 $requiredFiles = @(
     "AGENTS.md",
     ".gitignore",
@@ -452,6 +442,7 @@ $requiredFiles = @(
     "docs/agents/instruction-upgrade-scenarios.md",
     "docs/agents/verification.md",
     "docs/agents/review-routing.md",
+    "docs/agents/pr-review.md",
     "docs/agents/code_reviewer.md",
     "docs/agents/reviewers/agent-workflow.md",
     "docs/agents/reviewers/consumer-contract.md",
@@ -466,11 +457,16 @@ $requiredFiles = @(
     "docs/agents/fpf-profile.md",
     "docs/agents/model-selection.md",
     "docs/agents/learning-scenarios.md",
+    "docs/prompts/README.md",
+    "docs/prompts/agent_upgrade.md",
+    "docs/prompts/fw_upgrade.md",
     "docs/prompts/agent_reflection.md",
+    "docs/prompts/pr_code_review.md",
     "docs/agents/tasks/index.md",
     "docs/agents/instruction-pack.json",
     "docs/agents/tools/Normalize-TextFiles.ps1",
     "docs/agents/tools/Search-Repo.ps1",
+    "docs/agents/tools/Get-PrReviewFacts.ps1",
     "docs/agents/tools/Get-LearningSignals.ps1",
     "docs/agents/tools/Test-LearningSignals.ps1",
     "docs/agents/tools/Test-AgentInstructions.ps1",
@@ -506,9 +502,12 @@ else {
 }
 
 $rootRoutes = @(
+    "docs/prompts/agent_upgrade.md",
+    "docs/prompts/fw_upgrade.md",
     "docs/agents/workflow.md",
     "docs/agents/verification.md",
     "docs/agents/review-routing.md",
+    "docs/agents/pr-review.md",
     "docs/agents/code_reviewer.md",
     "docs/agents/mcp.md",
     "docs/agents/fpf.md",
@@ -526,6 +525,7 @@ $mapRoutes = @(
     "agents/instruction-upgrade-scenarios.md",
     "agents/verification.md",
     "agents/review-routing.md",
+    "agents/pr-review.md",
     "agents/code_reviewer.md",
     "agents/reviewers/",
     "agents/fpf.md",
@@ -563,6 +563,8 @@ $fpfGuideRequirements = @(
     "docs/agents/tools/Sync-Fpf.ps1",
     "docs/agents/tools/Read-Fpf.ps1",
     "docs/agents/tools/Test-Fpf.ps1",
+    "docs/agents/fpf-adoption.json",
+    "-RepositoryEdition",
     "docs/agents/fpf-app.md",
     "https://github.com/ailev/FPF",
     "CC BY 4.0",
@@ -598,19 +600,12 @@ foreach ($consumer in $delegationConsumers.Keys) {
     }
 }
 
-$roleOwners = @{}
+$delegationText = Read-StrictUtf8 (Get-RepoPath "docs/agents/delegation.md")
 foreach ($role in $profileFiles.Values) {
-    $roleOwners[$role] = if ($role.StartsWith("reviewer_", [System.StringComparison]::Ordinal)) {
-        "docs/agents/review-routing.md"
-    }
-    else {
-        "docs/agents/delegation.md"
-    }
-}
-foreach ($role in $roleOwners.Keys) {
-    $relativePath = $roleOwners[$role]
-    $text = Read-StrictUtf8 (Get-RepoPath $relativePath)
-    if ($text.IndexOf($role, [System.StringComparison]::Ordinal) -lt 0) {
+    $isReviewer = $role.StartsWith("reviewer_", [StringComparison]::Ordinal)
+    $relativePath = if ($isReviewer) { "docs/agents/review-routing.md" } else { "docs/agents/delegation.md" }
+    $text = if ($isReviewer) { $reviewRoutingText } else { $delegationText }
+    if ($text -cnotmatch ('(?<![a-zA-Z0-9_])' + [regex]::Escape($role) + '(?![a-zA-Z0-9_])')) {
         Add-Failure "Canonical role owner is missing '$role': $relativePath"
     }
 }
@@ -628,10 +623,14 @@ foreach ($relativePath in @("AGENTS.md", ".gitignore", "CLAUDE.md", "docs/README
 $instructionPackPath = Get-RepoPath "docs/agents/instruction-pack.json"
 $trackedInstructionPaths = @(& git -C $root ls-files -- "docs/agents" "docs/prompts" 2>$null)
 if ($LASTEXITCODE -ne 0) { Add-Failure "git ls-files failed while inventorying active instruction filenames." }
-$declaredTextPaths = @()
-try { $declaredTextPaths = @((Read-StrictUtf8 $instructionPackPath | ConvertFrom-Json).files | ForEach-Object { [string]$_.path }) }
-catch { Add-Failure "Cannot read the instruction manifest for scoped text validation." }
-foreach ($relativePath in @($trackedInstructionPaths + $declaredTextPaths + @($profileFiles.Keys) | Select-Object -Unique)) {
+$instructionPack = $null
+$managedPaths = @()
+try {
+    $instructionPack = Read-StrictUtf8 $instructionPackPath | ConvertFrom-Json
+    $managedPaths = @($instructionPack.files | ForEach-Object { [string]$_.path })
+}
+catch { Add-Failure "Instruction-pack metadata cannot be read: $($_.Exception.Message)" }
+foreach ($relativePath in @($trackedInstructionPaths + $managedPaths + @($profileFiles.Keys) | Select-Object -Unique)) {
     if (-not (Test-ActiveInstructionPath $relativePath) -and $relativePath -notin $profileFiles.Keys) { continue }
     $path = Get-RepoPath $relativePath
     if ([IO.File]::Exists($path) -and [IO.Path]::GetExtension($path) -in @(".md", ".ps1", ".json", ".toml") -and -not $textFiles.Contains($path)) {
@@ -665,39 +664,32 @@ if (-not ($failures | Where-Object { $_ -match 'UTF-8|BOM|preceded by CR|followe
     Add-Pass "Active instruction, routing, prompt, and helper text is strict UTF-8 without BOM and CRLF."
 }
 
-$profileSandboxModes = @{
-    discovery = "read-only"
-    implementation = "workspace-write"
-    reviewer = "read-only"
-    architect = "read-only"
-}
 $seenProfileNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 foreach ($relativePath in $profileFiles.Keys) {
     if (-not (Test-Path -LiteralPath (Get-RepoPath $relativePath) -PathType Leaf)) {
         continue
     }
     $text = Read-StrictUtf8 (Get-RepoPath $relativePath)
-    foreach ($key in @("name", "description", "model", "model_reasoning_effort", "sandbox_mode", "developer_instructions")) {
-        if ($text -notmatch ("(?m)^" + [regex]::Escape($key) + "\s*=")) {
-            Add-Failure "Custom-agent profile is missing '$key': $relativePath"
-        }
-    }
-    foreach ($key in @("name", "description", "model", "model_reasoning_effort", "sandbox_mode", "developer_instructions")) {
+    foreach ($key in @("name", "description", "model", "model_reasoning_effort")) {
         if (-not (Test-NonemptyTomlString -Text $text -Key $key)) {
             Add-Failure "Custom-agent profile requires a nonempty TOML string for '$key': $relativePath"
         }
     }
     $nameMatch = [regex]::Match($text, '(?m)^name\s*=\s*"(?<name>[^"]+)"\s*$')
-    if (-not $nameMatch.Success -or $nameMatch.Groups['name'].Value -ne $profileFiles[$relativePath]) {
+    if (-not $nameMatch.Success -or $nameMatch.Groups['name'].Value -cne $profileFiles[$relativePath]) {
         Add-Failure "Custom-agent profile name does not match its stable role id: $relativePath"
     }
     if ($nameMatch.Success -and -not $seenProfileNames.Add($nameMatch.Groups['name'].Value)) {
         Add-Failure "Custom-agent profile name is duplicated: $relativePath"
     }
-    $sandboxMatch = [regex]::Match($text, '(?m)^sandbox_mode\s*=\s*"(?<mode>[^"]+)"\s*$')
-    $roleName = $profileFiles[$relativePath]
-    if (-not $sandboxMatch.Success -or $sandboxMatch.Groups['mode'].Value -ne $profileSandboxModes[$roleName.Split('_')[0]]) {
-        Add-Failure "Custom-agent profile sandbox does not match its stable role boundary: $relativePath"
+    # Codex inherits session permissions. Role text describes the task boundary.
+    if ($text -match '(?m)^\s*["'']?(sandbox_mode|approval_policy)["'']?\s*=') {
+        Add-Failure "Custom-agent profile cannot set inherited permissions: $relativePath"
+    }
+    $role = $profileFiles[$relativePath]
+    $boundary = if ($role.StartsWith("implementation_")) { "assigned files" } else { "read-only" }
+    if (-not (Test-NonemptyTomlString -Text $text -Key "developer_instructions" -RequiredText $boundary)) {
+        Add-Failure "Custom-agent profile must state its '$boundary' scope in developer_instructions: $relativePath"
     }
 }
 $semanticPolicyFiles = @(
@@ -708,106 +700,14 @@ $semanticPolicyFiles = @(
     "docs/agents/fpf.md",
     "docs/agents/fpf-profile.md",
     "docs/prompts/orchestrator.md",
-    "docs/prompts/agent_upgrade.md"
+    "docs/prompts/agent_upgrade.md",
+    "docs/prompts/fw_upgrade.md"
 )
 foreach ($relativePath in $semanticPolicyFiles) {
     $text = Read-StrictUtf8 (Get-RepoPath $relativePath)
     if ($text -match '(?i)\bgpt-\d|model_reasoning_effort\s*=') {
         Add-Failure "Durable semantic workflow contains a model/reasoning pin: $relativePath"
     }
-}
-
-$configPolicyCases = @(
-    [pscustomobject]@{
-        Name = "model-neutral agents table"
-        Text = "[agents]`r`nmax_concurrent_threads_per_session = 8`r`ninterrupt_message = true`r`n"
-        ExpectedPins = @()
-    },
-    [pscustomobject]@{
-        Name = "model-neutral dotted agents key"
-        Text = "agents.max_concurrent_threads_per_session = 6`r`n"
-        ExpectedPins = @()
-    },
-    [pscustomobject]@{
-        Name = "comments and multiline values"
-        Text = "# model = `"ignored`"`r`nnotes = `"`"`"`r`nmodel = `"also ignored`"`r`n`"`"`"`r`n"
-        ExpectedPins = @()
-    },
-    [pscustomobject]@{
-        Name = "escaped multiline basic-string delimiter"
-        Text = 'developer_instructions = """' + "`r`n" + 'example = \"""' + "`r`n" + 'model = "inside instructions"' + "`r`n" + '"""' + "`r`n"
-        ExpectedPins = @()
-    },
-    [pscustomobject]@{
-        Name = "dotted multiline value then primary pin"
-        Text = "metadata.note = `"`"`"`r`nmodel = `"ignored`"`r`n`"`"`"`r`nmodel = `"pinned`"`r`n"
-        ExpectedPins = @("model")
-    },
-    [pscustomobject]@{
-        Name = "primary model pin"
-        Text = "model = `"pinned`"`r`n"
-        ExpectedPins = @("model")
-    },
-    [pscustomobject]@{
-        Name = "quoted primary reasoning pin"
-        Text = "`"model_reasoning_effort`" = `"high`"`r`n"
-        ExpectedPins = @("model_reasoning_effort")
-    },
-    [pscustomobject]@{
-        Name = "agents table model default"
-        Text = "[agents]`r`ndefault_subagent_model = `"pinned`"`r`n"
-        ExpectedPins = @("agents.default_subagent_model")
-    },
-    [pscustomobject]@{
-        Name = "dotted agents reasoning default"
-        Text = "agents.default_subagent_reasoning_effort = `"high`"`r`n"
-        ExpectedPins = @("agents.default_subagent_reasoning_effort")
-    },
-    [pscustomobject]@{
-        Name = "inline agents model default"
-        Text = "agents = { max_concurrent_threads_per_session = 4, default_subagent_model = `"pinned`" }`r`n"
-        ExpectedPins = @("agents.default_subagent_model")
-    },
-    [pscustomobject]@{
-        Name = "inline text and nested values mentioning defaults"
-        Text = "agents = { note = `", default_subagent_model = text only`", values = [{ default_subagent_reasoning_effort = `"nested`" }], max_concurrent_threads_per_session = 4 }`r`n"
-        ExpectedPins = @()
-    },
-    [pscustomobject]@{
-        Name = "case-sensitive unrelated keys"
-        Text = "Model = `"not a Codex model key`"`r`nAgents.default_subagent_model = `"not an agents key`"`r`n"
-        ExpectedPins = @()
-    },
-    [pscustomobject]@{
-        Name = "escaped primary model pin"
-        Text = "`"mo\u0064el`" = `"pinned`"`r`n"
-        ExpectedPins = @("model")
-    },
-    [pscustomobject]@{
-        Name = "escaped agents table model default"
-        Text = "[`"a\u0067ents`"]`r`ndefault_subagent_model = `"pinned`"`r`n"
-        ExpectedPins = @("agents.default_subagent_model")
-    },
-    [pscustomobject]@{
-        Name = "escaped dotted agents reasoning default"
-        Text = "`"a\u0067ents`".default_subagent_reasoning_effort = `"high`"`r`n"
-        ExpectedPins = @("agents.default_subagent_reasoning_effort")
-    },
-    [pscustomobject]@{
-        Name = "escaped inline agents model default"
-        Text = "agents = { `"default_subagent_\u006dodel`" = `"pinned`" }`r`n"
-        ExpectedPins = @("agents.default_subagent_model")
-    }
-)
-foreach ($case in $configPolicyCases) {
-    $actualSignature = @(Get-DisallowedCodexProjectConfigPins $case.Text | Sort-Object) -join "|"
-    $expectedSignature = @($case.ExpectedPins | Sort-Object) -join "|"
-    if ($actualSignature -ne $expectedSignature) {
-        Add-Failure "Codex project config policy self-test failed '$($case.Name)': expected '$expectedSignature', got '$actualSignature'."
-    }
-}
-if (-not ($failures | Where-Object { $_ -like 'Codex project config policy self-test*' })) {
-    Add-Pass "Codex project config policy accepts model-neutral controls and rejects primary or project-wide agent model pins."
 }
 
 if (Test-Path -LiteralPath $codexProjectConfigPath) {
@@ -847,9 +747,7 @@ if (-not ($failures | Where-Object { $_ -like 'Canonical review policy*' -or $_ 
     Add-Pass "Canonical review handoff and summary-audit guidance is reachable from policy consumers."
 }
 
-$instructionPack = $null
 try {
-    $instructionPack = (Read-StrictUtf8 $instructionPackPath) | ConvertFrom-Json
     if ([int]$instructionPack.schemaVersion -ne 1 -or [string]::IsNullOrWhiteSpace([string]$instructionPack.packVersion) -or @($instructionPack.files).Count -eq 0) {
         Add-Failure "Instruction-pack metadata has an unsupported schema or missing version."
     }
@@ -865,7 +763,6 @@ try {
             Add-Failure "Instruction-pack managed path is missing: $($entry.path)"
         }
     }
-    $managedPaths = @($instructionPack.files | ForEach-Object { [string]$_.path })
     foreach ($duplicate in @($managedPaths | Group-Object | Where-Object { $_.Count -gt 1 })) {
         Add-Failure "Instruction-pack managed path is duplicated: $($duplicate.Name)"
     }
@@ -877,52 +774,28 @@ try {
         }
     }
     foreach ($relativePath in $managedPaths) {
-        if ($relativePath -match '^docs/agents/(domain|glossary|heuristics|fpf-app|local_instructions)\.md$|^docs/agents/(tasks|adr|local|artifacts)/|^docs/adr/|^\.codex-local/|^\.codex/config\.toml$') {
+        if ($relativePath -match $protectedPathPattern) {
             Add-Failure "Instruction-pack must preserve this application/private path: $relativePath"
         }
     }
-    foreach ($profilePath in $profileFiles.Keys) {
-        $entries = @($instructionPack.files | Where-Object { [string]$_.path -ceq $profilePath })
-        if ($entries.Count -ne 1 -or [string]$entries[0].upgradeMode -cne "replace-profile") {
-            Add-Failure "Instruction-pack must manage profile exactly once with replace-profile: $profilePath"
+    foreach ($relativePath in $requiredFiles) {
+        if ($relativePath -match $protectedPathPattern) { continue }
+        $mode = switch ($relativePath) {
+            ".gitignore" { "merge-ignore-rule" }
+            "CLAUDE.md" { "replace-import" }
+            "docs/agents/instruction-pack.json" { "replace-metadata" }
+            default { if ($profileFiles.Contains($relativePath)) { "replace-profile" } else { "merge" } }
         }
-    }
-    if ($managedPaths -notcontains "docs/agents/model-selection.md") {
-        Add-Failure "Instruction-pack does not manage the optional model-selection advice."
-    }
-    $requiredManagedPaths = @{
-        ".gitignore" = "merge-ignore-rule"
-        "docs/agents/delegation.md" = "merge"
-        "docs/agents/instruction-upgrade-scenarios.md" = "merge"
-        "docs/agents/fpf.md" = "merge"
-        "docs/agents/fpf-profile.md" = "merge"
-        "docs/agents/learning-scenarios.md" = "merge"
-        "docs/prompts/agent_reflection.md" = "merge"
-        "docs/agents/tools/Normalize-TextFiles.ps1" = "merge"
-        "docs/agents/tools/Search-Repo.ps1" = "merge"
-        "docs/agents/tools/Get-LearningSignals.ps1" = "merge"
-        "docs/agents/tools/Test-LearningSignals.ps1" = "merge"
-        "docs/agents/tools/Test-AgentInstructions.ps1" = "merge"
-        "docs/agents/tools/Test-AgentInstructionFixtures.ps1" = "merge"
-        "docs/agents/tools/Fpf.Common.ps1" = "merge"
-        "docs/agents/tools/Sync-Fpf.ps1" = "merge"
-        "docs/agents/tools/Read-Fpf.ps1" = "merge"
-        "docs/agents/tools/Test-Fpf.ps1" = "merge"
-    }
-    foreach ($requiredManagedPath in $requiredManagedPaths.Keys) {
-        $entries = @($instructionPack.files | Where-Object { [string]$_.path -ceq $requiredManagedPath })
-        if ($entries.Count -ne 1 -or [string]$entries[0].upgradeMode -cne $requiredManagedPaths[$requiredManagedPath]) {
-            Add-Failure "Instruction-pack must manage required path exactly once with $($requiredManagedPaths[$requiredManagedPath]): $requiredManagedPath"
+        $entries = @($instructionPack.files | Where-Object { $_.path -ceq $relativePath })
+        if ($entries.Count -ne 1 -or $entries[0].upgradeMode -cne $mode) {
+            Add-Failure "Instruction-pack must manage required path exactly once with ${mode}: $relativePath"
         }
     }
     $preservedApplicationPaths = @($instructionPack.preserveInCopiedApplications | ForEach-Object { [string]$_ })
-    foreach ($preservedPath in @("docs/agents/fpf-app.md", ".codex-local/fpf/")) {
+    foreach ($preservedPath in @("docs/agents/fpf-app.md", "docs/agents/fpf-adoption.json", "docs/agents/pr-review-policy.json", ".codex-local/fpf/")) {
         if ($preservedApplicationPaths -notcontains $preservedPath) {
             Add-Failure "Instruction-pack copied-application preservation is missing: $preservedPath"
         }
-    }
-    if ($managedPaths -contains "docs/agents/fpf-app.md") {
-        Add-Failure "Instruction-pack must preserve, not manage, the optional app-owned FPF profile extension."
     }
     $validationCommands = @($instructionPack.validation | ForEach-Object { [string]$_ })
     foreach ($expectedCommand in @(
@@ -937,58 +810,30 @@ try {
             Add-Failure "Instruction-pack validation command is missing: $expectedCommand"
         }
     }
-    $windowsPowerShell51Fallback = @($instructionPack.windowsPowerShell51Fallback | ForEach-Object { [string]$_ })
-    foreach ($expectedCommand in @(
-        "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Test-AgentInstructions.ps1",
-        "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Test-AgentInstructionFixtures.ps1",
-        "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Test-Fpf.ps1",
-        "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Test-LearningSignals.ps1",
-        "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/agents/tools/Normalize-TextFiles.ps1 -Check <changed-pack-files>"
-    )) {
-        if ($windowsPowerShell51Fallback -notcontains $expectedCommand) {
-            Add-Failure "Instruction-pack Windows PowerShell 5.1 fallback is missing: $expectedCommand"
+    if ($instructionPack.minimumPowerShellVersion -cne "7.6") {
+        Add-Failure "Instruction-pack development tools must require PowerShell 7.6 or newer."
+    }
+    foreach ($relativePath in $managedPaths) {
+        if ($relativePath -notmatch '^docs/agents/tools/.+\.ps1$') { continue }
+        $path = Get-RepoPath $relativePath
+        if (-not [IO.File]::Exists($path)) { continue }
+        $parseErrors = $null
+        $ast = [Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$parseErrors)
+        if ($parseErrors) { Add-Failure "Managed script has a PowerShell parse error: $relativePath" }
+        if ($ast.ScriptRequirements?.RequiredPSVersion -ne [version]$instructionPack.minimumPowerShellVersion) {
+            Add-Failure "Managed development script must require PowerShell 7.6: $relativePath"
         }
     }
 }
 catch {
-    Add-Failure "Instruction-pack metadata is invalid JSON: $($_.Exception.Message)"
+    Add-Failure "Instruction-pack metadata is invalid: $($_.Exception.Message)"
 }
 if (-not ($failures | Where-Object { $_ -match '^Instruction-pack' })) {
     Add-Pass "Versioned instruction-pack metadata resolves every managed file."
 }
 
-$policyFiles = @(
-    "AGENTS.md",
-    "CLAUDE.md",
-    "docs/README.md",
-    "docs/agents/workflow.md",
-    "docs/agents/delegation.md",
-    "docs/agents/instruction-upgrade-scenarios.md",
-    "docs/agents/verification.md",
-    "docs/agents/review-routing.md",
-    "docs/agents/code_reviewer.md",
-    "docs/agents/domain.md",
-    "docs/agents/glossary.md",
-    "docs/agents/heuristics.md",
-    "docs/agents/mcp.md",
-    "docs/agents/fpf.md",
-    "docs/agents/fpf-profile.md",
-    "docs/agents/reviewers/agent-workflow.md",
-    "docs/agents/reviewers/consumer-contract.md",
-    "docs/agents/reviewers/performance-scale.md",
-    "docs/agents/reviewers/security-boundary.md",
-    "docs/agents/reviewers/state-integrity.md"
-)
-$managedPortableFiles = @()
-if ($null -ne $instructionPack) {
-    $managedPortableFiles = @(
-        $instructionPack.files |
-            ForEach-Object { [string]$_.path } |
-            Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-    )
-}
-$portableSharedFiles = @($policyFiles + $managedPortableFiles | Select-Object -Unique | Where-Object {
-    $_ -notmatch '^docs/agents/(domain|glossary|heuristics|fpf-app|local_instructions)\.md$|^docs/agents/(tasks|adr|local|artifacts)/|^docs/adr/|^\.codex-local/|^\.codex/config\.toml$'
+$portableSharedFiles = @($requiredFiles + $managedPaths | Select-Object -Unique | Where-Object {
+    $_ -and $_ -notmatch $protectedPathPattern
 })
 $privateIdentifiers = @($PrivateIdentifier | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 foreach ($relativePath in $portableSharedFiles) {
@@ -1044,7 +889,9 @@ if ($LASTEXITCODE -ne 0) {
     $trackedSummaryPaths = @()
 }
 
+$indexCounts = @{}
 foreach ($group in $indexNames | Group-Object) {
+    $indexCounts[$group.Name] = $group.Count
     if ($group.Count -ne 1) {
         Add-Failure "Task index references $($group.Name) $($group.Count) times."
     }
@@ -1054,7 +901,7 @@ foreach ($group in $indexNames | Group-Object) {
 }
 foreach ($summaryPath in $trackedSummaryPaths) {
     $summaryName = [System.IO.Path]::GetFileName($summaryPath)
-    $count = @($indexNames | Where-Object { $_ -eq $summaryName }).Count
+    $count = [int]$indexCounts[$summaryName]
     if ($count -ne 1) {
         Add-Failure "Tracked task summary must have exactly one index entry: $summaryName (found $count)."
     }

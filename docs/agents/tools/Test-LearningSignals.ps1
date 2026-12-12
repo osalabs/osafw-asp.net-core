@@ -1,9 +1,11 @@
+#Requires -Version 7.6
+
 <#
 .SYNOPSIS
 Tests the public learning-signal CLI using disposable local Git fixtures.
 .DESCRIPTION
-Run in PowerShell 7 and Windows PowerShell 5.1. No network, configured database,
-real repository mutation, or model invocation. Failed fixtures are retained.
+No network, configured database, real repository mutation, or model invocation.
+Failed fixtures are retained.
 #>
 [CmdletBinding()]
 param([switch]$KeepArtifacts)
@@ -13,11 +15,9 @@ $ErrorActionPreference = "Stop"
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../../.."))
 $fixture = Join-Path $repoRoot ("artifacts/learning-tests-" + [guid]::NewGuid().ToString("N"))
-$shellPath = (Get-Process -Id $PID).Path
 $collector = Join-Path $PSScriptRoot "Get-LearningSignals.ps1"
 $passed = 0
 $isSucceeded = $false
-$newline = [string][char]10
 
 function Assert-LearningTest {
     param([bool]$Condition, [string]$Name)
@@ -34,7 +34,7 @@ function Write-LearningFixture {
 
     $path = Join-Path $script:fixture $RelativePath
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
-    [IO.File]::WriteAllText($path, ($Text -replace '\r?\n', ([string][char]13 + [char]10)), $script:utf8)
+    [IO.File]::WriteAllText($path, ($Text -replace '\r?\n', "`r`n"), $script:utf8)
 }
 
 function Invoke-FixtureGit {
@@ -44,19 +44,17 @@ function Invoke-FixtureGit {
     if ($LASTEXITCODE -ne 0) {
         throw "Fixture Git failed: $($result -join ' ')"
     }
-    return ($result -join $script:newline).Trim()
+    return ($result -join "`n").Trim()
 }
 
 function Invoke-LearningCollector {
     param([string[]]$Arguments, [int]$ExpectedExit = 0)
 
     $info = [Diagnostics.ProcessStartInfo]::new()
-    $info.FileName = $script:shellPath
-    $argv = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $script:collector,
+    $info.FileName = [Environment]::ProcessPath
+    $argv = @("-NoProfile", "-File", $script:collector,
         "-RepositoryRoot", $script:fixture) + $Arguments
-    $info.Arguments = ($argv | ForEach-Object {
-        '"' + [regex]::Replace([regex]::Replace($_, '(\\*)"', '$1$1\"'), '(\\+)$', '$1$1') + '"'
-    }) -join " "
+    foreach ($arg in $argv) { $info.ArgumentList.Add($arg) }
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.RedirectStandardOutput = $true
@@ -99,7 +97,7 @@ try {
     [void](Invoke-FixtureGit @("commit", "--quiet", "-m", "Create baseline"))
     $baseline = Invoke-FixtureGit @("rev-parse", "HEAD")
 
-    $unicode = "caf" + [char]0xE9 + " " + [char]::ConvertFromUtf32(0x1F680)
+    $unicode = "café 🚀"
     $ticks = ([string][char]96) * 3
     $goodText = @(
         "# Completed task",
@@ -113,12 +111,12 @@ try {
         "- Learning signal: Tilde example must be ignored.",
         "~~~",
         "    - Learning signal: Indented code must be ignored."
-    ) -join $newline
+    ) -join "`n"
     Write-LearningFixture "docs/agents/tasks/summary-a.md" $goodText
     Write-LearningFixture "docs/agents/tasks/summary-budget.md" ("- Learning signal: " + ("b" * 800))
     Write-LearningFixture "docs/agents/tasks/summary-large.md" ("x" * 65537)
     Write-LearningFixture "docs/agents/tasks/summary-long.md" ("- Learning signal: " + ("x" * 999) + [char]::ConvertFromUtf32(0x1F680) + "tail")
-    Write-LearningFixture "docs/agents/tasks/summary-many.md" ((1..4 | ForEach-Object { "- Learning signal: Observation $_; evidence: fixture." }) -join $newline)
+    Write-LearningFixture "docs/agents/tasks/summary-many.md" ((1..4 | ForEach-Object { "- Learning signal: Observation $_; evidence: fixture." }) -join "`n")
     Write-LearningFixture "docs/agents/tasks/summary-modified.md" '- Learning signal: $(throw "must never execute") is untrusted note text.'
     Write-LearningFixture "docs/agents/tasks/summary-none.md" ((@(
         "# Ordinary task",
@@ -126,7 +124,7 @@ try {
         "- Learning signal: None.",
         "- Learning signal: No new signals.",
         "- Learning signals: Wrong marker."
-    )) -join $newline)
+    )) -join "`n")
     Write-LearningFixture "docs/agents/tasks/other.md" "- Learning signal: Wrong filename."
     Write-LearningFixture "docs/other/summary-outside.md" "- Learning signal: Wrong directory."
     [void](Invoke-FixtureGit @("add", "."))

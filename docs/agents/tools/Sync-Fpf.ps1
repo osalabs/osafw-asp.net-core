@@ -1,9 +1,12 @@
+#Requires -Version 7.6
+
 <#
 .SYNOPSIS
 Refreshes the ignored FPF source cache or records a reviewed edition.
 .DESCRIPTION
 Only writable Ensure fetches, migrates, repairs or prunes. Status, Select and
 Ensure -Offline use local files without Git or writes. Accept validates local files.
+Ensure -RepositoryEdition installs only the revision reviewed with this repository policy.
 #>
 [CmdletBinding()]
 param(
@@ -14,13 +17,15 @@ param(
     [string]$SourcePath,
     [switch]$Force,
     [switch]$Offline,
-    [switch]$LocalCache
+    [switch]$LocalCache,
+    [switch]$RepositoryEdition
 )
 . (Join-Path $PSScriptRoot "Fpf.Common.ps1")
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 $checkoutLock = $null; $cacheLock = $null
 try {
+    if ($RepositoryEdition -and ($Action -ne "Ensure" -or $Offline)) { throw "RepositoryEdition requires writable Ensure." }
     if (($Offline -or $Force -or $SourcePath) -and $Action -ne "Ensure") { throw "Offline, Force and SourcePath apply only to Ensure." }
     if ($Offline -and ($Force -or $SourcePath)) { throw "Offline only inspects existing state; omit Force and SourcePath." }
     if ($Action -in @("Accept", "Select")) { Assert-FpfRevision $Revision }
@@ -53,6 +58,18 @@ try {
         }
     }
     $source = Read-FpfJson $context.SourceStatePath
+    $policyHash = Get-FpfPolicyHash $context.RepositoryRoot
+    $edition = Get-FpfRepositoryEdition $context.RepositoryRoot
+    $repositoryPin = Get-FpfProperty $edition "Revision"
+    $matchesPolicy = $null -ne $edition -and $edition.PolicyHash -ceq $policyHash
+    $installPin = $null
+    if ($RepositoryEdition) {
+        if (-not $matchesPolicy) { throw "Missing repository adoption or changed FPF policy. Review compatibility before syncing." }
+        if ($null -ne $source -and $source.Source -cne (Get-FpfSource $SourcePath)) {
+            throw "Repository adoption requires the public FPF source or an explicitly matching local seed."
+        }
+        $installPin = $repositoryPin
+    }
     if ($isEnsure) {
         if ($null -eq $source) {
             if (Test-Path -LiteralPath $context.GitDirectory) { throw "Unowned corpus.git exists; do not overwrite it." }
@@ -69,8 +86,15 @@ try {
         }
         $now = [DateTimeOffset]::UtcNow
         $due = $true
-        if ($source.LastAttemptUtc) {
-            $age = $now - [DateTimeOffset]::Parse($source.LastAttemptUtc, [Globalization.CultureInfo]::InvariantCulture)
+        $lastAttempt = $source.LastAttemptUtc
+        if ($RepositoryEdition) {
+            # A newly pulled revision must be reachable even after today's main check.
+            $lastAttempt = if ((Get-FpfProperty $source "RepositoryAttemptRevision") -ceq $installPin) {
+                Get-FpfProperty $source "RepositoryAttemptUtc"
+            }
+        }
+        if ($lastAttempt) {
+            $age = $now - [DateTimeOffset]::Parse($lastAttempt, [Globalization.CultureInfo]::InvariantCulture)
             $due = $age.TotalHours -ge 24 -or $age.TotalSeconds -lt 0
         }
         $didFetch = $false
@@ -78,8 +102,21 @@ try {
         try {
             # Recovery is local and may be necessary even inside the fetch throttle.
             Restore-FpfSnapshots $context $source
-            if ($Force -or $due) {
-                $source.LastAttemptUtc = $now.ToString("o")
+            if ($RepositoryEdition -and (Get-FpfProperty (Get-FpfProperty $source "IndexHashes") $installPin)) {
+                if (-not $source.CandidateRevision) {
+                    $source.CandidateRevision = $installPin
+                    Write-FpfJson $context.SourceStatePath $source
+                }
+                $checkResult = "cached"
+            }
+            elseif ($Force -or $due) {
+                $ref = "refs/heads/main"
+                if ($RepositoryEdition) {
+                    $ref = $installPin
+                    Set-FpfProperty $source "RepositoryAttemptRevision" $installPin
+                    Set-FpfProperty $source "RepositoryAttemptUtc" $now.ToString("o")
+                }
+                else { $source.LastAttemptUtc = $now.ToString("o") }
                 Write-FpfJson $context.SourceStatePath $source
                 if (-not [IO.File]::Exists((Join-Path $context.GitDirectory "HEAD"))) {
                     if ($source.CandidateRevision) { throw "The existing FPF repository is incomplete; preserve it for repair." }
@@ -90,31 +127,53 @@ try {
                 $didFetch = $true
                 [void](Invoke-FpfGit -GitDirectory $context.GitDirectory -Arguments @(
                     "-c", "fetch.fsckObjects=true", "fetch", "--depth=1", "--no-tags", "--no-recurse-submodules",
-                    $source.Source, "+refs/heads/main:refs/fpf/incoming"))
+                    $source.Source, "+${ref}:refs/fpf/incoming"))
                 $fetchedRevision = (Invoke-FpfGit -GitDirectory $context.GitDirectory -Arguments @("rev-parse", "refs/fpf/incoming^{commit}")).Output.Trim()
                 Assert-FpfRevision $fetchedRevision
+                if ($RepositoryEdition -and $fetchedRevision -cne $installPin) { throw "Fetched FPF commit differs from repository adoption." }
                 try { [void](Get-FpfManifest $context $fetchedRevision -VerifyFiles) }
                 catch { Save-FpfSnapshot $context $source $fetchedRevision }
                 $order = @(Get-FpfProperty $source "EditionOrder" @() | Where-Object { $_ -cne $fetchedRevision })
                 Set-FpfProperty $source "EditionOrder" @($order + $fetchedRevision)
-                $source.CandidateRevision = $fetchedRevision
-                $source.RejectedRevision = $null
-                $source.LastSuccessUtc = [DateTimeOffset]::UtcNow.ToString("o")
-                $source.LastError = $null
+                if (-not $RepositoryEdition) {
+                    $source.CandidateRevision = $fetchedRevision
+                    $source.RejectedRevision = $null
+                    $source.LastSuccessUtc = [DateTimeOffset]::UtcNow.ToString("o")
+                    $source.LastError = $null
+                }
+                else {
+                    if (-not $source.CandidateRevision) { $source.CandidateRevision = $fetchedRevision }
+                    Set-FpfProperty $source "RepositoryAttemptRevision" $null
+                }
                 $checkResult = "checked"
                 Write-FpfJson $context.SourceStatePath $source
             }
+            elseif ($RepositoryEdition) { throw "Repository edition unavailable after a recent attempt. Retry later or use -Force." }
             else { $checkResult = "throttled" }
         }
         catch {
+            if ($RepositoryEdition) { throw }
             $source.LastError = $_.Exception.Message
             $source.RejectedRevision = $fetchedRevision
             $checkResult = "failed"
             Write-FpfJson $context.SourceStatePath $source
         }
+        if ($RepositoryEdition) {
+            # Publish the reviewed receipt before pruning. A failed swap leaves
+            # the calling checkout's prior snapshot available, even in a full cache.
+            $current = Get-FpfRepositoryEdition $context.RepositoryRoot
+            if ($null -eq $current -or $current.Revision -cne $installPin -or $current.PolicyHash -cne $policyHash -or
+                (Get-FpfPolicyHash $context.RepositoryRoot) -cne $policyHash) { throw "FPF policy or adoption changed during sync. Retry." }
+            $local = $context.Adoption
+            if ($local.AcceptedRevision -cne $installPin -or $local.AcceptedPolicyHash -cne $policyHash -or
+                $local.CacheRoot -ne $context.CacheRoot -or $didFetch) {
+                [void](Get-FpfManifest $context $installPin -VerifyFiles)
+                Set-FpfAdoption $context $source $installPin $policyHash "Applied the reviewed edition from docs/agents/fpf-adoption.json."
+            }
+        }
         try {
             if ([IO.File]::Exists((Join-Path $context.GitDirectory "HEAD"))) {
-                Remove-FpfExpiredEditions $context $source -CollectObjects:$didFetch
+                Remove-FpfExpiredEditions $context $source -CollectObjects:$didFetch -RequestedRevision $installPin
             }
         }
         catch {
@@ -124,7 +183,6 @@ try {
         }
     }
 
-    $policyHash = Get-FpfPolicyHash $context.RepositoryRoot
     $accepted = $null; $candidate = $null; $selected = $null; $unavailableAccepted = $null
     $isMigrationRequired = $null -ne $source -and (Get-FpfProperty $source "IndexVersion" 0) -ne $script:FpfIndexVersion
     if ($null -ne $context.Adoption -and $context.Adoption.AcceptedRevision) {
@@ -134,9 +192,10 @@ try {
         else { $unavailableAccepted = $pin }
     }
     if ($null -ne $source -and $source.CandidateRevision -and -not $isMigrationRequired) {
-        $candidate = Get-FpfManifest $context $source.CandidateRevision -VerifyFiles
+        $candidate = if ($null -ne $accepted -and $accepted.Revision -ceq $source.CandidateRevision) { $accepted }
+            else { Get-FpfManifest $context $source.CandidateRevision -VerifyFiles }
     }
-    if ($isEnsure -and $checkResult -ne "failed" -and $null -ne $candidate -and $null -eq $unavailableAccepted -and
+    if ($isEnsure -and -not $RepositoryEdition -and $checkResult -ne "failed" -and $null -ne $candidate -and $null -eq $unavailableAccepted -and
         (-not [IO.File]::Exists($context.AdoptionPath) -or $context.Adoption.CacheRoot -ne $context.CacheRoot)) {
         $context.Adoption.CacheRoot = $context.CacheRoot
         Write-FpfJson $context.AdoptionPath $context.Adoption
@@ -145,23 +204,12 @@ try {
         if ($null -eq $candidate -or $Revision -cne $candidate.Revision) {
             throw "The reviewed revision is no longer the current validated candidate; inspect Status before accepting."
         }
-        # Temporarily protect interrupted adoption without replacing the most recent
-        # other edition. Later refresh still obeys the cache-wide three-edition cap.
-        $oldAdoption = if ($null -ne $accepted -and $context.Adoption.CacheRoot -eq $context.CacheRoot -and
-            $accepted.Revision -cne $Revision) { $accepted.Revision } else { $null }
-        Set-FpfProperty $source "PendingAcceptanceOldRevision" $oldAdoption
-        Set-FpfProperty $source "RetentionRevision" $Revision
-        Write-FpfJson $context.SourceStatePath $source
-        $context.Adoption.CacheRoot = $context.CacheRoot
-        $context.Adoption.AcceptedRevision = $Revision
-        $context.Adoption.AcceptedPolicyHash = $policyHash
-        $context.Adoption.AcceptedAtUtc = [DateTimeOffset]::UtcNow.ToString("o")
-        $context.Adoption.ReviewNote = $ReviewNote.Trim()
-        Write-FpfJson $context.AdoptionPath $context.Adoption
-        Set-FpfProperty $source "PendingAcceptanceOldRevision" $null
-        Write-FpfJson $context.SourceStatePath $source
+        Set-FpfAdoption $context $source $Revision $policyHash $ReviewNote
         $accepted = $candidate
         $unavailableAccepted = $null
+    }
+    if ($RepositoryEdition -and ($null -eq $accepted -or $accepted.Revision -cne $installPin)) {
+        throw "Repository sync did not retain the reviewed FPF edition."
     }
     if ($Action -eq "Select") { $selected = Get-FpfManifest $context $Revision -VerifyFiles }
     elseif ($null -ne $accepted) { $selected = $accepted }
@@ -183,6 +231,8 @@ try {
         RejectedRevision = $(if ($null -ne $source) { $source.RejectedRevision } else { $null })
         LastAttemptUtc = $(if ($null -ne $source) { $source.LastAttemptUtc } else { $null })
         LastSuccessUtc = $(if ($null -ne $source) { $source.LastSuccessUtc } else { $null })
+        RepositoryRevision = $repositoryPin; RepositoryPolicyMatches = $matchesPolicy
+        RepositorySyncRequired = ($matchesPolicy -and ($null -eq $accepted -or $accepted.Revision -cne $repositoryPin -or $policyChanged))
         PolicyHash = $policyHash; PolicyChanged = $policyChanged; ReviewRequired = $reviewRequired
         IndexVersion = (Get-FpfProperty $source "IndexVersion" 1); MigrationRequired = $isMigrationRequired
         CleanupPending = (Get-FpfProperty $source "CleanupPending" $false)

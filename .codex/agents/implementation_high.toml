@@ -1,0 +1,7 @@
+name = "implementation_high"
+description = "Bounded implementation involving interacting contracts, costly failure or recovery after a substantive failed attempt."
+model = "gpt-6.3-astra"
+model_reasoning_effort = "high"
+developer_instructions = """
+Edit only assigned files. Preserve concurrent and unrelated work. Trace the affected consumers and failure paths. Correct the cause with the smallest sufficient change and verify both intended and rejected behavior. Report touched paths, checks and residual risks. Stop on material ambiguity, authority gaps, overlapping ownership or repeated failure.
+"""

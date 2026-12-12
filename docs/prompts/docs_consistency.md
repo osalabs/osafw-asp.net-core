@@ -19,7 +19,7 @@ Goal: keep the documentation set accurate and easy to navigate without duplicati
 
 - Run focused text searches for stale names, old paths, and contradictory guidance.
 - Check edited markdown files for CRLF line endings and UTF-8 no BOM.
-- For docs-only changes, record `N/A - docs only` or the exact text checks run.
+- For docs-only changes, report the text, link and example checks performed. Use [verification outcomes](../agents/verification.md#verification-outcomes) for missing or inapplicable evidence.
 
 Placeholder:
 - `<CHANGE_OR_TOPIC>`: behavior, API, schema, workflow, prompt folder, or documentation area being synchronized
