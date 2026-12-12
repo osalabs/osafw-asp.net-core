@@ -492,7 +492,7 @@ function Get-FpfChanges {
         if ([IO.File]::Exists($profilePath)) { $profileText += $script:FpfUtf8.GetString([IO.File]::ReadAllBytes($profilePath)) + " " }
     }
     $profileIds = @{}
-    foreach ($match in [regex]::Matches($profileText, '(?<![A-Za-z0-9_.])([A-Z][A-Za-z0-9]*(?:\.[A-Za-z0-9_-]+)+)(?![A-Za-z0-9_.])')) {
+    foreach ($match in [regex]::Matches($profileText, '(?<![A-Za-z0-9_.])([A-Z][A-Za-z0-9]*(?:\.[A-Za-z0-9_-]+)+)')) {
         $profileIds[$match.Value] = $true
     }
     $changes = [System.Collections.Generic.List[object]]::new()
@@ -504,7 +504,8 @@ function Get-FpfChanges {
         if ($null -ne $old -and $null -ne $new -and $old.Blob -eq $new.Blob) { continue }
         $kind = if ($null -eq $old) { "added" } elseif ($null -eq $new) { "removed" } else { "modified" }
         $attention = if ($path -match '(^|/)(LICENSE|LICENSING\.md)$') { "licensing" }
-            elseif ($path -match '(^|/)(USING-FPF\.md|Readme\.md|README\.md)$') { "instructions-or-navigation" }
+            elseif ($path -in @("CHANGELOG.md", "FPF-LIBRARY-REFERENCE.md") -or
+                $path -match '(^|/)(USING-FPF\.md|README\.md)$') { "instructions-or-navigation" }
             else { "publication" }
         $profileAffected = $script:FpfRequired -ccontains $path -or $profileText.Contains($path)
         foreach ($file in @($old, $new)) {
@@ -516,7 +517,8 @@ function Get-FpfChanges {
         }
         $changes.Add([pscustomobject]@{ Path = $path; Kind = $kind; Attention = $attention; ProfileAffected = $profileAffected })
     }
-    $patternChanges = [System.Collections.Generic.List[object]]::new()
+    $profileChanges = [System.Collections.Generic.List[object]]::new()
+    $otherChanges = [System.Collections.Generic.List[object]]::new()
     $orderedChanges = @($changes | Sort-Object @{ Expression = {
         if ($_.Attention -eq "licensing") { 0 } elseif ($_.Attention -eq "instructions-or-navigation") { 1 } elseif ($_.ProfileAffected) { 2 } else { 3 }
     } }, Path)
@@ -527,13 +529,21 @@ function Get-FpfChanges {
         foreach ($id in @(@($oldIds.Keys) + @($newIds.Keys) | Sort-Object -Unique)) {
             if ($oldIds[$id] -ne $newIds[$id]) {
                 $kind = if (-not $oldIds.ContainsKey($id)) { "added" } elseif (-not $newIds.ContainsKey($id)) { "removed" } else { "modified" }
-                $patternChanges.Add([pscustomobject]@{ Path = $change.Path; PatternId = $id; Kind = $kind })
+                $pattern = [pscustomobject]@{ Path = $change.Path; PatternId = $id; Kind = $kind }
+                if ($profileIds.ContainsKey($id)) {
+                    $profileChanges.Add($pattern)
+                }
+                else {
+                    $otherChanges.Add($pattern)
+                }
             }
         }
     }
+    # Keep the existing file and ID order within each group across continuation pages.
+    $patternChanges = $profileChanges.ToArray() + $otherChanges.ToArray()
     return [pscustomobject]@{
         FileCount = $changes.Count; Files = @($orderedChanges)
-        PatternCount = $patternChanges.Count; Patterns = $patternChanges.ToArray()
+        PatternCount = $patternChanges.Count; Patterns = $patternChanges
     }
 }
 

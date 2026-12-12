@@ -310,7 +310,10 @@ try {
     $modernApp = Join-Path $testRoot "current application"
     New-FpfFixtureApp $modernSource
     New-FpfFixtureApp $modernApp
-    foreach ($path in @($script:FpfRequired) + @("FPF-LIBRARY-REFERENCE.md", "DPFs/README.md")) {
+    Write-FpfFixture (Join-Path $modernApp "docs/agents/fpf-profile.md") "Use V.1.X:4 for the shared case.`n"
+    Write-FpfFixture (Join-Path $modernApp "docs/agents/fpf-app.md") "The application also uses P.65.`n"
+    Write-FpfFixture (Join-Path $modernSource "DPFs/Variants.md") "# Variants`n## V.1 - Parent`n## V.1.X - Variant`n### V.1.X:4 - Solution`n"
+    foreach ($path in @($script:FpfRequired) + @("FPF-LIBRARY-REFERENCE.md", "CHANGELOG.md", "DPFs/README.md")) {
         Write-FpfFixture (Join-Path $modernSource $path) ("# " + $path + "`n## M.1 - Fixture method`nCurrent layout condition.`n")
     }
     for ($number = 1; $number -le 65; $number++) {
@@ -322,6 +325,11 @@ try {
     $modernArgs = @("-RepositoryRoot", $modernApp)
     $modern = Invoke-FpfTestTool "Sync-Fpf.ps1" ($modernArgs + @("-SourcePath", $modernSource))
     Assert-FpfTest ($modern.CandidateRevision -eq $modernPin -and $modern.Changes.Truncated) "current DPF layout is indexed recursively without retired publications"
+    $navigation = @($modern.Changes.Files | Where-Object { $_.Attention -eq "instructions-or-navigation" } | ForEach-Object { $_.Path })
+    Assert-FpfTest ("CHANGELOG.md" -in $navigation -and "FPF-LIBRARY-REFERENCE.md" -in $navigation -and "DPFs/Variants.md" -notin $navigation) "review prioritizes the Library catalogue and changelog alongside usage and README files"
+    $firstPatterns = Invoke-FpfTestTool "Read-Fpf.ps1" ($modernArgs + @("-Action", "List", "-Revision", $modernPin, "-ChangesFrom", "empty", "-Offset", [string]$modern.Changes.FileCount, "-MaxLines", "2"))
+    $ids = @($firstPatterns.Patterns | ForEach-Object { $_.PatternId })
+    Assert-FpfTest ($ids.Count -eq 2 -and "P.65" -in $ids -and "V.1.X" -in $ids) "exact shared and app profile IDs precede other patterns, including a referenced variant's parent"
     $seenChanges = [Collections.Generic.List[string]]::new()
     $pageOffset = 0
     do {
