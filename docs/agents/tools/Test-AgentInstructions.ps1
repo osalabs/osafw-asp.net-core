@@ -724,6 +724,8 @@ if ($reviewRoutingText -notmatch '(?i)initial verdict' -or $reviewRoutingText -n
     Add-Failure "Canonical review policy is missing its post-verdict summary-audit guidance."
 }
 $policyRoutes = @{
+    "docs/prompts/agent_upgrade.md" = @("agent_reflection.md", "../agents/fpf.md#self-improvement", "../agents/review-routing.md")
+    "docs/prompts/agent_reflection.md" = @("../agents/tools/Get-LearningSignals.ps1", "../agents/fpf-profile.md")
     "docs/agents/code_reviewer.md" = @("docs/agents/review-routing.md")
     "docs/prompts/orchestrator.md" = @("docs/agents/workflow.md", "docs/agents/review-routing.md", "docs/agents/code_reviewer.md")
 }
@@ -744,7 +746,7 @@ foreach ($relativePath in $policyRoutes.Keys) {
     }
 }
 if (-not ($failures | Where-Object { $_ -like 'Canonical review policy*' -or $_ -like 'Policy consumer*' })) {
-    Add-Pass "Canonical review handoff and summary-audit guidance is reachable from policy consumers."
+    Add-Pass "Maintenance, review and summary-audit routes are connected."
 }
 
 try {

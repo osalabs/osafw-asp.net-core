@@ -2,9 +2,9 @@
 
 Reusable prompts for recurring framework and downstream-app maintenance workflows.
 
-In a copied application, either request works without a checkout path, version or branch name.
+Use these requests without a checkout path, version or branch name.
 
-- [Self-improve](agent_upgrade.md) checks for useful framework instruction changes before improving the application's own agent workflow.
+- [Self-improve](agent_upgrade.md) runs incremental agent maintenance. Use “deep self-improvement” for a broad audit or “review self-improvement opportunities” for recommendations only. Copied apps check the upstream pack first.
 - [Upgrade to latest framework](fw_upgrade.md) prepares and verifies local application changes, preserving customizations even in framework files.
 
 For an older app missing these routes, give its agent this one-time request.
@@ -28,7 +28,7 @@ If the source is unavailable, report what could not be verified. Continue indepe
 - `app_test_bootstrap_cleanup.md` - remove inherited framework implementation tests from a downstream app while keeping app smoke and app-specific coverage.
 - `orchestrator.md` - plan and hand off bounded work that meets the delegation criteria in `docs/agents/workflow.md`.
 - `pr_code_review.md` - review a GitHub PR or batch. Include scoped fixes only when requested.
-- `agent_reflection.md` - run an occasional manual learning cycle over bounded, committed signals; prefer a verified fix in its proper owner and evaluate two real cycles before proposing automation.
+- [Agent reflection](agent_reflection.md) examines committed work, previous fixes and developer feedback during maintenance.
 - `security_hardening.md` - review and harden a scoped feature, PR, or finding set using the repository security guardrails.
 - `docs_consistency.md` - synchronize docs, changelog, navigation, and agent instruction docs after a behavior or workflow change.
 - `test_stabilization.md` - reproduce and stabilize a failing build or test command without hiding real regressions.

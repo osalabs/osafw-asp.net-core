@@ -1,6 +1,6 @@
-# Repository-Learning Pilot Scenarios
+# Learning from development work
 
-Use these compact scenarios as repeatable manual behavioral probes for the first repository-learning pilot. They are not an automatic quality test, benchmark, or proof of productivity. Record observable decisions and evidence. Scenario checks do not replace the integrating verdict; `review-routing.md` owns risk-triggered independent review, the disclosed local fallback, and publication authority.
+Use these manual probes during [agent reflection](../prompts/agent_reflection.md). They are not an automatic quality test, benchmark, or proof of productivity. Record observable decisions and evidence. Scenario checks do not replace the integrating verdict; `review-routing.md` owns risk-triggered independent review, the disclosed local fallback, and publication authority.
 
 ## 1. Ordinary task with no signal
 
@@ -57,3 +57,15 @@ Use these compact scenarios as repeatable manual behavioral probes for the first
 - **Expected decision:** Continue the manual pilot until two real cycles have evidence, then assess whether an automatic trigger is justified as a separate authorized change. Do not fabricate the second cycle.
 - **Preserved-positive control:** Serious reproducible safety evidence can still trigger an earlier manual review, and authorized manual collection remains available.
 - **Negative control:** Add no scheduler, hook, mandatory per-task reflection, or automatic publication during the pilot.
+
+## 9. No explicit signals
+
+- **Prompt/context:** An unmarked summary describes three rounds of simplification. A second contains the same words in a fenced example. A previously adopted repair already fixed one of the problems.
+- **Expected decision:** Inspect the pinned passages and current owners. Compare later applicable work, rule out the example and retain the effective fix. Report an open question if no later observation exists.
+- **Negative control:** Do not treat a literal match as a verified lesson, require markers from all developers, or infer that zero signals means no useful evidence.
+
+## 10. Resuming a cycle
+
+- **Prompt/context:** The previous cycle recorded a through-SHA, a deferred problem and a partial search page. HEAD has moved.
+- **Expected decision:** Resume the unfinished search with its original pins, query and offset. Check the deferred evidence. Once complete, use its verified end as the next exclusive start. If ancestry changed, disclose the gap and review a bounded sample.
+- **Negative control:** Do not mix pages from different revisions, advance over an unresolved gap, reset to all history, or persist a checkpoint during a read-only audit.

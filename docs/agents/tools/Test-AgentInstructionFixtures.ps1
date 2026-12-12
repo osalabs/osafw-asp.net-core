@@ -168,6 +168,14 @@ try {
     }
     Write-InstructionFixture "AGENTS.md" $rootInstructions
 
+    $upgradePath = "docs/prompts/agent_upgrade.md"
+    $upgrade = [IO.File]::ReadAllText((Join-Path $fixtureRoot $upgradePath))
+    Write-InstructionFixture $upgradePath ($upgrade.Replace("agent_reflection.md", "README.md").Replace("../agents/fpf.md#self-improvement", "../agents/fpf.md"))
+    $failure = Invoke-InstructionValidator 1
+    Assert-InstructionFixture ($failure -like "*does not route to agent_reflection.md*" -and
+        $failure -like "*does not route to ../agents/fpf.md#self-improvement*") "maintenance must reach experience review and FPF adoption even when other links resolve"
+    Write-InstructionFixture $upgradePath $upgrade
+
     $searchPath = "docs/agents/tools/Search-Repo.ps1"
     $search = [IO.File]::ReadAllText((Join-Path $fixtureRoot $searchPath))
     Write-InstructionFixture $searchPath ($search -replace '(?im)^#Requires -Version .+', '#Requires -Version 7.4')

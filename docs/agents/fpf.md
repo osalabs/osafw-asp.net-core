@@ -12,7 +12,7 @@ A citation identifies a source. Inspect it when the decision depends on its mean
 
 ## Sync on first use
 
-Before the first lookup, check the ignored cache from the repository root with [PowerShell 7.6+](verification.md#development-prerequisites). Reuse the result until the checkout, policy or pin changes. Skip this check for unrelated tasks. Pulling alone runs no code.
+During [self-improvement](#self-improvement), reconcile any interrupted adoption before ordinary sync. Before the first lookup, check the ignored cache from the repository root with [PowerShell 7.6+](verification.md#development-prerequisites). Reuse the result until the checkout, policy or pin changes. Skip this check for unrelated tasks. Pulling alone runs no code.
 
 ```powershell
 pwsh -NoProfile -File docs/agents/tools/Sync-Fpf.ps1 -Action Status
@@ -51,6 +51,16 @@ Search is case-insensitive literal text, not regex. Omit Path to search the avai
 Defaults are 120 lines/items and 12000 content/item characters; MaxLines/MaxChars bound each page, with JSON metadata additional. Continue List/Search with NextOffset. For a truncated Read, retain the revision, path and pattern/heading selector, and pass NextLine/NextColumn as StartLine/StartColumn. SectionEndLine identifies the selected boundary. If the calling tool truncates output, reduce the page and reread omitted text even if the reader reported Truncated=false. A missing search result is not proof the method is absent.
 
 For quick discovery, bounded `rg` can search the returned CacheRoot's pinned snapshot directly. For example, `rg -n -F -m 10 --max-columns 240 --max-columns-preview 'retry' <CacheRoot>/snapshots/<full-sha>/USING-FPF.md`. Direct search is a locator; the helper verifies a publication before delivering its passage.
+
+## Self-improvement
+
+An explicit [maintenance cycle](../prompts/agent_upgrade.md#maintenance-cycle) includes reviewing and adopting the latest compatible public edition where enabled. Honor app opt-outs, source restrictions and local approval rules. Imports alone never authorize adoption. For review-only, local-only, offline or no-setup work, skip FPF writes and upstream discovery. Use an eligible local edition when available.
+
+1. Check [Status](#sync-on-first-use) before syncing. Resolve upstream once with `git ls-remote --exit-code https://github.com/ailev/FPF.git refs/heads/main` or equivalent. Skip further review only if `AcceptedRevision` equals that SHA and `PolicyChanged` is false. Unless the record is deliberately absent, also require a trusted `RepositoryRevision` equal to that SHA and `RepositoryPolicyMatches` true.
+2. For a new edition, compare the upstream SHA with `CandidateRevision`. If missing or different, run `Sync-Fpf.ps1 -Action Ensure`. Respect the refresh throttle, including failures. When a successful recent check predates a verified upstream change, a single explicit `-Force` refresh can retrieve it. Check the result and full SHA before proceeding.
+3. [Review and accept](#review-and-accept) the exact compatible candidate. If only policy changed, review it on the accepted edition. Recheck the final policy after changing guidance or helpers. If local acceptance outpaced the tracked record, verify the completed review or repeat it before updating the record. Never sync the older record over that work. Preserve deliberate absence and app approval boundaries. Verify Status before claiming adoption.
+
+For a failed lookup, unavailable edition or unresolved mismatch, report the gap, keep the previous eligible adoption and continue independent work. Do not claim freshness. Apply the [profile](fpf-profile.md) to a consequential question, such as why repeated corrections were needed. Use the answer to choose a change, a check or a reason to retain current practice.
 
 ## Review and accept
 

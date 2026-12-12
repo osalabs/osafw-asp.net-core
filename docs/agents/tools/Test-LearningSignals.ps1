@@ -110,7 +110,10 @@ try {
         "~~~markdown",
         "- Learning signal: Tilde example must be ignored.",
         "~~~",
-        "    - Learning signal: Indented code must be ignored."
+        "    - Learning signal: Indented code must be ignored.",
+        "Review [A+B] identified a repeated investigation. Keep this sentence private.",
+        "    Review [A+B] in an indented example.",
+        "`tReview [A+B] in a tabbed example."
     ) -join "`n"
     Write-LearningFixture "docs/agents/tasks/summary-a.md" $goodText
     Write-LearningFixture "docs/agents/tasks/summary-budget.md" ("- Learning signal: " + ("b" * 800))
@@ -123,7 +126,11 @@ try {
         "- Learning signal: ",
         "- Learning signal: None.",
         "- Learning signal: No new signals.",
-        "- Learning signals: Wrong marker."
+        "- Learning signals: Wrong marker.",
+        "Review [A+B] one",
+        "Review [A+B] two",
+        "Review [A+B] three",
+        "Review [A+B] four"
     )) -join "`n")
     Write-LearningFixture "docs/agents/tasks/other.md" "- Learning signal: Wrong filename."
     Write-LearningFixture "docs/other/summary-outside.md" "- Learning signal: Wrong directory."
@@ -153,6 +160,21 @@ try {
     $many = @($all.Files | Where-Object { $_.Path -like "*/summary-many.md" })[0]
     Assert-LearningTest ($many.Signals.Count -eq 3 -and $many.OmittedSignals -eq 1 -and $many.IsIncomplete) "excess notes are flagged instead of silently treated as reviewed"
 
+    Assert-LearningTest ($first.PSObject.Properties.Name -cnotcontains "MatchLines") "default callers retain the original output shape"
+    $located = Invoke-LearningCollector ($range + @("-FindText", "review [a+b]", "-MaxChars", "32000"))
+    $ordinary = @($located.Files | Where-Object Path -like "*/summary-none.md")[0]
+    Assert-LearningTest (($ordinary.MatchLines -join ",") -ceq "6,7,8" -and $ordinary.OmittedMatches -eq 1 -and
+        $ordinary.IsIncomplete -and $ordinary.Signals.Count -eq 0) "unmarked matches have bounded line numbers and explicit overflow without generating signals"
+    Assert-LearningTest (($located.Files[0].MatchLines -join ",") -ceq "12" -and $located.SignalsInPage -eq $all.SignalsInPage -and
+        ($located | ConvertTo-Json -Depth 8) -notmatch "Keep this sentence private") "search is literal and case-insensitive, skips indentation and does not quote unmarked text"
+    $examples = Invoke-LearningCollector ($range + @("-FindText", "learning signal:", "-MaxTasks", "1"))
+    Assert-LearningTest ($examples.Files[0].MatchLines.Count -eq 0 -and $examples.Files[0].Signals.Count -eq 1) "fenced examples and actual signals stay out of ordinary matches"
+    $tail = Invoke-LearningCollector ($range + @("-FindText", "review [a+b]", "-Offset", "6"))
+    Assert-LearningTest ($tail.IsIncomplete -and $tail.Files.Count -eq 1 -and $tail.NextOffset -eq $null -and
+        ($tail.Files[0].MatchLines -join ",") -ceq "6,7,8") "a pinned search page resumes without losing matches or overflow"
+    $onlyLarge = Invoke-LearningCollector ($range + @("-MaxTasks", "1", "-Offset", "2", "-FindText", "x"))
+    Assert-LearningTest ($onlyLarge.Files[0].Status -ceq "summary-too-large" -and $onlyLarge.Files[0].Bytes -eq 65537) "a page of only oversized input needs no bodies"
+
     $seen = [Collections.Generic.List[string]]::new()
     $offset = 0
     do {
@@ -178,10 +200,25 @@ try {
     Assert-LearningTest ($badOffset.Message -like "*Offset*") "out-of-range cursors fail explicitly"
     Assert-LearningTest ((Get-FileHash -LiteralPath (Join-Path $fixture ".git/index")).Hash -ceq $indexHash) "collection leaves the fixture index unchanged"
 
+    $exactText = "café 🚀"
+    $exactText += "a" * (65536 - $utf8.GetByteCount($exactText))
+    Write-LearningFixture "docs/agents/tasks/summary-a space café.md" $exactText
+    Write-LearningFixture "docs/agents/tasks/summary-b.md" ""
+    Write-LearningFixture "docs/agents/tasks/summary-c.md" $exactText
+    [void](Invoke-FixtureGit @("add", "--", "docs/agents/tasks/summary-a space café.md", "docs/agents/tasks/summary-b.md", "docs/agents/tasks/summary-c.md"))
+    [void](Invoke-FixtureGit @("commit", "--quiet", "-m", "Add duplicate blobs at byte limit and empty file"))
+    $boundary = Invoke-LearningCollector @("-Since", $through, "-FindText", "🚀")
+    Assert-LearningTest (-not $boundary.IsIncomplete -and $boundary.Files.Count -eq 3 -and
+        $boundary.Files[0].Path.EndsWith("a space café.md") -and $boundary.Files[0].MatchLines[0] -eq 1 -and
+        $boundary.Files[1].MatchLines.Count -eq 0 -and $boundary.Files[2].MatchLines[0] -eq 1) "byte framing retains duplicate blobs, Unicode names, precise size limits and an empty file"
+    $boundaryPin = $boundary.ThroughRevision
+
     [IO.File]::WriteAllBytes((Join-Path $fixture "docs/agents/tasks/summary-invalid.md"), [byte[]]@(255, 254, 0))
     [void](Invoke-FixtureGit @("add", "docs/agents/tasks/summary-invalid.md"))
     [void](Invoke-FixtureGit @("commit", "--quiet", "-m", "Add invalid text fixture"))
-    $invalid = Invoke-LearningCollector @("-Since", $through) 1
+    $validPrefix = Invoke-LearningCollector @("-Since", $through, "-MaxTasks", "3")
+    Assert-LearningTest ($validPrefix.Files.Count -eq 3 -and $validPrefix.NextOffset -eq 3) "invalid bytes outside the requested file window cannot invalidate an earlier page"
+    $invalid = Invoke-LearningCollector @("-Since", $boundaryPin) 1
     Assert-LearningTest ($invalid.Status -ceq "error") "invalid source encoding is rejected"
     $replay = Invoke-LearningCollector ($range + @("-MaxChars", "32000"))
     Assert-LearningTest ($replay.ThroughRevision -ceq $through -and $replay.ChangedSummaryCount -eq 7) "later commits do not change a pinned replay"

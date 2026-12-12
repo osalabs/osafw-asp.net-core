@@ -11,7 +11,7 @@ Use the nearest owner directly. These shortcuts connect common questions that cr
 | Change a lookup, filter or title | [Select controls](dynamic.md#type-select), [list filters](dynamic.md#list-column-filters), [CRUD headers](layout.md#crud-page-header) |
 | Change client assets or the schema | [Browser asset versions](templates.md#browser-asset-versions) or [providers and updates](db.md#provider-status-fresh-schemas-and-updates) |
 | Verify a fix | [Test profiles and filters](agents/verification.md#retained-tests-and-everyday-execution) → [checks by change](agents/verification.md#verification-entrypoints-by-change-type) |
-| Maintain a copied app | [“Self-improve”](prompts/agent_upgrade.md) checks upstream instructions first. [“Upgrade to latest framework”](prompts/fw_upgrade.md) upgrades the application while preserving local changes. |
+| Improve the agent or upgrade a copied app | [“Self-improve”](prompts/agent_upgrade.md) reviews FPF, experience and guidance. Copied apps check upstream instructions first. [“Upgrade to latest framework”](prompts/fw_upgrade.md) updates runtime code. |
 | Prepare a new app or review recurring friction | Only on request, use [application preparation](agents/new-application.md) or [manual reflection](prompts/agent_reflection.md). A first prompt alone triggers neither. |
 
 ## Framework Docs
@@ -53,11 +53,11 @@ Use the nearest owner directly. These shortcuts connect common questions that cr
 - [agents/mcp.md](agents/mcp.md): capability-conditional optional tooling, fallback, safety, and official product references.
 - [agents/fpf.md](agents/fpf.md): development-time FPF Library access, [sync on first use](agents/fpf.md#sync-on-first-use), review and licensing.
 - [agents/fpf-profile.md](agents/fpf-profile.md): ordinary and larger development questions, including result sufficiency, wording, naming, checks, computation, and source access, routed to FPF Core and relevant DPFs.
-- [agents/learning-scenarios.md](agents/learning-scenarios.md): optional manual probes for the repository-learning pilot; load during maintenance or when changing that workflow.
+- [agents/learning-scenarios.md](agents/learning-scenarios.md): manual probes for [learning from committed work](prompts/agent_reflection.md).
 - [agents/model-selection.md](agents/model-selection.md): optional dated effort choices, benchmark limits and lightweight profile calibration.
 - [agents/tasks/index.md](agents/tasks/index.md): compact task-history routing index; use targeted search when the index is insufficient.
 - [agents/tools/](agents/tools/): scoped repository search, optional FPF source/cache access, bounded learning-signal collection, strict UTF-8/CRLF validation, and isolated instruction-inventory fixtures.
-- [agents/instruction-pack.json](agents/instruction-pack.json): version and managed paths for copied applications. See the [tooling and profile migration notes](prompts/agent_upgrade.md#development-tooling-for-1150-2026-12-12).
+- [agents/instruction-pack.json](agents/instruction-pack.json): version and managed paths for copied applications. See the [1.16.0 upgrade notes](prompts/agent_upgrade.md#upgrading-to-1160) and [tooling prerequisites](prompts/agent_upgrade.md#development-tooling-for-1150-2026-12-12).
 - [agents/domain.md](agents/domain.md): verified stable framework/domain facts.
 - [agents/glossary.md](agents/glossary.md): stable project terms.
 - [agents/heuristics.md](agents/heuristics.md): unique reusable working heuristics not already owned by a canonical framework doc or `AGENTS.md`.
